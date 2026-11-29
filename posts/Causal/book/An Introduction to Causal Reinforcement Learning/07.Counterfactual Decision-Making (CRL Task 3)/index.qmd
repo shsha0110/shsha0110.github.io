@@ -1,0 +1,1087 @@
+---
+title: "[Causal RL] Chapter 7. Counterfactual Decision-Making (CRL Task 3)"
+description: "의도와 실행을 분리한 반사실 정책을 밴딧·MDP·의도별 무작위화·예산 제약 하이브리드 계획으로 연결합니다."
+author: "유성현"
+categories: ["Causal Inference"]
+format:
+  html:
+    toc: true
+    number-sections: false
+    code-fold: show
+    math: true
+order: 7
+---
+
+> **출처** — 본 포스트는 Columbia University의 **Elias Bareinboim·Junzhe Zhang**, 서울대학교의 **Sanghack Lee**가 쓴 [*An Introduction to Causal Reinforcement Learning*, Technical Report R-65](https://causalai.net/r65.pdf)의 **7장(원문 114–147쪽)**을 바탕으로 재구성했습니다. 원자료는 **최초 Dec 2024·최종 Mar 2025인 185쪽 판본**입니다. 원문 번호를 유지하되, 의도·실행 행동의 기호 혼재와 서로 맞지 않는 식·표는 해당 위치에서 구별합니다.
+
+[이전 글: Chapter 6](<../06.Mixed Policy Learning - Where to Intervene (CRL Task 2)/index.qmd>) · [다음 글: Chapter 8](<../08.Causal Imitation Learning (CRL Task 4)/index.qmd>)
+
+## 한 줄 요약 (TL;DR)
+
+> **"행동을 실행하기 직전의 자연스러운 의도를 먼저 알 수 있다면, 그 의도에 따라 따르거나 바꾸는 정책을 학습할 수 있습니다."**
+>
+> 이 장의 **반사실 정책(counterfactual policy)**은 미관측 교란자가 만들어 낸 의도를 추가 정보로 활용합니다. 의도를 무시하는 실험 정책은 이 정책군의 특수한 경우이므로, 최적 반사실 정책의 가치는 실험 정책보다 낮지 않습니다. 중요한 것은 추론식만 바꾸는 것이 아니라 **의도를 기록한 다음 실행을 무작위화할 수 있는 상호작용 방식**입니다. 이 장은 밴딧에서 시작해 의도와 상태를 결합한 MDP, 그리고 의도 사용 빈도를 제한하는 하이브리드 정책으로 나아갑니다.
+
+## 7. 반사실 의사결정 (Counterfactual Decision-Making)
+
+앞 장까지는 자연스럽게 발생한 행동을 관찰하거나, 자연 행동을 외부 정책으로 바꾸는 개입을 했습니다. 이번에는 **자연스럽게 하려던 행동을 알게 된 뒤 실제 행동을 다시 선택**합니다. 이때 비교 대상은 전체 사람의 평균 효과만이 아니라, 특정한 행동을 하려던 집단에서의 잠재결과입니다.
+
+원문이 제시하는 학습 서명은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\mathcal T_{\mathrm{ctf-rand}}
+=\langle\mathcal I=\mathrm{ctf},\ A=\varnothing,
+\Pi=\Pi_{\mathrm{CTF}},\ R:\mathcal D(Y)\to\mathbb R\rangle.
+\tag{324}
+$$
+
+:::
+
+여기서 구조 가정이 비어 있다는 표기는 임의의 의도 정보에 저절로 접근한다는 뜻이 아닙니다. **반사실 무작위화라는 새 상호작용을 할 수 있다는 설정 자체**가 입력입니다. 목표는 그 방식으로 얻은 자료를 사용해 $\Pi_{\mathrm{CTF}}$ 안의 정책을 최적화하는 것입니다(식 (325)).
+
+[]{#src-figure-40}
+![Figure 40: 자연스럽게 의도한 행동 X′를 먼저 포착한 뒤 정책 π로 실제 행동 X를 결정하는 과정을 에피소드별로 나타냅니다. 흰 X′는 의도, 파란 X는 실행, 빨간 Y는 결과이고 검은 π가 두 행동을 연결합니다. 가로축은 에피소드이며 초록 ctf 표시는 일반적인 원자 개입과 다른 상호작용을 반복한다는 뜻입니다.](./images/figure40_counterfactual_interaction.png)
+
+[]{#src-example-51}
+### Example 51. Greedy Casino의 세 단계
+
+원문은 **가상의 카지노**를 통해 관측·실험 평균만으로는 보이지 않는 의도별 차이를 설명합니다. 이 예제의 카지노와 지급률 규칙은 실제 사건이나 실제 법령에 관한 진술이 아닙니다.
+
+**① Research.** $U_D$는 음주 여부, $U_B$는 기계의 점멸 여부를 나타냅니다. 둘은 독립 공정 동전입니다. 자연 행동은
+
+::: {.overflow-auto}
+
+$$
+X\leftarrow f_X(U_B,U_D)=\neg(U_D\oplus U_B).\tag{326}
+$$
+
+:::
+
+$X=1$은 현재 기계에 남기, $X=0$은 옆 기계로 옮기기입니다. 따라서 술에 취한 사람은 점멸하는 기계에, 맨정신인 사람은 조용한 기계에 머무르는 식으로 행동합니다.
+
+**② Setup.** 기계는 이 특성을 감지해 지급률을 조정합니다. 원문의 Table 16(a)를 잠재요인 조합별로 다시 배열하면 다음과 같습니다. 별표는 자연 선택입니다.
+
+[]{#src-table-16}
+
+::: {.table-responsive}
+
+| $U_D$ | $U_B$ | $P(Y=1\mid X=0,U_D,U_B)$ | $P(Y=1\mid X=1,U_D,U_B)$ | 자연 선택 |
+|:---:|:---:|---:|---:|:---:|
+| 0 | 0 | 0.50 | 0.10* | 1 |
+| 0 | 1 | 0.10* | 0.50 | 0 |
+| 1 | 0 | 0.20* | 0.40 | 0 |
+| 1 | 1 | 0.40 | 0.20* | 1 |
+
+:::
+
+각 기계의 평균 지급률을 단순히 낮추는 대신, 사람이 **자연스럽게 선택하는 쪽**의 지급률을 낮췄습니다. 원문의 일부 설명문은 이 표의 $0.10$과 $0.20$을 혼동하므로 아래 계산은 표를 기준으로 구별합니다.
+
+[]{#src-figure-41}
+![Figure 41: 점멸 여부 UB와 음주 여부 UD가 행동 X와 보상 Y에 함께 영향을 주는 가상 카지노 구조입니다. 왼쪽의 점선 화살표는 미관측 요인의 작용을, 오른쪽 표는 두 이진 요인이 같을 때 X=1이고 다를 때 X=0인 자연 행동을 보여 줍니다. 이 자연 선택이 결과와 공유하는 정보가 관측 평균과 실험 평균의 차이를 만듭니다.](./images/figure41_greedy_casino_setup.png)
+
+**③ Operational.** 자연스럽게 행동하는 이용자를 관찰하면 두 행동의 지급률은 모두 $0.15$입니다. 반면 자연 의도를 무시하고 기계를 무작위로 배정하면 네 잠재요인 조합을 골고루 섞으므로 두 행동의 평균은 모두 $0.30$입니다.
+
+::: {.overflow-auto}
+
+$$
+\mathbb E_{X\leftarrow0}[Y]=\mathbb E_{X\leftarrow1}[Y]=0.30,
+\tag{327}
+$$
+
+:::
+
+::: {.overflow-auto}
+
+$$
+\mathbb E[Y\mid X=0]=\mathbb E[Y\mid X=1]=0.15.
+\tag{328}
+$$
+
+:::
+
+이는 Table 16(b)의 내용입니다. 예제의 검사자는 무작위 실험 결과만 보고 지급률 기준을 충족한다고 판단하지만, 자연스럽게 선택하는 이용자는 다른 분포에서 행동합니다. 관측자료가 무가치한 것이 아니라 **서로 다른 질문의 답을 혼동한 것**입니다.
+
+[]{#src-figure-42}
+![Figure 42: 가상 카지노에서 자연 의도를 사용하지 않는 ε-greedy·Thompson sampling·EXP3·UCB1과 동전 던지기를 비교합니다. 두 패널의 가로축은 에피소드이고 왼쪽 세로축은 선택확률, 오른쪽은 누적 regret입니다. 여러 색 곡선이 왼쪽에서 약 0.5에 머물고 오른쪽에서 함께 증가하여, 각 알고리즘의 정교함만으로 의도별로 다른 최적 선택을 찾아내지 못함을 보여 줍니다.](./images/figure42_greedy_casino_regret.png)
+
+표준 알고리즘은 주어진 실험 정책군 안의 평균을 최적화합니다. 그 정책군 밖에 있는 **의도에 따라 행동을 바꾸는 전략**과 비교하면 다른 결론이 나올 수 있습니다.
+
+## 7.1 반사실 의사결정 기준 (Counterfactual Decision Criterion)
+
+기호부터 분명히 하겠습니다. 원래 SCM의 $X$는 자연 메커니즘 $f_X$가 정한 행동입니다. 반사실 정책을 넣은 확장 모형에서는 그 자연 선택을 $X'$로 보관하고, 실제로 실행할 행동을 $X$로 씁니다. 아래에서는 계산의 혼동을 줄이려고 **의도값을 $i$**, 실행값을 $x$로 쓰기도 합니다. 원래 모형의 자연 행동을 강조하는 $X^{\mathrm{nat}}$는 새 관측변수가 아니라 원래 $X$의 역할을 밝힌 표기입니다.
+
+* **관찰:** $X=f_X(U)$를 그대로 두고 결과를 봅니다.
+* **개입:** $f_X$를 외부 결정으로 대체하여 $X=x$를 실행합니다.
+* **반사실 정책:** $X'=f_X(U)$를 먼저 보관한 다음 $X\sim\pi(X\mid X')$를 실행합니다.
+
+[]{#src-figure-43}
+![Figure 43: 밴딧의 관찰·개입·반사실 상호작용을 나란히 비교합니다. (a)의 자연 메커니즘 fX와 점선 교란 경로는 관찰 행동과 보상을 함께 결정합니다. (b)는 초록 정책 πX로 자연 행동을 대체하여 실행 X와 Y 사이의 개입 효과를 만듭니다. (c)는 자연 행동을 흰 X′에 보관하고 파란 실행 X를 따로 결정하므로, 자연 의도와 보상의 공유 정보를 사용하면서도 실제 실행은 정책이 고를 수 있습니다.](./images/figure43_counterfactual_graphs.png)
+
+[]{#src-definition-21}
+
+::::: {.callout-note}
+
+## Definition 21. 반사실 분포
+
+SCM $M=(U,V,F,P(u))$는 서로 다른 개입 세계의 사건을 **같은 외생 상황 $u$**에서 함께 평가하여 분포를 정의합니다.
+
+::: {.overflow-auto}
+
+$$
+P(y_x,\ldots,z_w)
+=\sum_u\mathbf1\{Y_x(u)=y,\ldots,Z_w(u)=z\}P(u).
+\tag{329}
+$$
+
+:::
+
+각 개입에 맞춰 별도 submodel을 만들고, 같은 $u$에서 각 잠재결과를 계산한 다음 모든 사건을 만족시키는 $u$의 질량을 합합니다. 완전한 SCM에서 정의·계산할 수 있다는 사실과 관측·실험 자료에서 식별할 수 있다는 사실은 다릅니다.
+
+:::::
+
+[]{#src-example-52}
+### Example 52. 의도를 따를 때와 거스를 때를 비교합니다
+
+지금 $X^{\mathrm{nat}}=1$을 선택하려는 사람에게 필요한 질문은 다음 둘입니다.
+
+::: {.overflow-auto}
+
+$$
+\mathbb E[Y_{X\leftarrow0}\mid X^{\mathrm{nat}}=1],
+\tag{330}
+$$
+
+:::
+
+::: {.overflow-auto}
+
+$$
+\mathbb E[Y_{X\leftarrow1}\mid X^{\mathrm{nat}}=1].
+\tag{331}
+$$
+
+:::
+
+후자는 사실과 같은 실행이므로 consistency에 의해
+
+::: {.overflow-auto}
+
+$$
+\mathbb E[Y_{X\leftarrow1}\mid X^{\mathrm{nat}}=1]
+=\mathbb E[Y\mid X=1]=0.15.
+\tag{332--333}
+$$
+
+:::
+
+반대쪽을 계산할 때는 분자와 분모를 구별해야 합니다. 식 (326)에 따르면 $X^{\mathrm{nat}}=1$인 경우는 $(U_D,U_B)=(0,0),(1,1)$입니다. 두 경우에 실행을 $0$으로 바꾸면 지급률은 Table 16의 $0.50,0.40$이므로
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+P(X^{\mathrm{nat}}=1)&=\tfrac12,\\
+P(Y_0=1,X^{\mathrm{nat}}=1)&=\tfrac14(0.50+0.40)=0.225,\\
+P(Y_0=1\mid X^{\mathrm{nat}}=1)&=\frac{0.225}{0.5}=0.45.
+\end{aligned}
+$$
+
+:::
+
+원문 식 (336)–(341)은 사건쌍을 뒤집거나 마지막 조건부 값 $0.45$를 결합확률 자리에 적는 오기가 있습니다. 위 식은 **식 (326)과 Table 16에 맞춰 사건·결합확률·조건부확률을 구별한 계산**입니다. 같은 방식으로 다른 의도도 계산하면 Table 17을 얻습니다.
+
+[]{#src-table-17}
+
+::: {.table-responsive}
+
+| 실행 $x$ | 의도 $X^{\mathrm{nat}}=0$에서 $\mathbb E[Y_x\mid X^{\mathrm{nat}}=0]$ | 의도 $X^{\mathrm{nat}}=1$에서 $\mathbb E[Y_x\mid X^{\mathrm{nat}}=1]$ |
+|:---:|---:|---:|
+| 0 | 0.15 | **0.45** |
+| 1 | **0.45** | 0.15 |
+
+:::
+
+이 예제에서는 의도와 반대로 실행하면 값이 $0.45$가 됩니다. 이는 자연 선택의 $0.15$보다 세 배이고, 의도를 무시한 실험 정책의 $0.30$보다도 높습니다.
+
+따라서 집단 전체 평균만 비교하는 $x^\star=\arg\max_x\mathbb E_x[Y]$ 대신, 의도 $i$마다
+
+::: {.overflow-auto}
+
+$$
+\pi^\star(i)\in\arg\max_x
+\mathbb E[Y_{X\leftarrow x}\mid X^{\mathrm{nat}}=i]
+\tag{343}
+$$
+
+:::
+
+를 비교할 수 있습니다. 이것이 **반사실 의사결정 기준(CDC)**입니다. 원문이 ETT 또는 $X$-specific effect라고 부르는 양은 여기서 의도조건부 잠재결과 평균입니다. 식 (344)–(345)의 두 부등식은 이 평균이 더 큰 쪽을 따르거나, 반대로 실행하라는 기준입니다.
+
+[]{#src-definition-22}
+**Definition 22 — 밴딧의 반사실 정책.** $\pi(X\mid X')$는 의도 행동의 영역에서 실행 행동의 확률분포로 가는 함수입니다.
+
+::: {.overflow-auto}
+
+$$
+\Pi_{\mathrm{CTF}}=\{\langle X,\{X'\}\rangle\}.
+$$
+
+:::
+
+입출력 영역은 같아도 역할은 다릅니다. 이미 결정하려던 자연 행동을 정보로 삼아 실행을 고르므로 자기참조 방정식이 아닙니다.
+
+[]{#src-definition-23}
+**Definition 23 — 밴딧의 반사실 submodel.** 확장 모형은 다음 메커니즘으로 표현됩니다.
+
+::: {.overflow-auto}
+
+$$
+M_\pi=(U,\{X',X,Y\},F_\pi,P(u)),\qquad
+\begin{cases}
+X'\leftarrow f_X(U),\\
+X\sim\pi(X\mid X'),\\
+Y\leftarrow f_Y(X,U).
+\end{cases}
+$$
+
+:::
+
+원문 식 (348)은 마지막 입력을 $X'$로 인쇄했지만, 그림 43(c), 바로 뒤 설명과 식 (351)은 **실행 $X$가 보상에 작용**해야 함을 뜻합니다. 여기서는 그 오기를 구별했습니다.
+
+반사실 정책의 값을 반복기댓값으로 전개하면
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\mathbb E_\pi[Y]
+&=\sum_{i,x}\mathbb E[Y\mid X=x,X'=i;M_\pi]
+\pi(x\mid i)P(i)\\
+&=\sum_{i,x}\mathbb E[Y_x\mid X^{\mathrm{nat}}=i]
+\pi(x\mid i)P(i).
+\end{aligned}
+\tag{351}
+$$
+
+:::
+
+실행은 의도에 조건부로 외부 정책이 정하므로, 그 집단 안의 조건부 평균이 관심 있는 반사실 평균에 대응합니다. 의도가 모든 교란자를 직접 측정한 값이라는 가정은 아닙니다.
+
+[]{#src-example-53}
+### Example 53. 의도 반전 정책의 결합분포
+
+카지노에서 $X'=\neg(U_D\oplus U_B)$를 보관하고 $X=\neg X'$를 실행합니다. 원문 식 (353)에서 자연 의도의 보수 기호가 누락된 부분은 식 (326)과 일치하도록 읽어야 합니다. Table 18의 결합확률은 다음과 같습니다.
+
+[]{#src-table-18}
+
+::: {.table-responsive}
+
+| 의도 $X'$ | 실행 $X$ | $P(X',X,Y=0)$ | $P(X',X,Y=1)$ |
+|:---:|:---:|---:|---:|
+| 0 | 0 | 0 | 0 |
+| 0 | 1 | 0.275 | 0.225 |
+| 1 | 0 | 0.275 | 0.225 |
+| 1 | 1 | 0 | 0 |
+
+:::
+
+$Y=1$인 네 칸을 합하는 식 (354)–(355)에 따라 $\mathbb E_\pi[Y]=0.45$입니다. 원문 125쪽의 비교 문장은 원자 개입값을 $0.15$라고 쓰지만, 그 값은 자연 선택값입니다. 원자 개입은 식 (327)의 $0.30$입니다.
+
+### 최적값의 약우위와 NUC 아래의 동률
+
+실험 정책 $\rho(X)$는 의도를 무시하는 $\pi(x\mid i)=\rho(x)$로 모사할 수 있습니다. 따라서
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\mathbb E_\pi[Y]
+&=\sum_x\rho(x)\sum_i\mathbb E[Y_x\mid X^{\mathrm{nat}}=i]P(i)\\
+&=\sum_x\rho(x)\mathbb E[Y_x].
+\end{aligned}
+\tag{356–357}
+$$
+
+:::
+
+[]{#src-theorem-15}
+**Theorem 15 — 밴딧에서 반사실 정책의 최적값은 실험 정책보다 낮지 않습니다.**
+
+::: {.overflow-auto}
+
+$$
+\max_{\pi\in\Pi_{\mathrm{CTF}}}\mathbb E_\pi[Y]
+\ge\max_{\rho\in\Pi_{\mathrm{EXP}}}\mathbb E_\rho[Y].
+\tag{358}
+$$
+
+:::
+
+증명의 핵심은 위 모사 관계입니다. 원문은 이 식을 $\arg\max\ge\arg\max$로 인쇄했지만 비교 대상은 정책 자체가 아니라 **최대 기대보상**입니다. 더 넓은 정보를 사용할 수 있다는 결과이지, 같은 자료·같은 정보로 모든 학습 알고리즘이 더 좋아진다는 뜻은 아닙니다.
+
+NUC가 성립하여 $X^{\mathrm{nat}}\perp Y_x$이면 의도에 따른 잠재결과 평균이 달라지지 않습니다. 이때
+
+::: {.overflow-auto}
+
+$$
+\mathbb E_\pi[Y]
+=\sum_x\mathbb E[Y_x]\underbrace{\sum_i\pi(x\mid i)P(i)}_{\rho(x)}
+\tag{360--361}
+$$
+
+:::
+
+이므로 동일한 값을 내는 실험 정책 $\rho$가 존재합니다. **엄격한 개선은 의도가 추가로 유용한 정보를 주는 경우에 가능합니다.**
+
+## 7.1.1 미관측 교란이 있는 MDP (Markov Decision Process with Unobserved Confounders)
+
+여러 시점에서는 현재 상태와 의도를 함께 보고 행동해야 합니다. 원문은 모든 종단 SCM을 다루는 대신, 시점별 국소 메커니즘과 시간에 따라 반복되는 잡음 구조를 갖는 MDPUC를 설정합니다.
+
+[]{#src-definition-24}
+### Definition 24. MDP 환경의 구조
+
+상태 $S_i$, 행동 $X_i$, 보상 $Y_i$, 시점별 외생변수 $U_i$를 둡니다. 원문의 정의·그림·재고관리 예제가 의도하는 시간적 역할은 **현재 행동에 관련된 잡음이 현재 보상과 다음 상태에도 작용**하는 구조입니다. 이를 시간 순서가 드러나게 쓰면
+
+::: {.overflow-auto}
+
+$$
+X_i\leftarrow f_X(S_i,U_i),\qquad
+Y_i\leftarrow f_Y(S_i,X_i,U_i),\qquad
+S_{i+1}\leftarrow f_S(S_i,X_i,U_i)
+$$
+
+:::
+
+입니다. 외생변수는 시점 사이에 독립·동일분포이며, 메커니즘과 잡음 분포도 시간에 따라 유지됩니다. 초기 상태는 별도로 정합니다.
+
+원문 식 (363)·(369)은 상태식에서 $U_i$를 사용하는 인덱스가 앞의 식 (5) 및 그림과 혼재합니다. 위 표기는 **현재 행동→다음 상태의 역할을 식 (5)에 맞춰 정렬한 것**이며, 아무 i.i.d. SCM에서나 Markov성이 자동으로 성립한다는 주장은 아닙니다. 이후의 축약은 원문 식 (370)–(371)의 증강 Markov 성질이 성립하는 설정에 관한 것입니다. 전 기간에 걸쳐 지속되는 임의의 개인 잠재요인까지 무조건 허용하는 가정으로 확대하면 안 됩니다.
+
+관측분포와 개입분포가 각각 Markov일 수 있어도
+
+::: {.overflow-auto}
+
+$$
+P(s_{i+1}\mid s_i,x_i)\ne P_{x_i}(s_{i+1}\mid s_i),\qquad
+\mathbb E[Y_i\mid s_i,x_i]\ne\mathbb E_{x_i}[Y_i\mid s_i]
+\tag{365--366}
+$$
+
+:::
+
+일 수 있습니다. 통계적 Markov성만으로 두 메커니즘이 같아지는 것은 아닙니다.
+
+[]{#src-definition-25}
+**Definition 25 — MDP의 반사실 정책.**
+
+::: {.overflow-auto}
+
+$$
+\pi=(\pi_1(X_1\mid S_1,X'_1),\ldots,
+\pi_H(X_H\mid S_H,X'_H)),\qquad
+\Pi_{\mathrm{CTF}}=\{\langle X_i,\{S_i,X'_i\}\rangle\}_{i=1}^H.
+\tag{367}
+$$
+
+:::
+
+[]{#src-definition-26}
+**Definition 26 — 반사실 MDP submodel.** 자연 행동을 의도 $X'_i=f_X(S_i,U_i)$로 남겨 두고, 실행 $X_i$만 $\pi_i$로 결정합니다. 다음 상태와 보상에는 **실행 행동**이 들어갑니다. 이 모형에서 증강 상태 $Z_i=(S_i,X'_i)$는
+
+::: {.overflow-auto}
+
+$$
+P(Z_{i+1}\mid Z_{1:i},X_{1:i})=P(Z_{i+1}\mid Z_i,X_i),
+\tag{370}
+$$
+
+:::
+
+::: {.overflow-auto}
+
+$$
+\mathbb E[Y_i\mid Z_{1:i},X_{1:i}]
+=\mathbb E[Y_i\mid Z_i,X_i]
+\tag{371}
+$$
+
+:::
+
+라는 Markov 성질을 갖습니다.
+
+[]{#src-figure-44}
+![Figure 44: (a)는 상태 S·행동 X·보상 Y를 가진 원래 MDP 환경, (b)는 각 시점의 자연 의도 X′를 별도로 남기는 반사실 submodel입니다. 파란 노드는 실행 행동, 흰 X′는 의도, 빨간 노드는 보상이며 점선은 같은 시점이나 인접 시점의 변수에 작용하는 잠재요인을 나타냅니다. 현재 상태와 의도를 함께 증강 상태로 두면 반사실 정책을 통상적인 동적 계획 문제로 다룰 수 있음을 보여 줍니다.](./images/figure44_counterfactual_mdp.png)
+
+[]{#src-example-54}
+### Example 54. 자율 재고관리와 반자율 재고관리
+
+실험 정책 $\pi_i(X_i\mid S_i)$는 관리자의 의도를 버리고 재고만 보고 실행합니다. 반면 $\pi_i(X_i\mid S_i,X'_i)$는 관리자가 하려던 행동을 보고 이를 조정하므로 **반자율(semi-autonomous)** 시스템입니다. 원문은 독립 공정 동전 $U_{i,4}$를 추가한 $X_i=S_i\oplus X'_i\oplus U_{i,4}$를 한 예로 들고, 확장 모형에서도 조건부 transition과 보상을 계산할 수 있음을 설명합니다.
+
+앞의 재고 SCM 식 (5)에서는 $X'_i=S_i\oplus U_{i,1}$이므로, 상태 $s$와 의도 $i$를 알면
+
+::: {.overflow-auto}
+
+$$
+U_{i,1}=i\oplus s
+$$
+
+:::
+
+를 알 수 있습니다. 실행을 $x$로 고르면
+
+::: {.overflow-auto}
+
+$$
+S_{i+1}=(s\lor x)\oplus(i\oplus s)\oplus U_{i,2},\qquad
+Y_i=x\oplus i\oplus U_{i,3}.
+$$
+
+:::
+
+이처럼 의도는 잠재요인의 일부 정보를 전해 줍니다. 원문의 이 예제는 $X/X'$와 $U_{i,2}/U_{i,3}$ 인덱스를 여러 곳에서 바꾸므로, 위 식은 식 (5)의 역할에 맞춰 구별한 것입니다.
+
+[]{#src-table-19}
+**Table 19 — 원문의 조건부 증강 전이 표.** 아래는 원문의 32개 수치를 현재 조건별로 재배열한 것입니다. 열의 쌍은 `(다음 상태, 다음 의도)`이고, 현재 조건은 `(상태, 의도, 실행)`입니다.
+
+::: {.table-responsive}
+
+| 현재 $(s,i,x)$ | 다음 $(0,0)$ | 다음 $(0,1)$ | 다음 $(1,0)$ | 다음 $(1,1)$ |
+|:---:|---:|---:|---:|---:|
+| (0,0,0) | 0.09 | 0.09 | 0.09 | 0.01 |
+| (0,0,1) | 0.01 | 0.01 | 0.81 | 0.09 |
+| (0,1,0) | 0.01 | 0.01 | 0.81 | 0.09 |
+| (0,1,1) | 0.09 | 0.09 | 0.09 | 0.01 |
+| (1,0,0) | 0.09 | 0.09 | 0.09 | 0.01 |
+| (1,0,1) | 0.09 | 0.09 | 0.09 | 0.01 |
+| (1,1,0) | 0.01 | 0.01 | 0.81 | 0.09 |
+| (1,1,1) | 0.01 | 0.01 | 0.81 | 0.09 |
+
+:::
+
+**이 표는 인쇄된 상태로 유효한 조건부 전이확률이 아닙니다.** 예를 들어 첫 행의 합이 $0.28$입니다. 따라서 이 수치들을 그대로 정규화된 transition kernel로 사용하면 안 됩니다. 원문 전체 표를 임의로 복원하는 대신, 필요한 확률은 위 구조식과 잡음 분포에서 계산해야 한다는 점을 구분합니다.
+
+[]{#src-table-20}
+**Table 20 — 의도조건부 기대보상.** 보상은 $x\oplus i\oplus U_{i,3}$이고 $P(U_{i,3}=0)=0.9$이므로, 상태와 무관하게 다음과 같습니다. 이 두 행은 원문 표의 여덟 조합을 묶은 것입니다.
+
+::: {.table-responsive}
+
+| 현재 조건 | $\mathbb E[Y_i\mid S_i=s,X'_i=i,X_i=x]$ |
+|:---|---:|
+| 의도와 실행이 같음: $x=i$ | 0.1 |
+| 의도와 실행이 다름: $x\ne i$ | 0.9 |
+
+:::
+
+[]{#src-lemma-2}
+### Lemma 2. submodel의 조건부확률과 원래 모형의 ETT
+
+원래 모형에서 $X_i=x$로 바꿨을 때의 다음 상태·다음 자연 행동과 보상을 생각하면
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&P(S_{i+1}=s',X'_{i+1}=j\mid S_i=s,X'_i=i,X_i=x;M_\pi)\\
+&\qquad=P(S_{i+1,x}=s',X^{\mathrm{nat}}_{i+1,x}=j
+\mid S_i=s,X_i^{\mathrm{nat}}=i;M),
+\end{aligned}
+\tag{387}
+$$
+
+:::
+
+::: {.overflow-auto}
+
+$$
+\mathbb E[Y_i\mid s,i,x;M_\pi]
+=\mathbb E[Y_{i,x}\mid S_i=s,X_i^{\mathrm{nat}}=i;M].
+\tag{388}
+$$
+
+:::
+
+시간에 따라 메커니즘·잡음 분포가 같으므로 이 확률항의 함수 형태도 시점마다 같습니다(식 (389)–(390)). 원문은 이 결론을 submodel 정의와 시간불변성에서 설명합니다.
+
+[]{#src-example-55}
+**Example 55**는 같은 계산을 원래 SCM의 잠재결과 쪽에서 수행합니다. $S_i=s,X_i^{\mathrm{nat}}=i$로 조건화하여 $U_{i,1}=i\oplus s$를 추론하고, 실행 $x$를 대입하여 다음 상태와 $Y_{i,x}$를 구합니다. 이는 Example 54의 submodel에서 조건부확률을 계산한 것과 같습니다. 여기서 중요한 것은 두 세계에 같은 잡음을 사용한다는 점이지, 실행 뒤 모든 개인의 미관측 잠재결과를 직접 측정한다는 뜻이 아닙니다.
+
+### 증강 MDP와 Bellman 식
+
+앞 확률항을
+
+::: {.overflow-auto}
+
+$$
+T_{\mathrm{ctf}}(s,i,x,s',j)
+=P(S_{i+1,x}=s',X^{\mathrm{nat}}_{i+1,x}=j
+\mid S_i=s,X_i^{\mathrm{nat}}=i),\tag{403}
+$$
+
+:::
+
+::: {.overflow-auto}
+
+$$
+R_{\mathrm{ctf}}(s,i,x)
+=\mathbb E[Y_{i,x}\mid S_i=s,X_i^{\mathrm{nat}}=i]
+\tag{404}
+$$
+
+:::
+
+로 쓰면, 상태공간은 $\mathcal D(S)\times\mathcal D(X)$, 실행 행동공간은 $\mathcal D(X)$인 일반 MDP가 됩니다. 원문 후반의 $Q(s,x,x')$는 두 번째 인수를 의도, 세 번째를 실행으로 쓰므로 여기서는 $Q(s,i,x)$로 역할을 드러냅니다.
+
+할인율 $\gamma\in(0,1)$, 무한지평에서
+
+::: {.overflow-auto}
+
+$$
+Q_\pi(s,i,x)
+=\mathbb E_\pi\!\left[\sum_{j=0}^{\infty}\gamma^jY_{t+j}
+\mid S_t=s,X'_t=i,X_t=x\right].
+\tag{405}
+$$
+
+:::
+
+첫 보상과 미래 보상을 나누고 증강 Markov성을 적용하면
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+Q_\pi(s,i,x)
+&=\mathbb E_\pi[Y_t+\gamma Q_\pi(S_{t+1},X'_{t+1},X_{t+1})\mid s,i,x]\\
+&=R_{\mathrm{ctf}}(s,i,x)
++\gamma\sum_{s',j}T_{\mathrm{ctf}}(s,i,x,s',j)
+\sum_u\pi(u\mid s',j)Q_\pi(s',j,u).
+\end{aligned}
+\tag{409}
+$$
+
+:::
+
+[]{#src-example-56}
+### Example 56. 최적 반사실 정책의 값
+
+미래 실행을 최적화하면
+
+::: {.overflow-auto}
+
+$$
+Q^\star(s,i,x)=R_{\mathrm{ctf}}(s,i,x)
++\gamma\sum_{s',j}T_{\mathrm{ctf}}(s,i,x,s',j)
+\max_u Q^\star(s',j,u),
+\tag{410}
+$$
+
+:::
+
+::: {.overflow-auto}
+
+$$
+\pi^\star(s,i)\in\arg\max_xQ^\star(s,i,x).\tag{411}
+$$
+
+:::
+
+재고 예제에서 의도와 반대로 실행하면 각 시점의 기대보상은 $0.9$입니다. $\gamma=0.9$이면 최적값은 $0.9/(1-0.9)=9$입니다.
+
+[]{#src-table-21}
+**Table 21 — 원문 수치와 Bellman 정의의 구별.** 원문 표는 모든 상태에서 의도와 실행이 같을 때 $1$, 다를 때 $9$를 적습니다. 그러나 식 (410)의 최적 Q는 현재 한 번 실행한 뒤 미래에 다시 최적화하는 값입니다.
+
+::: {.table-responsive}
+
+| 현재 행동 | 원문 Table 21의 $Q_\star$ | 식 (410)으로 현재 한 단계 뒤 최적 복귀 |
+|:---|---:|---:|
+| $x=i$ | 1 | $0.1+0.9\times9=8.2$ |
+| $x\ne i$ | 9 | $0.9+0.9\times9=9$ |
+
+:::
+
+따라서 원문 표의 $1$을 Bellman 최적 Q와 그대로 동일시할 수 없습니다. 최적 행동이 의도 반전이라는 결론과 그 값 $9$는 위 보상 계산으로 확인되지만, 표의 모든 수치를 올바른 최적 Q로 전사하지는 않습니다. 실험 정책의 최적값은 앞 Example 16의 $8.2$입니다. 원문 134쪽의 실험 정책 부호 역시 앞 식 (106)과 혼재하므로, $X=S$일 때의 보상 $0.82$와 구별해야 합니다.
+
+[]{#src-theorem-16}
+**Theorem 16 — MDP에서도 최적 반사실 정책은 최적 실험 정책보다 낮지 않습니다.**
+
+::: {.overflow-auto}
+
+$$
+\max_{\pi\in\Pi_{\mathrm{CTF}}}\mathbb E_\pi[R(Y)]
+\ge\max_{\rho\in\Pi_{\mathrm{EXP}}}\mathbb E_\rho[R(Y)].
+\tag{412}
+$$
+
+:::
+
+상태만 보는 $\rho_i(X_i\mid S_i)$를 의도를 무시하는 $\pi_i(X_i\mid S_i,X'_i)$로 모사하면 됩니다. 식 (412)의 원문 $\arg\max$ 비교도 값의 $\max$ 비교로 읽어야 합니다. NUC 아래 의도가 미래 잠재결과에 정보를 더하지 않으면 최적값이 같아집니다. 원문 식 (413)은 다음 의도를 포함한 결합분포를 다음 상태의 주변분포와 바로 같게 적지만, 그러한 비교에는 **다음 의도의 주변화**가 필요합니다.
+
+## 7.2 반사실 무작위화 (Counterfactual Randomization)
+
+이제 상세 SCM을 모르는 상황에서 의도별 효과를 어떻게 배울지가 문제입니다. 일반적으로 $\mathbb E[Y_x\mid X^{\mathrm{nat}}=i]$는 기존 관측자료나 의도를 버린 실험자료만으로 식별되지 않을 수 있습니다. 원문 각주 58은 이진 행동의 식별 예외도 명시하므로, 모든 반사실 질의가 항상 비식별이라는 뜻은 아닙니다.
+
+새 프로토콜은 **최종 결정을 실행하기 직전에 의도를 기록하고**, 그 의도 집단 안에서 실제 행동을 무작위화합니다. 결정 도중의 잠정 후보를 기록한 뒤 나중에 자연 의도가 바뀌었다면 같은 조건부 질의를 수집한 것이 아닐 수 있습니다.
+
+[]{#src-figure-45}
+![Figure 45: 잠재 입력 U에서 여러 숙고 단계를 거쳐 최종 의도 X′가 생성되는 의사결정 흐름입니다. 회색 점선 상자 안의 fX 단계와 아래의 후보 x는 중간 선택을 나타내고, 파란 양 끝은 입력 U와 최종 의도입니다. 반사실 무작위화에서 필요한 것은 중간 후보를 임의로 문맥이라고 부르는 것이 아니라, 실행 직전의 자연 선택을 포착하는 절차임을 설명합니다.](./images/figure45_counterfactual_randomization_flow.png)
+
+### 의도별 평균과 탐색 후 활용
+
+$N_t(i,x)$를 $t$번까지 의도 $i$를 기록하고 실행 $x$를 한 횟수라 하면
+
+::: {.overflow-auto}
+
+$$
+N_t(i,x)=\sum_{k=1}^t\mathbf1\{X'^{(k)}=i,X^{(k)}=x\},
+$$
+
+:::
+
+::: {.overflow-auto}
+
+$$
+\widehat m_t(x,i)=
+\frac{\sum_{k=1}^tY^{(k)}\mathbf1\{X'^{(k)}=i,X^{(k)}=x\}}
+{N_t(i,x)}.
+\tag{415}
+$$
+
+:::
+
+의도를 기록한 뒤 실행을 무작위화하면 이 평균이 의도별 잠재결과 평균을 추정합니다. 분모가 양수인 조합과 충분한 탐색이 전제입니다. 원문은 이 부분에서 $X/X'$의 역할과 빈도식 인수를 혼재하므로, 여기서는 의도 $i$·실행 $x$로 일관되게 썼습니다.
+
+[]{#src-algorithm-8}
+### Algorithm 8. Counterfactual RCT
+
+원문 Ctf-RCT의 절차를 의도·실행 역할에 맞춰 적으면 다음과 같습니다.
+
+```text
+입력: 행동 영역, 탐색 횟수 N
+각 에피소드에서:
+  1. 실행 직전 의도를 기록합니다.
+  2. 처음 N회에는 실행 행동을 균등 무작위로 고릅니다.
+  3. 그 이후에는 현재 의도에서 경험적 평균이 가장 큰 행동을 고릅니다.
+  4. 선택한 행동을 실행하고 보상을 관측합니다.
+```
+
+즉, $t>N$에서 실행은 $\arg\max_x\widehat m_N(x,i)$입니다(식 (416)). 의도에 따른 실행을 학습하려면 실제 자료에도 그 의도가 기록되어 있어야 합니다. 기존 자료에 없던 의도를 사후에 관측한 것처럼 취급하는 방법은 아닙니다.
+
+[]{#src-algorithm-9}
+### Algorithm 9. Counterfactual UCB
+
+각 의도마다 UCB 인스턴스를 두어 탐색과 활용을 계속 섞을 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+\operatorname{UCB}_t(x\mid i,\delta)
+=\widehat m_t(x,i)
++\sqrt{\frac{\log(1/\delta)}{2N_t(i,x)}}.
+\tag{417}
+$$
+
+:::
+
+```text
+각 에피소드에서:
+  1. 현재 자연 의도를 기록합니다.
+  2. 그 의도에 해당하는 UCB 인스턴스에서 실행 행동을 고릅니다.
+  3. 실행하고 보상을 관측하여 해당 의도·실행 조합을 갱신합니다.
+```
+
+원문은 의도의 누적 횟수에 따라 $\delta=N_t(i)^{-4}$를 사용합니다. 방문하지 않은 조합의 초기 탐색 등은 원문의 짧은 반복문에 모두 명시되어 있지 않으므로, 위 절차를 완성된 실행 코드라고 보지는 않습니다.
+
+[]{#src-theorem-17}
+### Theorem 17. Ctf-UCB의 regret
+
+보상이 $[0,1]$에 있고 행동이 $K$개이면 원문의 bound는
+
+::: {.overflow-auto}
+
+$$
+\mathcal R(T,M^\star)\le CK\sqrt{T\log T},\qquad T>1\tag{419}
+$$
+
+:::
+
+입니다. 왜 $K$가 앞에 나오는지 의도별 표본 수 $N_i$로 보면 분명합니다. $\sum_iN_i=T$이고 각 인스턴스의 UCB bound를 더하면
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\mathcal R(T)
+&\le C\sum_{i=1}^K\sqrt{KN_i\log T}\\
+&=C\sqrt{K\log T}\sum_i\sqrt{N_i}\\
+&\le C\sqrt{K\log T}\sqrt{K\sum_iN_i}
+=CK\sqrt{T\log T}.
+\end{aligned}
+\tag{418}
+$$
+
+:::
+
+마지막 부등식은 Cauchy–Schwarz, 또는 제곱근의 오목성에 의한 Jensen 부등식입니다. 원문이 제공하는 논거도 의도별 인스턴스의 regret 합을 이 방식으로 묶는 것입니다.
+
+[]{#src-corollary-4}
+**Corollary 4.** 의도를 사용하지 않는 실험 정책군의 알고리즘은 어떤 밴딧 환경에서 최적 CTF 정책을 기준으로
+
+::: {.overflow-auto}
+
+$$
+\mathcal R(T,M^\star)\ge0.5T\tag{420}
+$$
+
+:::
+
+의 regret를 가질 수 있습니다. 여기서 비교 기준은 **더 풍부한 CTF 정책**입니다. 표준 UCB가 자기 실험 정책군의 최적 arm에 대해서도 선형 regret라는 뜻이 아닙니다. 또한 카지노 예제의 값 차이는 $0.45-0.30=0.15$이므로, 각주 60이 가리키는 그 예제가 곧 $0.5$ 계수의 계산을 제시하는 것은 아닙니다. 이 파일은 해당 존재형 하한의 완전 증명을 별도로 싣지 않습니다.
+
+[]{#src-experiment-9}
+### Experiment 9. UCB와 Ctf-UCB
+
+원문은 카지노 설정에서 $T=1000$ trials를 $N=1000$회 반복하여 UCB와 Ctf-UCB를 비교합니다. 전자는 의도 없는 평균 $\mathbb E_x[Y]$를, 후자는 의도별 평균을 사용합니다.
+
+[]{#src-figure-46}
+![Figure 46: 빨간 UCB와 파란 Ctf-UCB를 비교하며 두 패널의 가로축은 에피소드입니다. 왼쪽 세로축은 최적 행동 선택확률, 오른쪽은 누적 regret로, 의도를 사용하는 Ctf-UCB의 선택확률이 높아지고 regret 증가가 완만해집니다. 원문 캡션 후반의 x·y축 설명은 뒤바뀌어 있어 여기서는 실제 도판의 축을 기준으로 읽었습니다.](./images/figure46_counterfactual_ucb.png)
+
+계산 형태는 의도를 context로 추가한 밴딧과 닮았습니다. 차이는 그 context가 어떻게 얻어지는가에 있습니다. 일반 문맥은 행동을 정하기 전 주어지는 정보인 반면, 여기의 의도는 자연 행동 메커니즘의 산출물이며 외부 개입으로 그냥 대체하면 사라집니다. 따라서 **의도 가로채기·기록·의도별 무작위화라는 자료 수집 의미**가 필요합니다. 그렇게 얻은 증강 자료에서는 기존 contextual 알고리즘의 계산을 사용할 수 있습니다.
+
+## 7.2.1 MDP의 반사실 무작위화 (Counterfactual Randomization for MDPs)
+
+이번에는 유한 지평 $H$의 에피소드를 반복하고 $R(Y)=\sum_{h=1}^H Y_h$를 최적화합니다. 이는 앞의 할인 무한지평 계획과 다른 목적식입니다. 원문 139쪽 분석은 편의를 위해 $R_{\mathrm{ctf}}$를 안다고 두며, 뒤 의사코드에서는 경험적 보상도 추정합니다. 알려진 보상에 대한 분석과 추정 구현을 구별해야 합니다.
+
+[]{#src-algorithm-10}
+### Algorithm 10. Ctf-UCBVI
+
+```text
+입력: 반사실 policy scope, 유한 지평 H, 누적보상 목적
+자료를 비워 두고 에피소드를 반복합니다.
+  1. 지금까지의 자료로 UCB-Q-values를 계산합니다.
+  2. 각 시점에서 현재 상태와 실행 직전 의도를 관측합니다.
+  3. 그 상태·의도에서 상한 Q값이 가장 큰 실행 행동을 고릅니다.
+  4. 실행하고 보상 및 다음 관측을 자료에 남깁니다.
+```
+
+원문 Algorithm 10의 데이터 갱신 줄은 상태·두 행동만 적지만, Algorithm 11의 추정량은 보상과 다음 상태·의도도 필요로 합니다. 위에서 말하는 자료는 그러한 궤적 관측을 뜻하며, 원문의 짧은 데이터 갱신 줄을 충분한 구현 명세로 간주하지 않습니다.
+
+[]{#src-algorithm-11}
+### Algorithm 11. UCB-Q-values
+
+증강 상태 $z=(s,i)$, 다음 증강 상태 $z'=(s',j)$로 쓰면 필요한 통계량은 방문 수, 보상합, 전이 횟수입니다.
+
+::: {.overflow-auto}
+
+$$
+N_t(z,x)=\sum_{k\le t}\sum_{h=1}^H\mathbf1\{Z_h^{(k)}=z,X_h^{(k)}=x\},\tag{421}
+$$
+
+:::
+
+::: {.overflow-auto}
+
+$$
+N'_t(z,x)=\sum_{k\le t}\sum_{h=1}^H Y_h^{(k)}\mathbf1\{Z_h^{(k)}=z,X_h^{(k)}=x\},\tag{422}
+$$
+
+:::
+
+::: {.overflow-auto}
+
+$$
+N_t(z,x,z')=\sum_{k\le t}\sum_h
+\mathbf1\{Z_h^{(k)}=z,X_h^{(k)}=x,Z_{h+1}^{(k)}=z'\}.\tag{423}
+$$
+
+:::
+
+원문 식 (423)의 다음 상태 $s$는 $s'$로 구별해야 합니다. 방문한 조합에서는
+
+::: {.overflow-auto}
+
+$$
+\widehat T_t(z,x,z')=\frac{N_t(z,x,z')}{N_t(z,x)},\qquad
+\widehat R_t(z,x)=\frac{N'_t(z,x)}{N_t(z,x)}.
+\tag{424}
+$$
+
+:::
+
+을 계산합니다. $V_t^{(H+1)}=0$을 놓고 $h=H,\ldots,1$ 순서로
+
+::: {.overflow-auto}
+
+$$
+Q_t^{(h)}(z,x)=\min\left\{
+Q_{t-1}^{(h)}(z,x),\ H,
+\widehat R_t(z,x)+\sum_{z'}\widehat T_t(z,x,z')V_t^{(h+1)}(z')+b_t^{(h)}(z,x)
+\right\},
+$$
+
+:::
+
+::: {.overflow-auto}
+
+$$
+b_t^{(h)}(z,x)
+=7H\sqrt{\frac{\ln(5|\mathcal D(S)||\mathcal D(X)|^2T/\delta)}{N_t(z,x)}},
+\tag{425}
+$$
+
+:::
+
+::: {.overflow-auto}
+
+$$
+V_t^{(h)}(z)=\max_xQ_t^{(h)}(z,x)
+$$
+
+:::
+
+를 갱신합니다. 전이항의 합은 원문 식 (426)의 선형 연산자입니다. 보너스는 적게 본 조합을 낙관적으로 평가하고, $H$ 상한은 에피소드 보상의 범위를 반영합니다. 미방문 조합·초기 Q·마지막 전이에 대한 처리는 원문의 표기만으로 완전하지 않으므로, 이 의사코드만으로 완전한 실행 구현이 정의되는 것은 아닙니다.
+
+[]{#src-theorem-18}
+### Theorem 18. 원문이 보고하는 Ctf-UCBVI의 regret
+
+유한 지평 $H$, $Y_h\in[0,1]$, $T>1$인 MDPUC 설정에서 원문은 다음 bound를 제시합니다.
+
+::: {.overflow-auto}
+
+$$
+\mathcal R(T,M^\star)
+\le CH^{3/2}\sqrt{|\mathcal D(S)\times\mathcal D(X)|\,T\log T}.
+\tag{427}
+$$
+
+:::
+
+이 식은 **원문 정리의 표기**입니다. R-65 파일은 Azar 등의 UCBVI 유도를 원용한다고 설명하지만, 증강 상태·행동 수에 따른 모든 차원계수와 항의 완전 유도를 제공하지 않습니다. 따라서 이 장의 축약 아이디어와 원문 보고 bound를 구별하고, 생략된 증명까지 재현된 보장으로 취급하지 않습니다.
+
+[]{#src-corollary-5}
+**Corollary 5.** 의도를 사용하지 않는 실험 정책군은 어떤 환경에서 최적 CTF 정책을 기준으로
+
+::: {.overflow-auto}
+
+$$
+\mathcal R(T,M^\star)\ge0.08HT\tag{428}
+$$
+
+:::
+
+의 regret를 가질 수 있습니다. 재고 예제의 한 단계 값 차이 $0.9-0.82=0.08$을 생각하면 비교의 의미를 이해할 수 있습니다. 원문은 실험 정책 scope에 의도를 포함한 것처럼 표기한 곳이 있지만, 이 비교에서의 EXP는 **상태만 보고 실행하는 정책**입니다.
+
+[]{#src-experiment-10}
+### Experiment 10. 유한 지평 MDPUC에서의 비교
+
+원문은 식 (5)의 재고 환경에서 $H=10$, $T=5000$ trials, $N=1000$회 반복을 사용합니다. 표준 UCBVI는 실험 transition/reward를, Ctf-UCBVI는 의도를 포함한 transition/reward를 사용합니다.
+
+[]{#src-figure-47}
+![Figure 47: 에피소드에 따른 선택확률과 누적 regret를 비교한 MDPUC 실험입니다. 왼쪽은 최적 행동 선택확률, 오른쪽은 누적 regret이며 원문 범례의 rct·ucb·ctf-ucb는 각각 빨강·파랑·초록입니다. 본문은 이 순차 실험을 UCBVI·Ctf-UCBVI의 비교로 설명하며, 초록 곡선은 의도를 사용하는 증강 학습의 성능을 나타냅니다. 범례의 약칭과 본문의 알고리즘 명칭이 다르므로 별개의 추가 실험으로 해석하지 않습니다.](./images/figure47_counterfactual_ucbvi.png)
+
+[]{#src-table-22}
+**Table 22 — 최적성과 자율성의 관계.** 원문 표의 의미를 보장 범위에 맞춰 풀어 쓰면 다음과 같습니다. 이 표의 최적성 기준은 최적 CTF 정책입니다.
+
+::: {.table-responsive}
+
+| 환경 | 추가 가정 | EXP가 CTF 기준 최적성에 도달할 수 있는가 | CTF | 의도를 버린 완전 자율성과의 관계 |
+|:---|:---|:---|:---|:---|
+| MAB | NUC | 최적값 일치 | 비교 기준 | 최적성과 양립 |
+| MAB | NUC를 가정하지 않음 | 일반적으로 보장되지 않음 | 비교 기준 | 유용한 의도를 버리면 성능 손실 가능 |
+| MDP | NUC | 최적값 일치 | 비교 기준 | 최적성과 양립 |
+| MDP | NUC를 가정하지 않음 | 일반적으로 보장되지 않음 | 비교 기준 | 유용한 의도를 버리면 성능 손실 가능 |
+
+:::
+
+원문 캡션은 $\Pi_{\mathrm{EXP}}$와 $\Pi_{\mathrm{CTF}}$의 명칭을 뒤바꿨지만 표의 열과 이어지는 설명은 실험/반사실의 역할을 구분합니다. NUC를 가정하지 않는다는 말이 모든 SCM에서 반드시 엄격한 손실이 있다는 뜻은 아닙니다.
+
+## 7.3 자율성과 최적성 사이의 교환관계 (The Tradeoff between Autonomy and Optimality)
+
+의도가 유용하더라도 매번 인간에게 묻거나 자연 결정 과정을 기다릴 수는 없습니다. 원문은 의도를 사용하는 빈도에 예산을 두고, 언제 자율적으로 실행할지 고르는 **제어권 전환(transfer of control)** 문제를 제시합니다.
+
+[]{#src-definition-27}
+### Definition 27. 하이브리드 정책
+
+각 시점에 모드 $A_i\in\{0,1\}$를 둡니다.
+
+::: {.overflow-auto}
+
+$$
+A_i\sim g_i(A_i\mid S_i).\tag{429}
+$$
+
+:::
+
+$A_i=0$이면 의도를 사용하지 않고, $A_i=1$이면 의도를 사용합니다.
+
+::: {.overflow-auto}
+
+$$
+f_i(X_i\mid S_i,X'_i,A_i)=
+\begin{cases}
+f_i(X_i\mid S_i),&A_i=0,\\
+f_i(X_i\mid S_i,X'_i),&A_i=1.
+\end{cases}
+\tag{430}
+$$
+
+:::
+
+정책은 이 두 함수를 합성한 $\pi_i=f_i\circ g_i$입니다. 전환 여부 $g_i$는 **현재 상태만** 보고 정합니다. 아직 사용하기로 하지 않은 의도를 미리 보고 전환 여부를 고르면 다른 정책군이 됩니다. 예산이 없으면 항상 $A=1$로 CTF를, 항상 $A=0$으로 EXP를 구현할 수 있습니다.
+
+[]{#src-figure-48}
+![Figure 48: 실험 모드와 반사실 모드를 전환하는 Ai를 추가한 하이브리드 MDP입니다. 빨간 Yi는 보상이며 Ai는 상태를 보고 의도 사용 여부를 정합니다. 이 도판에서는 원문 후반의 표기 관례에 따라 파란 Xi가 자연 의도, 흰 X′i가 실행을 가리켜 앞 절 도판과 프라임 역할이 다릅니다. 중요한 구조는 모드가 현재 상태에서 결정되고, 반사실 모드에서만 의도가 실행 규칙의 입력이 된다는 점입니다.](./images/figure48_hybrid_policy_mdp.png)
+
+원문은 먼저 장기적으로 의도를 사용할 확률에 대한 동기를 적습니다.
+
+::: {.overflow-auto}
+
+$$
+\lim_{i\to\infty}P_\pi(A_i=1)\le\delta.\tag{431}
+$$
+
+:::
+
+다만 아래 실제 최적화에서 쓰는 것은 **할인 점유측도에 대한 사용 비율**입니다. 시간별 확률의 극한과 할인 방문비율은 일반적으로 같은 제약이 아니므로, 추가 조건 없이 동치라고 읽으면 안 됩니다.
+
+[]{#src-example-57}
+### Example 57. 사용 빈도를 제한한 정책
+
+원문 예제의 형식은
+
+::: {.overflow-auto}
+
+$$
+X_i\leftarrow\neg X'_i\,A_i+\neg S_i(1-A_i),\qquad P(A_i=1)=0.1.\tag{432}
+$$
+
+:::
+
+입니다. 각 시점에 독립적으로 같은 모드 확률을 쓰면 $P_\pi(A_i=1)=0.1$이므로 식 (431)의 형식적 제약을 만족합니다. 이 식은 하이브리드 정책과 빈도 예산을 보여 주는 예이며, $A=0$ 분기를 앞의 최적 실험 정책과 혼동해서는 안 됩니다.
+
+### 점유측도를 이용한 계획
+
+증강 상태 $z=(s,i)$에서 실행 $x$를 한 할인 방문 수를
+
+::: {.overflow-auto}
+
+$$
+\phi(z,x)=\mathbb E_\pi\!\left[\sum_{t\ge1}\gamma^{t-1}\mathbf1\{Z_t=z,X_t=x\}\right]
+$$
+
+:::
+
+로 둡니다. 초기 증강 상태분포를 $\alpha(z)$라 하면 할인 MDP의 값은 다음 선형계획으로 표현됩니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\max_{\phi\ge0}\quad&\sum_{z,x}R_{\mathrm{ctf}}(z,x)\phi(z,x)\\
+\text{subject to}\quad&\sum_x\phi(z,x)
+=\alpha(z)+\gamma\sum_{\widetilde z,u}
+\phi(\widetilde z,u)T_{\mathrm{ctf}}(\widetilde z,u,z)
+\quad\text{for all }z.
+\end{aligned}
+\tag{433}
+$$
+
+:::
+
+우변은 **초기 유입 + 다른 상태에서 이 상태로 들어온 할인 유입**입니다. 원문 식 (433)·(435)은 이 부분에서 transition의 출발·도착 인수를 반대로 적었으므로, 위에서는 유입 방향을 명시했습니다. 양의 점유를 갖는 상태에서
+
+::: {.overflow-auto}
+
+$$
+\pi^\star(x\mid z)=\frac{\phi(z,x)}{\sum_u\phi(z,u)}\tag{434}
+$$
+
+:::
+
+로 정책을 복원합니다. 방문하지 않는 상태의 규칙은 해당 점유값에 영향을 주지 않습니다.
+
+하이브리드 정책에는 모드까지 포함한 $\phi(s,i,x,a)$를 둡니다. $z=(s,i)$로 줄여 쓰면 비제약 목적과 흐름식은
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\max_{\phi\ge0}\quad&\sum_{z,x,a}R_{\mathrm{ctf}}(z,x)\phi(z,x,a)\\
+\text{subject to}\quad&\sum_{x,a}\phi(z,x,a)
+=\alpha(z)+\gamma\sum_{\widetilde z,u,b}
+\phi(\widetilde z,u,b)T_{\mathrm{ctf}}(\widetilde z,u,z)
+\quad\text{for all }z.
+\end{aligned}
+\tag{435}
+$$
+
+:::
+
+모드 자체는 다음 상태·보상에 직접 작용하지 않고 실행 행동을 통해 영향을 줍니다. 여기에 할인 의도 사용 예산
+
+::: {.overflow-auto}
+
+$$
+\sum_{s,i,x}\phi(s,i,x,1)
+\le\delta\sum_{s,i,x,a}\phi(s,i,x,a)
+\tag{436}
+$$
+
+:::
+
+입니다. 이것만 넣으면 모든 의존 구조가 합법적인 하이브리드 정책이 되는 것은 아닙니다.
+
+**① 실험 모드에서는 실행이 의도에 의존하면 안 됩니다.** 양의 분모에서
+
+::: {.overflow-auto}
+
+$$
+\frac{\phi(s,i,x,0)}{\sum_u\phi(s,i,u,0)}
+=\frac{\sum_j\phi(s,j,x,0)}{\sum_{j,u}\phi(s,j,u,0)}.
+\tag{437}
+$$
+
+:::
+
+**② 모드 선택은 상태만 보고 이루어져야 합니다.**
+
+::: {.overflow-auto}
+
+$$
+\frac{\sum_x\phi(s,i,x,a)}{\sum_{x,b}\phi(s,i,x,b)}
+=\frac{\sum_{j,x}\phi(s,j,x,a)}{\sum_{j,x,b}\phi(s,j,x,b)}.
+\tag{438}
+$$
+
+:::
+
+첫 식은 $A=0$에서의 실행 규칙, 둘째는 $g(A\mid S)$의 입력 제한을 반영합니다. 이 비율 제약을 교차곱으로 바꾸면 점유측도의 곱이 나타납니다. 따라서 최종 문제는 **단순 LP가 아니라 비선형·비볼록 다항 최적화**입니다. 원문은 RLT와 SDP relaxation을 가능한 접근으로 제시합니다. relaxation을 풀었다는 사실만으로 원래 비볼록 문제의 정확한 전역 최적해가 증명되는 것은 아닙니다.
+
+[]{#src-experiment-11}
+### Experiment 11. 의도 사용 예산의 효과
+
+원문은 예산 $\delta=0.1,0.5,0.9$를 hyb1·hyb5·hyb9로 부르고, 최적 EXP와 CTF를 기준으로 비교합니다. 구성비 그림에는 $0.3,0.7$인 hyb3·hyb7도 들어갑니다. 일반 계획에는 value iteration, 하이브리드 계획에는 SparsePOP으로 만든 SDP와 SeDuMi를 사용했다고 보고합니다. 이 실험의 구현 정보는 원문에 제시된 최적화 방식과 사용 도구의 수준에 한정됩니다.
+
+[]{#src-figure-49}
+![Figure 49: 왼쪽은 에피소드별 exp·ctf·여러 하이브리드 정책의 성능 곡선이고, 오른쪽은 의도 사용 모드의 구성비입니다. 왼쪽 범례는 빨강 ctf·파랑 hyb9·초록 hyb5·보라 hyb1·주황 exp이며, 오른쪽 막대의 빨강은 실험 모드 exp, 파랑은 반사실 모드 ctf입니다. 오른쪽 가로축의 hyb 숫자가 커질수록 의도 사용 비율이 높아집니다. 왼쪽은 본문이 누적보상으로 설명하지만 실제 세로축은 Cum.Regret로 인쇄되어 있으므로, 원문 내 불일치를 남겨 두고 곡선에서 새로운 정량 결과를 읽어 내지 않습니다.](./images/figure49_hybrid_policy_simulation.png)
+
+저자는 예산이 커질수록 하이브리드 성능이 CTF 쪽으로 가까워지는 정성적 결과를 보고합니다. 그러나 이 그림의 축 표기와 본문 설명이 맞지 않으므로, 정확한 지표를 새로 확정하거나 실제 정책의 효과로 해석하지 않습니다.
+
+이 장의 논지는 인간의 의도가 언제나 우월하다는 것이 아닙니다. **과제에 유용한 추가 정보가 의도에 남아 있고 그것을 관측할 수 있다면**, 학습 후에도 그 정보를 버리는 것이 손해일 수 있다는 것입니다. 다음 장은 여기서 더 나아가 보상함수 자체가 학습자에게 알려져 있지 않을 때 전문가의 행동을 어떻게 모방할지를 다룹니다.
+
+## 정리하며 (Closing Remarks)
+
+::: {.table-responsive}
+
+| 단계 | 내용 | 근거 |
+|:---|:---|:---|
+| **① 질문의 조건을 바꿈** | 전체 평균 대신 자연 의도별 잠재결과를 비교합니다 | Definition 21, Examples 51–52 |
+| **② 의도와 실행을 분리** | 자연 선택을 기록한 뒤 실제 행동을 정책으로 고릅니다 | Definitions 22–23, Example 53 |
+| **③ 최적값의 포함관계** | EXP는 의도를 무시하는 CTF로 모사되며 NUC 아래 동률이 가능합니다 | Theorems 15–16 |
+| **④ 순차 문제로 확장** | 상태와 의도를 증강 상태로 두어 Bellman 계획을 적용합니다 | Definitions 24–26, Lemma 2, Examples 54–56 |
+| **⑤ 의도별 자료 수집** | 의도를 먼저 기록한 뒤 실행을 무작위화합니다 | Algorithms 8–9, Theorem 17, Experiment 9 |
+| **⑥ 증강 MDP 학습** | transition·보상·낙관 보너스로 역방향 Q를 갱신합니다 | Algorithms 10–11, Theorem 18, Experiment 10 |
+| **⑦ 비교 기준을 유지** | 선형 regret 하한은 더 풍부한 CTF 최적값에 대한 것입니다 | Corollaries 4–5 |
+| **⑧ 정보 사용에도 예산** | 모드의 입력 제약과 할인 점유 예산을 함께 최적화합니다 | Definition 27, 식 (433)–(438), Example 57, Experiment 11 |
+
+:::
+

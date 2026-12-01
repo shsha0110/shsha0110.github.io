@@ -1,0 +1,870 @@
+---
+title: "06\\. Conic Programming and Conic Duality"
+description: "이차 계획 · 반정부호 계획 · 이차 원뿔 계획을 정칙 원뿔 위의 원뿔 계획으로 묶어 LP ⊂ 볼록 QP ⊂ SOCP ⊂ SDP의 포함 관계를 보이고, 쌍대 원뿔로 원뿔 계획의 쌍대를 유도해 약쌍대성과 엄격한 실현 가능성 아래의 강쌍대성을 정리합니다."
+author: "유성현"
+categories: [Optimization]
+aliases:
+  - "../../06.Convex-Optimization-Beyond-Linear-Programming/6.1/index.html"
+  - "../../07.Conic-Duality/7.1/index.html"
+format:
+  html:
+    toc: true
+    number-sections: false
+    code-fold: show
+    math: true
+---
+
+> **출처** — 본 포스트는 서울대학교 수리과학부 **이대빈(Dabeen Lee)** 교수님의 *Mathematical and Numerical Optimization*(3341.454, 2026년 봄) 강의 자료 가운데 6강 *Convex programming beyond linear programming* 슬라이드 1–27쪽과 강의 노트 전체, 그리고 7강 *Conic Duality and Introduction to Gradient Descent* 슬라이드 3–13쪽과 강의 노트 2절(*Conic duality theorem*)을 바탕으로, 강의를 처음 듣는 독자도 논리적 흐름을 따라갈 수 있도록 재구성한 것입니다. 원뿔 계획법의 정의(6강)와 그 쌍대 이론(7강 앞부분)이 강의 일정 때문에 두 덱에 나뉘어 있어 한 포스트로 묶었습니다. 같은 내용이 반복되는 곳은 한 번만 썼습니다. 7강 3쪽은 6강 17쪽과 같은 슬라이드이고, 7강 7쪽은 6쪽과 같은 빈 풀이 슬라이드이며, 6강 27쪽(볼록 최적화 부류의 계층 그림)은 3강 3쪽과 같은 그림이라 03 포스트 1장을 가리키는 것으로 대신했습니다. 슬라이드가 수업 중 판서를 위해 비워 둔 곳(6강 8–9쪽의 max-cut 정식화, 7강 5–9쪽의 쌍대 유도와 예제)은 강의 노트의 식으로 채웠습니다. 본문의 절 구성과 보조정리 · 예제 · 정리 번호는 6강과 7강 강의 노트를 따르며, 원자료의 오탈자를 바로잡은 곳은 그 자리에서 밝힙니다.
+
+## 한 줄 요약 (TL;DR)
+
+> **"LP의 비음 직교공간을 뾰족하고 닫혀 있으며 내부가 비어 있지 않은 볼록 원뿔 $K$로 바꾸면 이차 계획 · 이차 원뿔 계획 · 반정부호 계획을 모두 담는 원뿔 계획이 되고, 쌍대 원뿔 $K^*$로 만든 최선의 하한 문제가 그 쌍대이며, 엄격한 실현 가능성 아래에서 두 최적값이 같아진다."**
+>
+> 이차 계획(QP)은 $Q$가 양의 준정부호일 때 볼록이며, 포트폴리오 · SVM · LASSO가 모두 볼록 QP로 쓰입니다. max-cut을 행렬 변수 $X = xx^\top$로 옮기고 비볼록인 랭크 제약을 떼어내면 반정부호 계획(SDP) 이완이 나옵니다. LP의 제약 $Ax - b \in \mathbb{R}^n_+$에서 $\mathbb{R}^n_+$를 로런츠 원뿔이나 양의 준정부호 원뿔 같은 정칙 원뿔 $K$로 바꾼 것이 원뿔 계획(CP)이고, 볼록 QP는 이차 원뿔 계획(SOCP)으로, SOCP는 다시 SDP로 옮겨져 LP ⊂ 볼록 QP ⊂ SOCP ⊂ SDP ⊂ 원뿔 계획의 사슬이 완성됩니다. 원뿔 계획의 쌍대는 $y \in K^*$와 $A^\top y = c$로 만든 하한 $b^\top y$를 최대화하는 문제이고(약쌍대성), 원문제나 쌍대문제가 엄격하게 실현 가능하고 유계이면 두 최적값이 같습니다(강쌍대성). LP는 이 엄격한 실현 가능성 없이도 실현 가능하고 유계이기만 하면 강쌍대성이 성립합니다.
+
+## 1. 개요 (Outline)
+
+6강 슬라이드 2쪽은 이번 강의의 순서를 네 항목으로 예고합니다.
+
+* 이차 계획법 (Quadratic Programming) — 2장
+* 반정부호 계획법 (Semidefinite Programming) — 3장
+* 원뿔 계획법 (Conic Programming) — 4장
+* 이차 원뿔 계획법 (Second-Order Cone Programming) — 5장
+
+03 포스트 1장에서 이 부류들이 하나의 계층을 이룬다는 그림만 보았다면, 이번 포스트는 그 포함 관계를 하나씩 **증명**합니다. 6장에서 그 결과를 계층 그림과 맞춰 정리하고, 7장에서는 7강 앞부분을 이어 붙여 원뿔 계획의 **쌍대(dual)**와 쌍대성 정리를 다룹니다.
+
+## 2. 이차 계획법 (Quadratic Programming)
+
+**이차 계획(quadratic program, QP)**은 목적함수가 이차식이고 제약이 선형인 다음 형태의 최적화 문제입니다(6강 슬라이드 3쪽, 노트 2절).
+
+$$
+\begin{aligned}
+\text{minimize} \quad & \tfrac{1}{2} x^{\top} Q x + p^{\top} x \\
+\text{subject to} \quad & A x \ge b
+\end{aligned} \tag{QP}
+$$
+
+슬라이드는 "이차 계획은 $Q$가 양의 준정부호(positive semidefinite, PSD)일 때에만 볼록"이라고 적습니다. 이 블로그에서는 $Q$를 대칭행렬로 둡니다.
+
+::: {.callout-tip}
+## 왜 $Q \succeq 0$이 볼록성을 결정하는가
+
+대칭행렬 $Q$에 대해 목적함수 $\tfrac{1}{2}x^\top Q x + p^\top x$의 헤시안(Hessian)은 모든 점에서 정확히 $Q$입니다. 01 포스트의 정리 1.19(2차 특성화)에 따라 두 번 미분 가능한 함수가 볼록일 필요충분조건은 헤시안이 모든 점에서 PSD인 것이므로, 목적함수는 $Q \succeq 0$일 때 그리고 그때에만 볼록합니다. 제약 $Ax \ge b$가 정의하는 실현 가능 영역은 다면체라 늘 볼록하므로, $Q \succeq 0$이면 (QP) 전체가 볼록 최적화 문제가 됩니다. 이런 QP를 **볼록 이차 계획(convex QP)**이라 부릅니다.
+:::
+
+### 2.1 예시: 포트폴리오 최적화 (Example: Portfolio Optimization)
+
+02 포스트 2.1절에서 정식화한 평균–분산 포트폴리오 문제(매수만 허용하는 경우)는 다음과 같았습니다(6강 슬라이드 4쪽, 노트 2.1절).
+
+$$
+\begin{aligned}
+\text{maximize} \quad & \mu^{\top} x - \gamma\, x^{\top} \Sigma x \\
+\text{subject to} \quad & \mathbf{1}^{\top} x = 1, \\
+& x \in \mathbb{R}^{n}_{+}
+\end{aligned}
+$$
+
+* $\gamma > 0$이고 $\Sigma$는 공분산 행렬이라 양의 준정부호입니다.
+* 노트는 임의의 목적함수 $f$와 실현 가능 영역 $C$에 대해 $\max\{f(x) : x \in C\} = -\min\{-f(x) : x \in C\}$가 성립한다는 사실(02 포스트 1.2절의 부호 뒤집기)을 다시 짚습니다.
+
+부호를 뒤집으면 다음 최소화 문제와 동치가 됩니다.
+
+$$
+\begin{aligned}
+\text{minimize} \quad & \gamma\, x^{\top} \Sigma x - \mu^{\top} x \\
+\text{subject to} \quad & \mathbf{1}^{\top} x = 1, \\
+& x \ge 0
+\end{aligned}
+$$
+
+(QP)의 꼴에 정확히 맞추어 보면, 목적함수는 $Q = 2\gamma\Sigma$, $p = -\mu$로 둔 $\tfrac{1}{2}x^\top Q x + p^\top x$이고, 등식 $\mathbf{1}^\top x = 1$은 두 부등식 $\mathbf{1}^\top x \ge 1$과 $-\mathbf{1}^\top x \ge -1$로 쓸 수 있습니다. $\gamma > 0$이고 $\Sigma \succeq 0$이므로 $Q = 2\gamma\Sigma \succeq 0$이고, 따라서 이 문제는 **볼록 QP**입니다.
+
+### 2.2 예시: 서포트 벡터 머신 (Example: Support Vector Machine)
+
+다음 예시는 02 포스트 2.3절의 **서포트 벡터 머신(SVM)** 정식화입니다(6강 슬라이드 5쪽, 노트 2.2절).
+
+$$
+\min_{w, b} \;\; \lambda \lVert w \rVert_2^2 + \frac{1}{n} \sum_{i=1}^{n} \max\{0,\, 1 - y_i(w^{\top} x_i - b)\}.
+$$
+
+* 첫 항에서 $\lVert w \rVert_2^2 = w^\top w = w^\top I w$이고 단위행렬 $I$는 PSD이므로, $\lVert w \rVert_2^2$는 **볼록 이차함수**입니다.
+* 둘째 항의 $\max$는 미분 불가능하지만, **보조 변수(auxiliary variable)** $t_i$를 더해 없앨 수 있습니다.
+
+$$
+\begin{aligned}
+\text{minimize} \quad & \lambda\, w^{\top} w + \frac{1}{n} \sum_{i=1}^{n} t_i \\
+\text{subject to} \quad & t_i \ge \max\{0,\, 1 - y_i(w^{\top} x_i - b)\} \quad \text{for } i = 1, \dots, n.
+\end{aligned}
+$$
+
+$t_i$가 손실값 이상이라는 제약 아래에서 $t_i$의 합을 최소화하므로, 최적해에서 $t_i$는 정확히 손실값과 같아집니다. 이어서 $t_i \ge \max\{0, a\}$는 $t_i \ge a$ **그리고** $t_i \ge 0$이라는 두 선형 제약과 동치이므로, 노트는 다음 형태를 얻습니다.
+
+$$
+\begin{aligned}
+\text{minimize} \quad & \lambda\, w^{\top} w + \frac{1}{n} \sum_{i=1}^{n} t_i \\
+\text{subject to} \quad & t_i \ge 1 - y_i(w^{\top} x_i - b) \quad \text{for } i = 1, \dots, n, \\
+& t_i \ge 0 \quad \text{for } i = 1, \dots, n.
+\end{aligned}
+$$
+
+목적함수는 볼록 이차식, 제약은 모두 선형이므로 SVM은 **볼록 QP**입니다.
+
+### 2.3 예시: LASSO (Example: LASSO)
+
+02 포스트 2.4절의 **LASSO**는 라그랑주 형태로 다음과 같았습니다(6강 슬라이드 6쪽, 노트 2.3절).
+
+$$
+\min_{\beta} \;\; \frac{1}{n} \lVert y - X\beta \rVert_2^2 + \lambda \lVert \beta \rVert_1.
+$$
+
+먼저 잔차제곱항을 전개합니다.
+
+$$
+\lVert y - X\beta \rVert_2^2 = (y - X\beta)^{\top}(y - X\beta) = \beta^{\top} X^{\top} X \beta - 2 y^{\top} X \beta + y^{\top} y.
+$$
+
+* $X^{\top}X$는 **PSD**입니다. 임의의 벡터 $u$에 대해 $u^{\top} X^{\top} X u = \lVert X u \rVert_2^2 \ge 0$이기 때문입니다.
+* $y^\top y$는 $\beta$와 무관한 **상수항**이므로 목적함수에서 무시할 수 있습니다.
+
+다음으로 미분 불가능한 $\ell_1$ 항 $\lVert \beta \rVert_1 = \sum_i |\beta_i|$를 보조 변수 $t$와 $s_1, \dots, s_d$, 그리고 선형 제약으로 바꿉니다. $|\beta_i| \le s_i$는 $-s_i \le \beta_i \le s_i$라는 두 선형 부등식과 동치이므로, 문제는 다음과 동치입니다.
+
+$$
+\begin{aligned}
+\text{minimize} \quad & \frac{1}{n} \beta^{\top} X^{\top} X \beta - \frac{2}{n} y^{\top} X \beta + \lambda t \\
+\text{subject to} \quad & t \ge \sum_{i=1}^{d} s_i, \\
+& s_i \ge \beta_i \ge -s_i \quad \text{for } i = 1, \dots, d.
+\end{aligned}
+$$
+
+슬라이드와 노트는 마지막 제약을 $s_i \ge \beta \ge -s_i$로 적었지만, $i$마다 성분 하나를 묶는 제약이므로 $\beta_i$로 바로잡아 옮겼습니다. 목적함수의 이차항은 $X^\top X \succeq 0$ 덕분에 볼록하고 제약은 선형이므로, **LASSO 역시 볼록 QP로 재정식화**됩니다.
+
+## 3. 반정부호 계획법 (Semidefinite Programming)
+
+### 3.1 동기: 최대 절단 문제 (Motivation: Max-Cut)
+
+슬라이드는 **반정부호 계획(semidefinite programming, SDP)**을 NP-난해한 이산 최적화 문제를 다루는 데 널리 쓰이는 도구로 소개하고, 그 대표 예로 Goemans와 Williamson(1995)이 SDP와 연결한 **최대 절단(maximum cut, max-cut) 문제**를 듭니다(6강 슬라이드 7쪽, 노트 3.1절).
+
+* 그래프 $G = (V, E)$가 주어졌을 때, 정점 집합 $V$를 두 그룹으로 나누어 **두 그룹을 가로지르는 간선의 수를 최대화**하는 문제입니다.
+* $V$의 분할 $(V_1, V_2)$는 $V_1 \cup V_2 = V$, $V_1 \cap V_2 = \emptyset$을 만족하는 두 집합이고, 분할을 가로지르는 간선의 집합은 $\{ uv \in E : u \in V_1, v \in V_2 \}$입니다.
+
+![Figure 6.1: 정점 5개와 간선 6개로 이루어진 그래프를 빨간 사각형 정점 2개와 검은 원 정점 3개로 분할한 모습입니다(6강 슬라이드 7–8쪽, 노트 Figure 6.1). 연한 초록 띠로 강조된 간선 5개는 모두 빨간 정점 하나와 검은 정점 하나를 잇는, 분할을 가로지르는 간선이고, 강조되지 않은 왼쪽 아래 간선 하나는 검은 정점 두 개를 이어 분할을 가로지르지 않습니다. 손으로 그은 초록 곡선은 두 그룹의 경계를 나타내며 강조된 간선 5개만을 지납니다. max-cut 문제는 이렇게 경계를 지나는 간선의 개수가 가장 많아지는 분할을 찾는 문제입니다.](./images/max_cut_graph.png)
+
+#### 이산 최적화로의 정식화
+
+각 정점 $i$에 $\pm 1$ 라벨을 붙이는 변수 $x_i \in \{-1, 1\}$를 도입합니다. 같은 그룹의 정점은 같은 부호를, 다른 그룹의 정점은 다른 부호를 가집니다. 슬라이드는 간선을 $uv \in E$, 변수를 $x_u, x_v$로 적지만, 여기서는 이후 행렬 표기와 맞도록 노트의 $ij \in E$, $x_i, x_j$를 씁니다.
+
+$$
+\begin{aligned}
+\text{maximize} \quad & \sum_{ij \in E} \frac{1 - x_i x_j}{2} \\
+\text{subject to} \quad & x_i \in \{-1, 1\} \quad \text{for } i \in V.
+\end{aligned}
+$$
+
+목적함수의 항 $\frac{1 - x_i x_j}{2}$를 살펴보면 다음과 같습니다.
+
+* 두 정점이 **같은 그룹**이면 $x_i x_j = 1$이므로 항은 $0$입니다.
+* 두 정점이 **다른 그룹**이면 $x_i x_j = -1$이므로 항은 $1$입니다.
+
+따라서 이 합은 정확히 **분할을 가로지르는 간선의 개수**를 셉니다.
+
+#### 행렬 변수로 옮기기
+
+$x_i$가 실수인 한, $x_i \in \{-1, 1\}$은 $x_i^2 = 1$과 동치입니다. 따라서 위 문제는 다음과 같습니다.
+
+$$
+\begin{aligned}
+\text{maximize} \quad & \sum_{ij \in E} \frac{1 - x_i x_j}{2} \\
+\text{subject to} \quad & x_i^2 = 1 \quad \text{for } i \in V.
+\end{aligned}
+$$
+
+이제 핵심 아이디어가 등장합니다. $d = |V|$라 하고, $(i, j)$ 성분이 $X_{ij} = x_i x_j$인 $d \times d$ 행렬 $X$를 생각합니다(6강 슬라이드 9쪽). 그러면 $X = x x^{\top}$, 즉 $X$는 벡터 $x$와 자기 자신의 **외적(outer product)**입니다. 노트는 여기서 다음 사실을 씁니다.
+
+> $X$가 $X = x x^{\top}$ 꼴일 필요충분조건은 $X$가 **PSD이고 $\operatorname{rank}(X) = 1$**인 것이다.
+
+(엄밀히는 $x = 0$이면 $X = 0$의 랭크가 0이지만, 아래 문제에서는 $X_{ii} = 1$이라 이 경우가 생기지 않습니다.) 이를 이용하면 max-cut을 행렬 변수 $X$에 대한 문제로 다시 쓸 수 있습니다.
+
+$$
+\begin{aligned}
+\text{maximize} \quad & \sum_{ij \in E} \frac{1 - X_{ij}}{2} \\
+\text{subject to} \quad & X_{ii} = 1 \quad \text{for } i \in V, \\
+& X \succeq 0, \\
+& \operatorname{rank}(X) = 1.
+\end{aligned}
+$$
+
+* $X_{ii} = x_i^2 = 1$이 원래의 제약 $x_i^2 = 1$을 대신합니다.
+* 목적함수는 이제 $X$의 성분에 대해 선형입니다.
+
+#### SDP 이완 (SDP Relaxation)
+
+남은 문제는 $\operatorname{rank}(X) = 1$ 제약입니다. **랭크 제약은 비볼록(nonconvex)**이기 때문입니다. 흔히 쓰는 방법은 이 비볼록 제약을 **떼어내는(drop)** 것입니다.
+
+$$
+\begin{aligned}
+\text{maximize} \quad & \sum_{ij \in E} \frac{1 - X_{ij}}{2} \\
+\text{subject to} \quad & X_{ii} = 1 \quad \text{for } i \in V, \\
+& X \succeq 0.
+\end{aligned}
+$$
+
+이 문제를 max-cut의 **SDP 이완(SDP relaxation)**이라 부릅니다. 제약 하나를 뺐으므로 실현 가능 영역이 넓어지고, 따라서 이완 문제의 최적값은 원래 max-cut의 최적값 이상, 즉 그 **상한**이 됩니다.
+
+### 3.2 일반형 (General Form)
+
+더 일반적으로, **반정부호 계획(semidefinite program)**은 다음 형태의 최적화 문제입니다(6강 슬라이드 10쪽, 노트 3.2절). $C$와 $A_1, \dots, A_m$을 $d \times d$ 행렬이라 할 때,
+
+$$
+\begin{aligned}
+\text{minimize} \quad & \operatorname{tr}(C^{\top} X) \\
+\text{subject to} \quad & \operatorname{tr}(A_{\ell}^{\top} X) = b_{\ell} \quad \text{for } \ell = 1, \dots, m, \\
+& X \succeq 0
+\end{aligned} \tag{SDP}
+$$
+
+이고, 두 대각합(trace)은 다음과 같이 풀어집니다.
+
+$$
+\operatorname{tr}(C^{\top} X) = \sum_{i=1}^{d} \sum_{j=1}^{d} C_{ij} X_{ij}, \qquad \operatorname{tr}(A_{\ell}^{\top} X) = \sum_{i=1}^{d} \sum_{j=1}^{d} (A_{\ell})_{ij} X_{ij}.
+$$
+
+슬라이드 10쪽은 제약의 개수를 $n$으로($A_1, \dots, A_n$) 적고 11쪽의 쌍대는 $m$까지 더하므로, 여기서는 노트를 따라 $m$으로 통일했습니다.
+
+::: {.callout-tip}
+## LP와의 유비 (Analogy with LP)
+
+$\operatorname{tr}(C^\top X) = \sum_{i,j} C_{ij}X_{ij}$는 행렬 $C$와 $X$의 **프로베니우스 내적(Frobenius inner product)** $\langle C, X\rangle$입니다. 노트의 말대로 행렬 $X$를 $d \times d$개의 성분을 가진 벡터로 본다면, 목적함수와 등식 제약은 모두 $X$에 대해 **선형**입니다. 따라서 (SDP)는 LP와 같은 꼴이되, "$x \ge 0$" 자리에 "$X \succeq 0$"이라는 제약이 들어간 것입니다.
+:::
+
+LP에서 쌍대 문제를 정의했던 것처럼, SDP에 대해서도 **SDP 쌍대(SDP dual)**를 정의할 수 있습니다. (SDP)의 쌍대는 다음과 같습니다(6강 슬라이드 11쪽).
+
+$$
+\begin{aligned}
+\text{maximize} \quad & \sum_{\ell=1}^{m} b_{\ell} y_{\ell} \\
+\text{subject to} \quad & \sum_{\ell=1}^{m} y_{\ell} A_{\ell} \preceq C
+\end{aligned} \tag{dual-SDP}
+$$
+
+* $\sum_{\ell=1}^{m} y_{\ell} A_{\ell} \preceq C$는 $C - \sum_{\ell=1}^{m} y_{\ell} A_{\ell}$가 **PSD**라는 뜻입니다.
+* 슬라이드 11쪽의 목적함수는 $\sum_\ell b_\ell y_i$로 찍혀 있지만, 노트대로 $y_\ell$이 맞습니다.
+* 최적화 문제가 (SDP)와 (dual-SDP) 중 어느 한 형태로 쓰이면, 그 문제를 **반정부호 계획**이라 부릅니다.
+
+노트는 쌍대성(쌍대 유도 방법과 약 · 강쌍대성 정리)을 이후에 더 넓은 볼록 최적화 문제군으로 확장해 다룬다고 예고합니다. 이 포스트에서는 7.3절에서 원뿔 쌍대의 절차로 (dual-SDP)의 쌍대를 직접 유도합니다.
+
+### 3.3 예시: 이차 계획을 SDP로 (Example: Quadratic Programming as SDP)
+
+이제 (볼록) QP가 사실은 SDP의 한 사례임을 보입니다(6강 슬라이드 12–13쪽, 노트 3.3절). 먼저 (QP)를 **에피그래프 형태(epigraph form)**로 다시 씁니다. 새 변수 $t$를 두고 $\tfrac{1}{2}x^\top Q x + p^\top x \le t$의 양변에 2를 곱하면 다음과 같습니다.
+
+$$
+\begin{aligned}
+\text{minimize} \quad & t \\
+\text{subject to} \quad & A x \ge b, \\
+& x^{\top} Q x + 2 p^{\top} x \le 2t.
+\end{aligned}
+$$
+
+노트는 이 두 제약을 PSD 행렬 조건으로 바꾸어 (dual-SDP)의 사례로 표현합니다.
+
+#### 선형 제약 $Ax \ge b$의 행렬 표현
+
+$Ax - b$는 벡터이고, $Ax \ge b$는 이 벡터의 모든 성분이 비음수라는 뜻입니다. $\operatorname{Diag}(Ax - b)$를 $Ax - b$의 성분을 대각에 놓은 대각행렬이라 하면 다음이 성립합니다.
+
+$$
+Ax - b \ge 0 \quad \Longleftrightarrow \quad \operatorname{Diag}(Ax - b) \succeq 0.
+$$
+
+대각행렬의 고유값은 대각 성분이므로, 대각행렬이 PSD일 필요충분조건은 모든 대각 성분이 비음수인 것이기 때문입니다.
+
+#### 이차 제약의 행렬 표현: 두 보조정리
+
+이차 제약 $x^\top Q x + 2p^\top x \le 2t$($Q \succeq 0$)를 다루려면 먼저 PSD 행렬을 "제곱근 꼴"로 분해할 수 있다는 보조정리가 필요합니다.
+
+::: {.callout-note}
+## 보조정리 6.1 (Lemma 6.1)
+
+임의의 PSD 행렬 $Q$에 대해 $Q = P^{\top} P$를 만족하는 행렬 $P$가 존재한다.
+:::
+
+**증명.** 대칭행렬의 **고유값 분해(eigendecomposition)** 정리에 의해 $Q = U \Lambda U^{\top}$로 쓸 수 있습니다. 여기서 $U$는 직교(orthonormal) 행렬이고 $\Lambda$는 $Q$의 고유값을 대각 성분으로 가지는 대각행렬입니다. $Q$가 PSD이므로 모든 고유값이 비음수이고, 따라서 $\Lambda$의 대각 성분도 모두 비음수입니다. 그러면 각 대각 성분의 제곱근을 취해 $\Lambda^{1/2}$를 정의할 수 있고, $\Lambda^{1/2}$ 역시 대칭이므로 $\Lambda = (\Lambda^{1/2})^{\top} \Lambda^{1/2}$입니다. 따라서
+
+$$
+Q = U \Lambda U^{\top} = U (\Lambda^{1/2})^{\top} \Lambda^{1/2} U^{\top} = (\Lambda^{1/2} U^{\top})^{\top} (\Lambda^{1/2} U^{\top})
+$$
+
+이고, $P = \Lambda^{1/2} U^{\top}$로 두면 $Q = P^{\top} P$입니다. $\quad\blacksquare$
+
+보조정리 6.1에 의해, 이차 제약 $x^{\top} Q x + 2 p^{\top} x \le 2t$는 어떤 행렬 $P$에 대해
+
+$$
+x^{\top} P^{\top} P x + 2 p^{\top} x \le 2t
+$$
+
+와 동치입니다. 다음으로, 제곱 노름에 대한 부등식을 행렬 부등식으로 바꾸는 보조정리가 필요합니다.
+
+::: {.callout-note}
+## 보조정리 6.2 (Lemma 6.2)
+
+$y \in \mathbb{R}^d$라 하자. 그러면 $y^{\top} y \le s$는 다음과 동치이다. 여기서 $I$는 $d \times d$ 단위행렬이다.
+
+$$
+\begin{pmatrix} s & y^{\top} \\ y & I \end{pmatrix} \succeq 0
+$$
+:::
+
+**증명.**
+
+**($\Leftarrow$)** 위 행렬이 PSD라 가정하고, 벡터 $(1, -y^\top)^\top$를 양쪽에 곱합니다.
+
+$$
+(1, -y^{\top}) \begin{pmatrix} s & y^{\top} \\ y & I \end{pmatrix} \begin{pmatrix} 1 \\ -y \end{pmatrix} = s - y^{\top} y \ge 0.
+$$
+
+따라서 $y^\top y \le s$입니다.
+
+**($\Rightarrow$)** $y^\top y \le s$를 가정합니다. 임의의 $u \in \mathbb{R}$, $v \in \mathbb{R}^d$에 대해 다음이 성립합니다.
+
+$$
+\begin{aligned}
+(u, v^{\top}) \begin{pmatrix} s & y^{\top} \\ y & I \end{pmatrix} \begin{pmatrix} u \\ v \end{pmatrix}
+&= u^2 s + 2 u y^{\top} v + v^{\top} v \\
+&\ge u^2 y^{\top} y + 2 u y^{\top} v + v^{\top} v \\
+&= (u y + v)^{\top} (u y + v) \\
+&\ge 0.
+\end{aligned}
+$$
+
+첫 번째 부등식은 $u^2 \ge 0$과 가정 $s \ge y^\top y$에서, 마지막 부등식은 제곱 노름이 비음수라는 사실에서 나옵니다. 따라서 행렬은 PSD입니다. $\quad\blacksquare$
+
+#### 두 보조정리의 결합
+
+보조정리 6.2를 $y = Px$, $s = 2t - 2p^\top x$에 적용하면($y^\top y = \lVert Px\rVert_2^2 = x^\top P^\top P x$), $x^{\top} P^{\top} P x + 2 p^{\top} x \le 2t$는 다음 행렬 부등식과 동치입니다.
+
+$$
+\begin{pmatrix} 2t - 2 p^{\top} x & (P x)^{\top} \\ P x & I \end{pmatrix} \succeq 0.
+$$
+
+종합하면 (QP)는 다음 최적화 문제와 동치입니다.
+
+$$
+\begin{aligned}
+\text{minimize} \quad & t \\
+\text{subject to} \quad & \operatorname{Diag}(A x - b) \succeq 0, \\
+& \begin{pmatrix} 2t - 2 p^{\top} x & (P x)^{\top} \\ P x & I \end{pmatrix} \succeq 0.
+\end{aligned}
+$$
+
+두 행렬의 성분은 모두 $(x, t)$에 대해 아핀이고, 두 PSD 제약은 이 둘을 대각 블록으로 갖는 블록 대각행렬 하나의 PSD 제약으로 묶을 수 있습니다. 이렇게 보면 위 문제는 변수 $(x, t)$에 대한 (dual-SDP) 꼴의 SDP이고, 따라서 **볼록 QP는 SDP로 표현됩니다**(6강 슬라이드 13쪽의 "Using this, we can turn the quadratic program into a semidefinite program").
+
+## 4. 원뿔 계획법 (Conic Programming)
+
+이제 LP, QP, SDP를 모두 담는 틀인 **원뿔 계획(conic program)**을 소개합니다. 출발점은 LP를 다시 들여다보는 것입니다.
+
+### 4.1 LP 다시 보기와 비음 직교공간 (LP Recap and the Nonnegative Orthant)
+
+**선형 계획(LP)**은 선형 목적함수를 선형 부등식 제약 아래에서 최소화하는 문제입니다(6강 슬라이드 14쪽, 노트 4절).
+
+$$
+\begin{aligned}
+\text{minimize} \quad & c^{\top} x \\
+\text{subject to} \quad & A x \ge b.
+\end{aligned} \tag{LP}
+$$
+
+이 제약을 다음 순서로 다시 읽습니다.
+
+* $A$의 행을 $a_1^{\top}, \dots, a_n^{\top}$, $b$의 성분을 $b_1, \dots, b_n$이라 하면, $Ax \ge b$는 선형 부등식 $a_1^{\top} x \ge b_1, \dots, a_n^{\top} x \ge b_n$의 모임입니다.
+* 부등호 "$\ge$"는 두 열벡터 $Ax = (a_1^\top x, \dots, a_n^\top x)^\top$와 $b = (b_1, \dots, b_n)^\top$를 **좌표별로(coordinatewise)** 비교합니다.
+* $Ax \ge b$는 $Ax - b \ge 0$, 즉 열벡터 $Ax - b$의 모든 성분이 비음수라는 뜻입니다.
+* 모든 좌표가 비음수인 벡터들의 집합인 **비음 직교공간(nonnegative orthant)** $\mathbb{R}^n_+$를 쓰면, 이는 $Ax - b \in \mathbb{R}^n_+$와 같습니다.
+
+따라서 (LP)는 다음과 동치입니다.
+
+$$
+\begin{aligned}
+\text{minimize} \quad & c^{\top} x \\
+\text{subject to} \quad & A x - b \in \mathbb{R}^n_+.
+\end{aligned}
+$$
+
+핵심은 제약을 정의하는 집합 $\mathbb{R}^n_+$가 어떤 구조를 가지느냐입니다. $\mathbb{R}^n_+$는 다음 네 가지 성질을 만족합니다(6강 슬라이드 15쪽).
+
+1. **볼록 원뿔(convex cone)**이다.
+2. **뾰족하다(pointed):** $v \in \mathbb{R}^n_+$이고 $-v \in \mathbb{R}^n_+$이면 반드시 $v = 0$이다.
+3. **닫혀 있다(closed):** $\mathbb{R}^n_+$ 안의 임의의 수렴하는 수열 $\{v^n\}_{n \in \mathbb{N}}$에 대해 그 극한 $\lim_{n \to \infty} v^n$도 $\mathbb{R}^n_+$에 속한다.
+4. **내부가 비어 있지 않다(nonempty interior):** 동치로, $\mathbb{R}^n_+$는 내부점을 가진다. 벡터 $v$가 집합 $K$의 **내부점(interior point)**이라는 것은 $v$를 중심으로 하는 어떤 열린 공(open ball)이 $K$에 완전히 포함된다는 뜻이고, 모든 내부점의 집합을 $K$의 **내부(interior)** $\operatorname{int}(K)$라 한다. $\mathbb{R}^n_+$의 내부는 **양의 직교공간(positive orthant)** $\mathbb{R}^n_{++}$이다.
+
+요약하면, **비음 직교공간 $\mathbb{R}^n_+$는 내부가 비어 있지 않은, 뾰족하고 닫힌 볼록 원뿔**입니다.
+
+### 4.2 정칙 원뿔 (Regular Cones)
+
+$\mathbb{R}^n_+$ 말고도 뾰족하고 내부가 비어 있지 않은 닫힌 볼록 원뿔이 있으며, 이런 원뿔을 **정칙 원뿔(regular cone)**이라 부릅니다(6강 슬라이드 16쪽). 대표적인 것이 다음 두 가지입니다.
+
+**로런츠 원뿔(Lorentz cone).**
+
+$$
+\mathbb{L}_n = \{ (x_1, \dots, x_{n-1}, x_n)^{\top} \in \mathbb{R}^n : \lVert (x_1, \dots, x_{n-1})^{\top} \rVert_2 \le x_n \}.
+$$
+
+* **이차 원뿔(second-order cone)**, **아이스크림 원뿔(ice-cream cone)**, **$\ell_2$-노름 원뿔($\ell_2$-norm cone)**이라고도 부릅니다. 01 포스트 2.3절의 노름 원뿔에서 노름이 유클리드 노름인 경우입니다.
+* 그 내부는 부등호를 엄격하게 바꾼 집합입니다.
+
+$$
+\operatorname{int}(\mathbb{L}_n) = \{ (x_1, \dots, x_{n-1}, x_n)^{\top} \in \mathbb{R}^n : \lVert (x_1, \dots, x_{n-1})^{\top} \rVert_2 < x_n \}.
+$$
+
+**양의 준정부호 원뿔(positive semidefinite cone).** $d \times d$ 대칭행렬 전체의 집합을 $\mathbb{S}^d$라 할 때,
+
+$$
+\mathbb{S}^d_+ = \{ S \in \mathbb{S}^d : x^{\top} S x \ge 0 \ \text{ for all } x \in \mathbb{R}^d \}.
+$$
+
+* 즉 PSD 대칭행렬 전체의 집합입니다.
+* 그 내부는 **양의 정부호 원뿔(positive definite cone)**, 즉 모든 양의 정부호 행렬의 집합입니다.
+
+### 4.3 원뿔 계획 (Conic Program)
+
+비음 직교공간 자리에 일반 정칙 원뿔을 넣으면 원뿔 계획을 얻습니다(6강 슬라이드 17쪽 = 7강 슬라이드 3쪽, 노트 4절).
+
+::: {.callout-note}
+## 정의 (원뿔 계획, Conic Program)
+
+내부가 비어 있지 않은, 뾰족하고 닫힌 볼록 원뿔 $K$가 주어졌을 때, 다음 최적화 문제를 **원뿔 계획(conic program, CP)**이라 한다.
+
+$$
+\begin{aligned}
+\text{minimize} \quad & c^{\top} x \\
+\text{subject to} \quad & A x - b \in K.
+\end{aligned} \tag{CP}
+$$
+:::
+
+* $K = \mathbb{R}^n_+$이면 (CP)는 다시 LP가 됩니다.
+* 벡터가 $\mathbb{R}^n_+$에 속함을 "$\ge$"로 나타냈듯이, 벡터가 원뿔 $K$에 속함은 "$\ge_K$"로 나타냅니다. 즉 $Ax - b \in K$는 $Ax - b \ge_K 0$, 그리고 $Ax \ge_K b$와 같은 뜻입니다.
+
+따라서 (CP)는 다음 두 형태로도 쓸 수 있습니다.
+
+$$
+\begin{aligned}
+\text{minimize} \quad & c^{\top} x \\
+\text{subject to} \quad & A x - b \ge_K 0
+\end{aligned}
+\qquad = \qquad
+\begin{aligned}
+\text{minimize} \quad & c^{\top} x \\
+\text{subject to} \quad & A x \ge_K b.
+\end{aligned}
+$$
+
+**예제 6.3 (Example 6.3).** $K$가 **이차 원뿔**이면 (CP)를 **이차 원뿔 계획(second-order cone program)**이라 부르고, $K$가 **양의 준정부호 원뿔**이면 (CP)는 **반정부호 계획**입니다.
+
+## 5. 이차 원뿔 계획법 (Second-Order Cone Programming)
+
+**이차 원뿔 계획(second-order cone program, SOCP)**은 다음 형태의 최적화 문제입니다(6강 슬라이드 18쪽, 노트 5절).
+
+$$
+\begin{aligned}
+\text{minimize} \quad & f^{\top} x \\
+\text{subject to} \quad & \lVert A_i x + b_i \rVert_2 \le c_i^{\top} x + d_i \quad \text{for } i = 1, \dots, m, \\
+& E x = g.
+\end{aligned} \tag{SOCP}
+$$
+
+각 제약 $\lVert A_i x + b_i \rVert_2 \le c_i^{\top} x + d_i$는 "벡터 $(A_i x + b_i,\ c_i^\top x + d_i)$가 로런츠 원뿔에 속한다"는 조건이고, 이것이 이차 원뿔 계획이라는 이름의 유래입니다.
+
+**연습 6.4 (Exercise 6.4).** (SOCP)가 원뿔 계획임을 증명하시오.
+
+::: {.callout-tip}
+## 연습 6.4의 실마리
+
+원자료는 풀이를 주지 않습니다. 생각의 방향만 적으면, 각 이차 원뿔 제약은 위처럼 아핀 사상의 값이 로런츠 원뿔에 속한다는 조건이고, 등식 $Ex = g$는 두 부등식 $Ex - g \ge 0$, $-(Ex - g) \ge 0$으로, 즉 비음 직교공간에 속한다는 조건으로 쓸 수 있습니다. 이 제약들을 하나의 $Ax - b$로 쌓고, 여러 원뿔의 직곱(Cartesian product)을 $K$로 잡으면 됩니다. 이때 정칙 원뿔들의 직곱이 다시 정칙 원뿔인지 확인하는 것이 남은 일입니다.
+:::
+
+### 5.1 예시: 확률 제약 선형계획 (Example: Chance-Constrained Linear Programming)
+
+다음 **확률 제약 계획(chance-constrained program, CCP)**을 생각합니다(6강 슬라이드 19쪽, 노트 5.1절).
+
+$$
+\begin{aligned}
+\text{minimize} \quad & c^{\top} x \\
+\text{subject to} \quad & \mathbb{P}\left( a^{\top} x \le b \right) \ge 1 - \epsilon
+\end{aligned} \tag{CCP}
+$$
+
+* 여기서 제약 벡터 $a$는 **확률적(random)**입니다.
+* 목표는 제약 $a^\top x \le b$를 **적어도 확률 $1 - \epsilon$로** 만족하는 해 $x$를 찾는 것입니다.
+
+#### 포트폴리오 예시
+
+포트폴리오 최적화도 CCP로 정식화할 수 있습니다(6강 슬라이드 20쪽).
+
+$$
+\begin{aligned}
+\text{minimize} \quad & p^{\top} x \\
+\text{subject to} \quad & \mathbb{P}\left( r^{\top} x \ge 1 + \alpha \right) \ge 1 - \epsilon, \\
+& \mathbf{1}^{\top} x = 1
+\end{aligned}
+$$
+
+* $p_i$는 금융 자산 $i \in [d]$의 단가, $r_i$는 자산 $i$의 **확률적 수익률**, $\alpha$는 원하는 수익률 수준입니다.
+* 즉 "수익률이 적어도 확률 $1 - \epsilon$로 $1 + \alpha$ 이상이 되게 하면서 포트폴리오의 단가를 최소화"하는 문제입니다.
+* $a = -r$, $b = -(1 + \alpha)$로 두면 $r^\top x \ge 1 + \alpha$가 $a^\top x \le b$가 되어 (CCP)의 꼴과 맞습니다.
+
+#### 가우시안 가정 아래의 SOCP 재정식화
+
+계수 벡터 $a$가 평균 $\bar{a}$, 공분산 $\Sigma$인 **다변량 가우시안 분포**를 따르면, (CCP)를 SOCP로 바꿀 수 있습니다(6강 슬라이드 21–24쪽). $u = a^{\top} x$로 두면 $u$는 다음을 만족하는 확률변수입니다.
+
+* 평균: $\bar{u} = \bar{a}^{\top} x$
+* 분산: $\sigma^2 = x^{\top} \Sigma x$
+
+가우시안 벡터의 선형결합 $a^\top x$도 가우시안이므로, $\sigma > 0$이면 $\mathbb{P}(a^{\top} x \le b) \ge 1 - \epsilon$을 다음과 같이 **표준화(standardization)**할 수 있습니다.
+
+$$
+\mathbb{P}\left( \frac{u - \bar{u}}{\sigma} \le \frac{b - \bar{u}}{\sigma} \right) \ge 1 - \epsilon. \tag{6.1}
+$$
+
+$\dfrac{u - \bar{u}}{\sigma}$는 평균 $0$, 분산 $1$인 **표준정규분포**를 따르고, 그 누적분포함수(cumulative distribution function)는
+
+$$
+\Phi(z) = \frac{1}{\sqrt{2\pi}} \int_{-\infty}^{z} e^{-t^2/2} \, dt
+$$
+
+입니다. 따라서 (6.1)은 $\Phi\left( \frac{b - \bar{u}}{\sigma} \right) \ge 1 - \epsilon$과 동치이고, $\Phi$가 증가함수이므로 역함수 $\Phi^{-1}$을 적용하면 다음과 동치입니다.
+
+$$
+\frac{b - \bar{u}}{\sigma} = \frac{b - \bar{a}^{\top} x}{\lVert \Sigma^{1/2} x \rVert_2} \ge \Phi^{-1}(1 - \epsilon).
+$$
+
+여기서 $\sigma = \sqrt{x^\top \Sigma x} = \lVert \Sigma^{1/2} x \rVert_2$를 썼습니다. 양변에 $\lVert \Sigma^{1/2} x \rVert_2 > 0$을 곱해 정리하면, (CCP)는 다음 문제와 동치입니다.
+
+$$
+\begin{aligned}
+\text{minimize} \quad & c^{\top} x \\
+\text{subject to} \quad & \bar{a}^{\top} x + \Phi^{-1}(1 - \epsilon) \lVert \Sigma^{1/2} x \rVert_2 \le b.
+\end{aligned}
+$$
+
+($\sigma = 0$이면 $a^\top x = \bar{a}^\top x$가 확정값이라 제약은 $\bar{a}^\top x \le b$가 되고, 이는 위 식에서 노름 항이 0인 경우와 같습니다.)
+
+::: {.callout-warning}
+## 이차 원뿔 제약이 되려면 $\epsilon \le 1/2$
+
+원자료는 이 조건을 따로 적지 않지만, 위 제약이 (SOCP)의 꼴이 되려면 노름 앞의 계수 $\kappa := \Phi^{-1}(1 - \epsilon)$이 비음수여야 합니다. 표준정규분포가 0에 대해 대칭이라 $\Phi^{-1}(1/2) = 0$이므로, 이는 $\epsilon \le 1/2$와 같습니다. 이때 $\kappa \lVert \Sigma^{1/2} x \rVert_2 = \lVert \kappa\,\Sigma^{1/2} x \rVert_2$이므로 제약은
+
+$$
+\lVert \kappa\, \Sigma^{1/2} x \rVert_2 \le -\bar{a}^\top x + b,
+$$
+
+즉 (SOCP)에서 $A_i = \kappa\,\Sigma^{1/2}$, $b_i = 0$, $c_i = -\bar{a}$, $d_i = b$인 이차 원뿔 제약입니다. 반대로 $\epsilon > 1/2$이면 노름 앞의 계수가 음수가 되어 이 꼴로 쓸 수 없고, 실현 가능 영역이 볼록이 아닐 수 있습니다.
+:::
+
+### 5.2 예시: 볼록 이차 계획을 SOCP로 (Example: Convex Quadratic Programming as SOCP)
+
+볼록 QP는 다음과 같이 에피그래프 형태로 쓸 수 있습니다(6강 슬라이드 25쪽, 노트 5.2절). 슬라이드와 노트는 목적함수 부분만 보이려고 선형 제약 $Ax \ge b$를 생략합니다. 각 선형 제약 $a_j^\top x \ge b_j$는 좌변 노름이 $\lVert 0 \rVert_2 = 0$인 이차 원뿔 제약 $\lVert 0 \rVert_2 \le a_j^\top x - b_j$로 볼 수 있으므로, 이를 다시 붙여도 결론은 같습니다.
+
+$$
+\begin{aligned}
+\text{minimize} \quad & t \\
+\text{subject to} \quad & t \ge \tfrac{1}{2} x^{\top} Q x + p^{\top} x.
+\end{aligned}
+$$
+
+이 제약을 이차 원뿔 제약으로 바꿀 수 있습니다. 보조정리 6.1에 의해 PSD 행렬 $Q$는 $Q = P^{\top} P$로 분해되므로, 위 제약은 다음과 동치입니다.
+
+$$
+x^{\top} P^{\top} P x \le 2t - 2 p^{\top} x.
+$$
+
+좌변은 $\lVert P x \rVert_2^2$이고, 우변에 대해서는 다음 **대수 항등식**이 성립합니다.
+
+$$
+2t - 2 p^{\top} x = (t - p^{\top} x + 1/2)^2 - (t - p^{\top} x - 1/2)^2.
+$$
+
+(항등식 $(\alpha + \beta)^2 - (\alpha - \beta)^2 = 4\alpha\beta$에 $\alpha = t - p^\top x$, $\beta = 1/2$를 넣으면 $4 \cdot (t - p^\top x) \cdot \tfrac{1}{2} = 2t - 2p^\top x$입니다.) 이를 대입하면 $\lVert P x \rVert_2^2 \le 2t - 2p^\top x$는
+
+$$
+\lVert P x \rVert_2^2 + (t - p^{\top} x - 1/2)^2 \le (t - p^{\top} x + 1/2)^2
+$$
+
+와 동치이고, 다시 다음 이차 원뿔 제약과 동치입니다.
+
+$$
+\left\lVert \begin{pmatrix} P x \\ t - p^{\top} x - 1/2 \end{pmatrix} \right\rVert_2 \le t - p^{\top} x + 1/2.
+$$
+
+마지막 단계에서 양변의 제곱근을 취해도 동치가 유지되는 이유는 다음과 같습니다. 원래 제약이 성립하면 $2(t - p^\top x) \ge \lVert Px \rVert_2^2 \ge 0$이라 우변 $t - p^\top x + 1/2$가 양수이고, 반대로 노름 부등식은 우변이 비음수임을 함께 요구하므로 제곱해도 원래 부등식으로 돌아옵니다. 따라서 **볼록 QP는 SOCP**입니다.
+
+### 5.3 SDP로의 환원 (Reduction to Semidefinite Programming)
+
+마지막으로, 6강 슬라이드 26쪽은 **(SOCP)가 반정부호 계획의 한 사례**라고 말합니다(노트 5.3절). 이를 위해 보조정리 6.2와 닮은 다음 보조정리가 필요합니다.
+
+::: {.callout-note}
+## 보조정리 6.5 (Lemma 6.5)
+
+$y \in \mathbb{R}^d$라 하자. 그러면 $\lVert y \rVert_2 \le s$는 다음과 동치이다.
+
+$$
+\begin{pmatrix} s & y^{\top} \\ y & s \cdot I \end{pmatrix} \succeq 0
+$$
+:::
+
+**증명.**
+
+**($\Leftarrow$)** 위 행렬이 PSD라 가정하고, 벡터 $(\lVert y \rVert_2, -y^\top)^\top$를 양쪽에 곱합니다.
+
+$$
+(\lVert y \rVert_2, -y^{\top}) \begin{pmatrix} s & y^{\top} \\ y & s \cdot I \end{pmatrix} \begin{pmatrix} \lVert y \rVert_2 \\ -y \end{pmatrix} = 2(s \lVert y \rVert_2^2 - y^{\top} y \lVert y \rVert_2) \ge 0.
+$$
+
+$y^\top y = \lVert y \rVert_2^2$이므로 좌변은 $2\lVert y\rVert_2^2 (s - \lVert y\rVert_2)$이고, $y \neq 0$이면 여기서 $s \ge \lVert y \rVert_2$를 얻습니다. 노트는 이 단계에서 바로 $s \ge \lVert y \rVert_2$로 넘어가는데, $y = 0$인 경우는 PSD 행렬의 대각 성분이 비음수라는 사실(예컨대 첫 표준기저벡터를 곱하면 $s \ge 0$)에서 $s \ge 0 = \lVert y \rVert_2$가 따로 나옵니다.
+
+**($\Rightarrow$)** $s \ge \lVert y \rVert_2$를 가정합니다. 임의의 $u \in \mathbb{R}$, $v \in \mathbb{R}^d$에 대해 다음이 성립합니다.
+
+$$
+\begin{aligned}
+(u, v^{\top}) \begin{pmatrix} s & y^{\top} \\ y & s \cdot I \end{pmatrix} \begin{pmatrix} u \\ v \end{pmatrix}
+&= u^2 s + 2 u y^{\top} v + s v^{\top} v \\
+&\ge \lVert y \rVert_2 (u^2 + \lVert v \rVert_2^2) + 2 u y^{\top} v \\
+&\ge \lVert y \rVert_2 (u^2 + \lVert v \rVert_2^2) - 2 |u| \cdot \lVert y \rVert_2 \cdot \lVert v \rVert_2 \\
+&\ge 0.
+\end{aligned}
+$$
+
+* 첫 번째 부등식은 가정 $s \ge \lVert y \rVert_2$에서 나옵니다.
+* 두 번째 부등식은 **코시–슈바르츠 부등식(Cauchy–Schwarz inequality)** $|y^\top v| \le \lVert y \rVert_2 \lVert v \rVert_2$에서 나옵니다.
+* 세 번째 부등식은 직전 식이 $\lVert y \rVert_2 (|u| - \lVert v \rVert_2)^2$와 같아 항상 비음수라는 데서 나옵니다(노트는 둘째와 셋째 부등식을 함께 코시–슈바르츠 부등식의 결과로 묶습니다).
+
+따라서 행렬은 PSD입니다. $\quad\blacksquare$
+
+보조정리 6.5에 의해 **모든 이차 원뿔 제약은 SDP 제약으로 쓸 수 있습니다.** (SOCP)의 각 제약에 $y = A_i x + b_i$, $s = c_i^\top x + d_i$를 넣으면 성분이 $x$에 대해 아핀인 행렬의 PSD 조건이 되므로, SOCP는 SDP의 특수한 경우입니다.
+
+## 6. 볼록 최적화 문제의 부류 (Classes of Convex Optimization Problems)
+
+6강 슬라이드 27쪽은 LP · QP · SDP · 원뿔 계획 · SOCP의 이름을 다시 나열하고, 3강 슬라이드 3쪽과 같은 계층 그림으로 강의를 마칩니다. 그 그림과 설명은 03 포스트 1장의 Figure 3.1에 이미 실려 있으므로 여기서는 다시 싣지 않고, 그림의 각 포함 관계가 이 포스트의 어디에서 확인되었는지만 정리합니다. 그림은 바깥에서 안쪽으로 볼록 최적화 ⊃ 원뿔 계획 ⊃ SDP ⊃ SOCP ⊃ 볼록 QP ⊃ LP의 순서입니다.
+
+| 포함 관계 | 근거 | 이 포스트 |
+|:-------------|:-----------------------|:--------|
+| LP ⊂ 볼록 QP | (QP)에서 $Q = 0$이면 LP | 2장 |
+| 볼록 QP ⊂ SOCP | 에피그래프 제약을 이차 원뿔 제약으로 | 5.2절 |
+| SOCP ⊂ SDP | 이차 원뿔 제약을 PSD 행렬 조건으로 | 5.3절, 보조정리 6.5 |
+| SDP ⊂ 원뿔 계획 | $K = \mathbb{S}^d_+$인 (CP) | 4.3절, 예제 6.3 |
+| 볼록 QP ⊂ SDP (직접) | 선형 제약은 대각행렬, 이차 제약은 블록 행렬의 PSD 조건으로 | 3.3절, 보조정리 6.1–6.2 |
+| LP ⊂ 원뿔 계획 (직접) | $K = \mathbb{R}^n_+$인 (CP) | 4.3절 |
+
+마지막 바깥 고리인 "원뿔 계획 ⊂ 볼록 최적화"는 (CP)의 실현 가능 영역 $\{x : Ax - b \in K\}$가 볼록 원뿔 $K$의 아핀 역상이라 볼록이고 목적함수가 선형이라는 데서 나옵니다.
+
+## 7. 원뿔 쌍대성 정리 (Conic Duality Theorem)
+
+7강은 6강에서 정의한 원뿔 계획 (CP)를 다시 보이며 시작합니다(7강 슬라이드 3쪽은 6강 17쪽과 같으므로 4.3절을 참고합니다). 7강 노트는 $K = \mathbb{R}^n_+$일 때 (CP)가 (LP)로 돌아간다는 점을 상기시킨 뒤, LP에서 배운 쌍대를 원뿔 계획으로 넓힙니다.
+
+### 7.1 쌍대 원뿔 (Dual Cone)
+
+쌍대 문제를 만들려면 먼저 **쌍대 원뿔(dual cone)**이 필요합니다(7강 슬라이드 4쪽, 노트 2절). 집합 $K \subseteq \mathbb{R}^n$의 쌍대 원뿔 $K^*$는 다음과 같이 정의됩니다.
+
+$$
+K^* = \left\{ y \in \mathbb{R}^n : y^\top x \ge 0 \quad \forall x \in K \right\}.
+$$
+
+* $K^*$는 $K$의 **모든** 벡터와 내적이 비음수인, 즉 $K$의 어느 벡터와도 둔각을 이루지 않는 벡터들의 집합입니다.
+* **비음 직교공간 $\mathbb{R}^d_+$의 쌍대 원뿔은 $\mathbb{R}^d_+$ 자신**입니다. $y \ge 0$이면 모든 $x \ge 0$과의 내적이 비음수이고, 반대로 $x$에 표준기저벡터 $e_i$를 넣으면 $y_i = y^\top e_i \ge 0$이어야 하기 때문입니다.
+* 이처럼 쌍대 원뿔이 원래 원뿔과 같은 원뿔을 **자기쌍대(self-dual)**라 부릅니다.
+
+**예제 7.1 (Example 7.1).** 양의 준정부호 원뿔 $\mathbb{S}^d_+$의 쌍대 원뿔은 다음과 같습니다.
+
+$$
+\left\{ X \in \mathbb{R}^{d \times d} : \operatorname{tr}(X^\top S) = \sum_{i=1}^d \sum_{j=1}^d X_{ij} S_{ij} \ge 0 \quad \forall S \in \mathbb{S}^d_+ \right\}.
+$$
+
+* 행렬 공간에서는 벡터 내적 대신 3.2절의 **프로베니우스 내적** $\operatorname{tr}(X^\top S) = \sum_{i,j} X_{ij}S_{ij}$로 쌍대 원뿔을 정의합니다.
+* 노트에 따르면 **양의 준정부호 원뿔 $\mathbb{S}^d_+$는 자기쌍대**입니다. 즉 그 쌍대 원뿔은 다시 $\mathbb{S}^d_+$입니다.
+
+**예제 7.2 (Example 7.2).** 로런츠 원뿔(아이스크림 원뿔)도 자기쌍대입니다.
+
+쌍대 원뿔은 원래 원뿔의 좋은 성질을 그대로 물려받습니다. 노트는 이 결과를 Ben-Tal과 Nemirovski의 *Lectures on Modern Convex Optimization*(SIAM, 2001) Theorem 2.3.1에서 가져옵니다.
+
+::: {.callout-note}
+## 정리 7.3 (Theorem 7.3)
+
+$K$가 내부가 비어 있지 않은, 뾰족하고 닫힌 볼록 원뿔이라 하자. 그러면 그 쌍대 원뿔 $K^*$ 역시 내부가 비어 있지 않은, 뾰족하고 닫힌 볼록 원뿔이다. 더 나아가 다음이 성립한다.
+
+$$
+(K^*)^* = K.
+$$
+:::
+
+* 즉 정칙 원뿔의 쌍대 원뿔은 다시 정칙 원뿔이고, 쌍대를 두 번 취하면 원래 원뿔로 돌아옵니다.
+
+### 7.2 원뿔 계획의 쌍대 (Dual of a Conic Program)
+
+이제 (CP)의 쌍대 문제를 만듭니다(7강 슬라이드 5쪽, 노트 2절). 핵심 아이디어는 **"쌍대 변수 $y$로 원문제 목적값의 하한(lower bound)을 만들고, 그 하한을 최대화한다"**는 것이며, 다음 세 단계로 진행됩니다.
+
+**(1) 실현 가능해와 쌍대 원뿔 원소의 내적.** $Ax - b \in K$를 만족하는 $x$와 $y \in K^*$를 잡습니다. 쌍대 원뿔의 정의에 의해 $y^\top(Ax - b) \ge 0$이고, 따라서
+
+$$
+y^\top A x \ge y^\top b.
+$$
+
+**(2) $A^\top y = c$라는 추가 조건.** $y \in K^*$가 $A^\top y = c$까지 만족하면 $y^\top A x = (A^\top y)^\top x = c^\top x$이므로
+
+$$
+c^\top x = y^\top A x \ge y^\top b = b^\top y.
+$$
+
+**(3) 가장 강한 하한.** 따라서 다음 문제가 (CP)의 최적값에 대한 하한을 줍니다. 이를 (CP)의 **쌍대 원뿔 계획(dual conic program)**이라 부릅니다.
+
+$$
+\begin{aligned}
+\text{maximize} \quad & b^\top y \\
+\text{subject to} \quad & A^\top y = c \\
+& y \in K^*.
+\end{aligned} \tag{dual-CP}
+$$
+
+**비고 7.5 (Remark 7.5, 쌍대의 직관).** 노트는 (dual-CP)가 무엇을 하는지 다음과 같이 되짚습니다. (CP)의 실현 가능해 $x$를 잡으면 $Ax - b \in K$이고, $A^\top y = c$를 만족하는 $y \in K^*$가 있으면 $c^\top x \ge b^\top y$입니다. 이 부등식은 조건을 만족하는 **모든** 쌍 $(x, y)$에 대해 성립하므로, 모든 실현 가능한 $x$에 대해 $c^\top x$를 최소화한 (CP)의 최적값도 $b^\top y$ 이상입니다. 즉 $A^\top y = c$, $y \in K^*$인 $y$마다 $b^\top y$가 하나의 하한이 됩니다. 그렇다면 이렇게 얻을 수 있는 가장 강한(가장 큰) 하한은 무엇일까요? **(dual-CP)가 바로 그 값을 계산합니다.**
+
+### 7.3 예시: LP · SDP · SOCP의 쌍대 (Examples: Dual LP, Dual SDP, Dual SOCP)
+
+7강 슬라이드 6–9쪽은 쌍대를 판서로 유도하도록 문제만 적어 둔 슬라이드이며(7쪽은 6쪽과 같은 슬라이드), 아래 유도는 노트의 예제 7.4 · 7.6 · 7.7을 따릅니다. 같은 절차가 비선형 원뿔에서도 그대로 작동함을 확인할 수 있습니다.
+
+**예제 7.4 (Example 7.4, LP의 쌍대).** (LP)는 $K = \mathbb{R}^n_+$인 (CP)이고 $K^* = \mathbb{R}^n_+$이므로(7.1절), (dual-CP)에 그대로 넣으면 (LP)의 쌍대는 다음과 같습니다(7강 슬라이드 6쪽).
+
+$$
+\begin{aligned}
+\text{maximize} \quad & b^\top y \\
+\text{subject to} \quad & A^\top y = c \\
+& y \ge 0.
+\end{aligned} \tag{dual-LP}
+$$
+
+유도 과정도 7.2절과 같습니다. $y \ge 0$이고 $Ax - b \ge 0$이면 $y^\top(Ax - b) \ge 0$이고, $A^\top y = c$이면 $c^\top x \ge b^\top y$가 됩니다.
+
+**예제 7.6 (Example 7.6, SDP의 쌍대).** 3.2절의 (dual-SDP) 꼴의 다음 SDP를 생각합니다(7강 슬라이드 8쪽).
+
+$$
+\begin{aligned}
+\text{maximize} \quad & \sum_{\ell=1}^m b_\ell y_\ell \\
+\text{subject to} \quad & \sum_{\ell=1}^m y_\ell A_\ell \preceq C.
+\end{aligned}
+$$
+
+쌍대를 얻기 위해 양의 준정부호 행렬 $X$를 잡습니다. 제약은 $C - \sum_\ell y_\ell A_\ell \succeq 0$이라는 뜻이고, 양의 준정부호 원뿔 $\mathbb{S}^d_+$가 자기쌍대(예제 7.1)이므로 두 PSD 행렬의 프로베니우스 내적은 비음수입니다.
+
+$$
+\operatorname{tr}\!\left( X^\top \left( C - \sum_{\ell=1}^m y_\ell A_\ell \right) \right)
+= \operatorname{tr}(C^\top X) - \sum_{\ell=1}^m y_\ell \cdot \operatorname{tr}(A_\ell^\top X) \ge 0.
+$$
+
+여기서 $X$가 $\ell = 1, \dots, m$에 대해 $\operatorname{tr}(A_\ell^\top X) = b_\ell$을 만족하면, 위 식의 합이 정확히 $\sum_\ell b_\ell y_\ell$이 되어
+
+$$
+\operatorname{tr}(C^\top X) \ge \sum_{\ell=1}^m y_\ell \cdot \operatorname{tr}(A_\ell^\top X) = \sum_{\ell=1}^m b_\ell y_\ell.
+$$
+
+따라서 다음 문제가 처음 SDP(최대화 문제)의 값에 대한 **상한(upper bound)**을 줍니다.
+
+$$
+\begin{aligned}
+\text{minimize} \quad & \operatorname{tr}(C^\top X) \\
+\text{subject to} \quad & \operatorname{tr}(A_\ell^\top X) = b_\ell \quad \text{for } \ell = 1, \dots, m \\
+& X \succeq 0.
+\end{aligned}
+$$
+
+이것은 3.2절의 (SDP) 그 자체입니다. 원문제가 최대화이므로 쌍대가 상한을 주는 최소화 문제가 되었을 뿐, 논리는 (CP)일 때와 같습니다.
+
+**예제 7.7 (Example 7.7, SOCP의 쌍대).** 다음 이차 원뿔 계획을 생각합니다(7강 슬라이드 9쪽). 여기서 $A$는 $m$개의 행을, $b$는 $m$개의 성분을 가집니다. 슬라이드 9쪽의 제목 "dual of an SCOP"는 SOCP의 오타입니다.
+
+$$
+\begin{aligned}
+\text{minimize} \quad & f^\top x \\
+\text{subject to} \quad & \lVert Ax - b \rVert_2 \le c^\top x - d.
+\end{aligned}
+$$
+
+쌍대를 얻기 위해 $t \ge \lVert y \rVert_2$를 만족하는 $(y, t) \in \mathbb{R}^m \times \mathbb{R}$, 즉 로런츠 원뿔의 원소를 잡습니다. 제약은 $(Ax - b,\ c^\top x - d)$가 로런츠 원뿔에 속한다는 뜻이고, 로런츠 원뿔이 자기쌍대(예제 7.2)이므로 두 원소의 내적은 비음수입니다.
+
+$$
+t(c^\top x - d) + y^\top (Ax - b) \ge 0.
+$$
+
+이를 $x$에 대해 정리하면 다음과 같습니다.
+
+$$
+(A^\top y + tc)^\top x \ge b^\top y + td.
+$$
+
+좌변의 $x$ 계수를 목적함수 계수 $f$와 맞추면($A^\top y + tc = f$) 우변 $b^\top y + td$가 원문제 목적값 $f^\top x$의 하한이 됩니다. 이를 바탕으로 노트는 다음 최적화 문제를 쌍대로 잡습니다.
+
+$$
+\begin{aligned}
+\text{maximize} \quad & b^\top y + td \\
+\text{subject to} \quad & A^\top y + tc = f \\
+& t \ge \lVert y \rVert_2.
+\end{aligned}
+$$
+
+### 7.4 약쌍대성과 강쌍대성 (Weak and Strong Duality)
+
+지금까지 (CP)의 값이 그 쌍대 (dual-CP)의 값에 의해 **아래로** 막힌다는 것을 보였습니다(7강 슬라이드 10쪽). LP의 약쌍대성이 원뿔 계획으로 그대로 확장된다는 이 사실을 정리로 적으면 다음과 같습니다.
+
+**정리 7.8 (Theorem 7.8, 약쌍대성).** (dual-CP)의 최적값은 (CP)의 최적값의 하한이다.
+
+증명은 7.2절의 (1)–(2)단계 그대로입니다. 모든 실현 가능한 쌍 $(x, y)$에 대해 $c^\top x \ge b^\top y$이므로, 좌변을 $x$에 대해 최소화하고 우변을 $y$에 대해 최대화해도 부등식이 유지됩니다.
+
+놀라운 점은 어떤 조건 아래에서는 두 값이 **정확히 일치**한다는 것입니다(7강 슬라이드 11쪽). LP에서는 이것이 **강 LP 쌍대성 정리(strong LP duality theorem)**로 알려져 있으며(7.5절), 이 결과는 일반 원뿔 계획으로 확장됩니다. 원뿔 계획의 강쌍대성 정리를 진술하려면 **엄격한 실현 가능성(strict feasibility)**이라는 개념이 필요합니다.
+
+::: {.callout-note}
+## 정의 7.9 (엄격한 실현 가능성, Strict Feasibility)
+
+해 $x$가 (CP)에 대해 **엄격하게 실현 가능(strictly feasible)**하다는 것은 $Ax - b$가 원뿔 $K$의 **내부**에 속한다는 뜻이다. 이때 다음과 같이 쓴다.
+
+$$
+Ax - b >_K 0 \quad \text{또는} \quad Ax >_K b.
+$$
+
+또한 (CP)가 엄격하게 실현 가능한 해를 하나라도 가지면, (CP)가 엄격하게 실현 가능하다고 한다.
+:::
+
+* 슬라이드와 노트는 둘째 표기를 $Ax >_K 0$으로 적었지만, 4.3절의 $Ax \ge_K b$와 짝을 이루도록 $Ax >_K b$로 바로잡았습니다.
+* 예를 들어 (LP)에서 $x$가 엄격하게 실현 가능하다는 것은 $Ax > b$, 즉 모든 부등식이 **등호 없이** 성립한다는 뜻입니다. $\mathbb{R}^n_+$의 내부가 $\mathbb{R}^n_{++}$이기 때문입니다(4.1절).
+
+이제 강쌍대성을 진술할 수 있습니다(7강 슬라이드 12쪽). 노트는 이 결과를 Ben-Tal과 Nemirovski(2001)의 Theorem 2.4.1에서 가져옵니다.
+
+::: {.callout-note}
+## 정리 7.10 (Theorem 7.10, 원뿔 쌍대성 정리)
+
+(CP)와 (dual-CP)에 대해 다음이 성립한다.
+
+1. (CP)가 **엄격하게 실현 가능하고 유계**이면, (dual-CP)는 **해를 가지며(solvable)** (CP)와 (dual-CP)의 최적값이 **같다**.
+2. (dual-CP)가 **엄격하게 실현 가능하고 유계**이면, (CP)는 **해를 가지며** (CP)와 (dual-CP)의 최적값이 **같다**.
+:::
+
+* "해를 가진다"는 최적값을 달성하는 최적해가 존재한다는 뜻입니다. 결론이 원문제가 아니라 **상대편** 문제의 최적해 존재를 보장한다는 점에 주의합니다.
+* 둘째 항목의 "(dual-CP)가 엄격하게 실현 가능"은 정의 7.9를 쌍대에 옮긴 것으로, $A^\top y = c$이면서 $y$가 $K^*$의 내부에 속하는 $y$가 있다는 뜻으로 읽습니다(정리 7.3에 의해 $K^*$의 내부는 비어 있지 않습니다).
+* 노트는 강의 후반에 **라그랑주 쌍대성(Lagrangian duality)**을 배울 때, 이 엄격한 실현 가능성 조건이 **슬레이터 조건(Slater condition)**과 비슷한 역할을 한다고 예고합니다.
+
+### 7.5 LP 쌍대성 정리 (LP Duality Theorem)
+
+7강 슬라이드 13쪽은 원뿔 쌍대성 정리와 LP의 경우를 대비합니다. **LP에서는 슬레이터 조건, 즉 엄격한 실현 가능성이 필요 없습니다.**
+
+**정리 (LP 쌍대성 정리, LP Duality Theorem).** 선형 계획이 실현 가능하고 유계이면, 그 쌍대는 해를 가지며 LP와 그 쌍대의 최적값이 같다.
+
+* 정리 7.10의 첫째 항목과 비교하면, $K = \mathbb{R}^n_+$인 LP에서는 가정이 "엄격하게 실현 가능하고 유계"에서 "실현 가능하고 유계"로 약해집니다. 7강 노트도 같은 내용을 "(LP)가 실현 가능하고 유계이면 (LP)와 (dual-LP)의 값이 같다"는 강 LP 쌍대성 정리로 적습니다.
+* 여기서 "유계"는 02 포스트 1.1절의 정의대로, 최소화 문제의 목적값이 $-\infty$로 내려가지 않는다는 뜻입니다.
+
+7강 슬라이드 14쪽부터는 볼록 최소화의 최적성 조건으로 주제가 넘어가며, 그 내용은 다음 포스트에서 이어집니다.
+
+## 정리하며 (Closing Remarks)
+
+이 포스트의 논리 사슬을 한 장으로 요약하면 다음과 같습니다.
+
+| 단계 | 내용 | 근거 |
+|:-----|:--------------------|:--------|
+| **① 볼록 QP** | 이차 계획은 $Q \succeq 0$일 때 볼록이며, 포트폴리오 · SVM(보조 변수 $t_i$) · LASSO(보조 변수 $t, s_i$)가 모두 볼록 QP로 쓰인다 | 2장 |
+| **② SDP 이완** | max-cut을 $X = xx^\top$로 옮기면 PSD와 랭크 1 조건이 나오고, 비볼록인 랭크 제약을 떼어내면 원래 값의 상한을 주는 SDP 이완이 된다 | 3.1절 |
+| **③ SDP와 그 쌍대** | SDP는 프로베니우스 내적에 대해 선형인 목적 · 등식 제약과 $X \succeq 0$으로 이루어진 LP의 유비이며, (SDP)와 (dual-SDP) 중 한 형태로 쓰인다 | 3.2절 |
+| **④ QP ⊂ SDP** | $Q = P^\top P$ 분해와 $y^\top y \le s$의 블록 행렬 표현으로 볼록 QP를 SDP로 옮긴다 | 보조정리 6.1–6.2 |
+| **⑤ 원뿔 계획** | LP의 $Ax - b \in \mathbb{R}^n_+$에서 $\mathbb{R}^n_+$를 정칙 원뿔 $K$(로런츠 원뿔, 양의 준정부호 원뿔 등)로 바꾸면 원뿔 계획 (CP)가 된다 | 4장, 예제 6.3 |
+| **⑥ 포함 사슬** | 볼록 QP는 SOCP로, SOCP는 SDP로 옮겨져 LP ⊂ 볼록 QP ⊂ SOCP ⊂ SDP ⊂ 원뿔 계획이 성립한다. 가우시안 확률 제약 LP는 $\epsilon \le 1/2$일 때 SOCP이다 | 5장, 보조정리 6.5, 6장 |
+| **⑦ 쌍대 원뿔과 쌍대** | 정칙 원뿔의 쌍대 원뿔은 정칙이며, $y \in K^*$, $A^\top y = c$로 얻는 하한 $b^\top y$ 중 가장 강한 것을 구하는 문제가 (dual-CP)이다. LP · SDP · SOCP의 쌍대가 같은 절차로 나온다 | 정리 7.3, 예제 7.4 · 7.6 · 7.7 |
+| **⑧ 쌍대성 정리** | (dual-CP)의 값은 늘 (CP)의 하한이고(약쌍대성), 한쪽이 엄격하게 실현 가능하고 유계이면 상대편이 해를 가지며 두 값이 같다(강쌍대성). LP는 실현 가능하고 유계이기만 하면 된다 | 정리 7.8 · 7.10, LP 쌍대성 정리 |

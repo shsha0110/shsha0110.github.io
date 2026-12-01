@@ -70,6 +70,10 @@ format:
 
 - **기존 디렉토리가 이미 있으면 그 명명 방식을 그대로 따른다.** 새 중간 계층을 임의로 만들지 않는다.
 - **종료된 과목은 `posts/Archive/` 아래에 둔다.** 현재 `Data Mining` · `Deep Learning` · `Machine Learning` · `Optimization` 네 과목이 여기 있다. 진행 중인 과목은 `posts/` 바로 아래에 두고, 종강 후 옮긴다. `categories` 값은 아카이브 여부와 무관하게 과목명 그대로다 — `Archive`는 카테고리가 아니라 디렉토리 계층이다.
+- **디렉토리 카드 페이지 (`index.qmd`)** — 첫 페이지와 각 디렉토리는 하위 디렉토리 · 포스트를 카드로 보여 주는 목록 페이지다. 포스트를 담는 디렉토리(과목 · 책 · `Causal/lecture` · `Causal/paper`)와 그 상위 디렉토리(`Causal`, `Causal/book`, `Archive`)마다 `index.qmd`가 하나씩 있다. **새 과목 · 새 책 디렉토리를 만들 때는 그 디렉토리의 `index.qmd`를 함께 만든다.** 없으면 첫 페이지나 상위 카드 목록에 나타나지 않는다. 같은 디렉토리에 포스트를 추가할 때는 할 일이 없다.
+  - 형식은 기존 과목의 `index.qmd`(예: `posts/Algorithms/index.qmd`)를 복사해 `title` · `description`만 바꾼다. 강의형(`NN.주제/N.1/index.qmd`)은 `contents: "./[0-9]*/*/index.qmd"`, 한 단계짜리(논문 · 책 장)는 `"./*/index.qmd"`. **`./`를 빼면 하위 디렉토리 전체를 재귀로 잡는다.**
+  - 하위 디렉토리만 나열하는 상위 페이지는 `fields: [title, description]`(그림 없는 카드), 포스트를 나열하는 페이지는 `fields: [image, title, description]`.
+  - `posts/` 바로 아래에 새 과목을 만들면 첫 페이지 `index.qmd`의 `contents` 목록에도 한 줄 추가한다(순서 고정: 진행 중 과목 → `Archive`). 종강해 `Archive/`로 옮길 때는 그 줄을 빼고 `posts/Archive/index.qmd`가 자동으로 잡는다.
 - 강의 유형의 말단 `<N>.1` 계층은 유지한다. 사이드바 자동 목록이 이 계층을 기준으로 구성된다.
 - **상위 디렉토리는 2자리 패딩(`05.Adjustment-Criterion`), 말단은 패딩 없음(`5.1`)으로 서로 다르다.** 두 자리 회차에서는 차이가 드러나지 않아 한 자리 회차(`01.Introduction/1.1`)에서만 갈리므로 특히 주의한다. 저장소 70개 포스트 중 60개가 이 형태다.
 - **예외: `posts/Archive/Machine Learning`** 시리즈는 전 회차가 `01.1`~`09.1`처럼 말단까지 패딩되어 있다. **그대로 두고**, 그 시리즈에 회차를 추가할 때만 위의 "기존 디렉토리 명명 방식을 그대로 따른다" 규칙에 따라 패딩을 유지한다.

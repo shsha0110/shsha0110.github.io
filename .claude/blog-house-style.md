@@ -51,9 +51,11 @@ format:
 
 | 유형 | 형식 | 예 |
 |:---|:---|:---|
-| 강의 | `[<과목명>] <NN>. <영문 주제명>` | `[Causal Inference] 05. Adjustment Criterion` |
-| 논문 | `[Paper Review] <논문 원제 전체>` | `[Paper Review] Local Covariate Selection for Average Causal Effect Estimation` |
-| 책 | `[<책 약칭>] Chapter <N>. <장 제목>` | `[What If] Chapter 20. Treatment-Confounder Feedback` |
+| 강의 | `<NN>. <영문 주제명>` | `05. Adjustment Criterion` |
+| 논문 | `<논문 원제 전체>` | `Local Covariate Selection for Average Causal Effect Estimation` |
+| 책 | `Chapter <NN>. <장 제목>` | `Chapter 20. Treatment-Confounder Feedback` |
+
+- **`[과목명]` 같은 구분 접두어를 붙이지 않는다.** 예전에는 첫 페이지가 전 포스트를 한 목록으로 보여 줘서 접두어로 과목을 구분했지만, 지금은 디렉토리 카드 페이지(§B-2)가 과목을 나누므로 필요 없다. 과목은 경로 표시(breadcrumb)와 `categories`가 알려 준다. 커밋 메시지(§L)에는 계속 `[<카테고리>]`를 쓴다 — git 로그에는 카드가 없기 때문이다.
 
 - 강의 회차 번호는 **2자리 제로패딩** (`05`, `13`). 목록이 문자열로 정렬되므로 한 자리로 쓰면 `10`이 `5`보다 앞에 온다.
 - 주제명은 원본 슬라이드/논문의 영문 표기를 그대로 쓴다.
@@ -70,8 +72,8 @@ format:
 
 - **기존 디렉토리가 이미 있으면 그 명명 방식을 그대로 따른다.** 새 중간 계층을 임의로 만들지 않는다.
 - **종료된 과목은 `posts/Archive/` 아래에 둔다.** 현재 `Data Mining` · `Deep Learning` · `Machine Learning` · `Optimization` 네 과목이 여기 있다. 진행 중인 과목은 `posts/` 바로 아래에 두고, 종강 후 옮긴다. `categories` 값은 아카이브 여부와 무관하게 과목명 그대로다 — `Archive`는 카테고리가 아니라 디렉토리 계층이다.
-- **디렉토리 카드 페이지 (`index.qmd`)** — 첫 페이지와 각 디렉토리는 하위 디렉토리 · 포스트를 카드로 보여 주는 목록 페이지다. 포스트를 담는 디렉토리(과목 · 책 · `Causal/lecture` · `Causal/paper`)와 그 상위 디렉토리(`Causal`, `Causal/book`, `Archive`)마다 `index.qmd`가 하나씩 있다. **새 과목 · 새 책 디렉토리를 만들 때는 그 디렉토리의 `index.qmd`를 함께 만든다.** 없으면 첫 페이지나 상위 카드 목록에 나타나지 않는다. 같은 디렉토리에 포스트를 추가할 때는 할 일이 없다.
-  - 형식은 기존 과목의 `index.qmd`(예: `posts/Algorithms/index.qmd`)를 복사해 `title` · `description`만 바꾼다. 강의형(`NN.주제/N.1/index.qmd`)은 `contents: "./[0-9]*/*/index.qmd"`, 한 단계짜리(논문 · 책 장)는 `"./*/index.qmd"`. **`./`를 빼면 하위 디렉토리 전체를 재귀로 잡는다.**
+- **디렉토리 카드 페이지 (`index.qmd`)** — 첫 페이지와 각 디렉토리는 하위 디렉토리 · 포스트를 카드로 보여 주는 목록 페이지다. 포스트를 담는 디렉토리(과목 · 책 · `Causal/lecture` · `Causal/paper`)와 그 상위 디렉토리(`Causal`, `Causal/book`, `Archive`)마다 `index.qmd`가 하나씩 있다. **새 과목 · 새 책 디렉토리를 만들 때는 그 디렉토리의 `index.qmd`를 함께 만든다.** 없으면 첫 페이지나 상위 카드 목록에 나타나지 않는다. 같은 디렉토리에 포스트를 추가할 때는 파일을 만들 필요가 없지만, **게시할 때 그 디렉토리의 `index.qmd`도 렌더해야** 카드가 생긴다(§L-1).
+  - 형식은 기존 과목의 `index.qmd`(예: `posts/Algorithms/index.qmd`)를 복사해 `title` · `description`만 바꾼다. 강의형(`NN.주제/N.1/index.qmd`)은 `contents: "./[0-9]*/*/index.qmd"`, 한 단계짜리(논문 · 책 장)는 `"./*/index.qmd"`. **`./`를 빼면 하위 디렉토리 전체를 재귀로 잡는다.** 페이지를 나누지 않도록 `page-size: 1000`을 둔다(Quarto 기본값 50을 넘으면 1·2페이지로 나뉜다).
   - 하위 디렉토리만 나열하는 상위 페이지는 `fields: [title, description]`(그림 없는 카드), 포스트를 나열하는 페이지는 `fields: [image, title, description]`.
   - `posts/` 바로 아래에 새 과목을 만들면 첫 페이지 `index.qmd`의 `contents` 목록에도 한 줄 추가한다(순서 고정: 진행 중 과목 → `Archive`). 종강해 `Archive/`로 옮길 때는 그 줄을 빼고 `posts/Archive/index.qmd`가 자동으로 잡는다.
 - 강의 유형의 말단 `<N>.1` 계층은 유지한다. 사이드바 자동 목록이 이 계층을 기준으로 구성된다.
@@ -307,9 +309,11 @@ YAML 직후, 헤딩 없이 `>` 인용구 한 문단. 어떤 강의 · 논문 · 
 
 ```
 quarto render "<포스트 디렉토리>/index.qmd"
+quarto render "<과목 디렉토리>/index.qmd"
 ```
 
-- 전체 사이트를 렌더하지 않는다. 단일 포스트 렌더가 그 포스트와 목록 페이지를 함께 갱신하므로 충분하고 훨씬 빠르다.
+- 둘째 줄은 그 포스트를 카드로 보여 주는 과목(또는 책) 카드 페이지다. 포스트 렌더는 그 포스트와 첫 페이지만 다시 만들고 과목 카드 페이지는 갱신하지 않으므로, 빠뜨리면 새 포스트의 카드가 생기지 않는다. 새 과목 디렉토리를 만든 경우에는 상위 카드 페이지(첫 페이지 또는 `Archive`, `Causal/book` 등)도 렌더한다.
+- 전체 사이트는 렌더하지 않는다. 훨씬 느리고, 작업 트리에 있는 다른 세션의 미완성 글까지 렌더된다.
 - **에러가 나면 여기서 멈춘다.** 커밋하지 말고 원인을 보고한다. 렌더 실패는 대개 YAML 오류나 수식 구문 오류라 고칠 수 있다.
 
 **2. 스테이징**

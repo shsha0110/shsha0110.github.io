@@ -1,0 +1,467 @@
+---
+title: "14\\. Fenchel Duality and Dual Subgradient Methods"
+description: "주변수와 쌍대 변수를 함께 움직이는 주 · 쌍대 서브그래디언트 방법의 가중 평균이 O(1/√T)로 ε-안장점에 다가가고, 라그랑주 쌍대 함수를 Fenchel 켤레로 쓰면 쌍대 서브그래디언트 방법이 제약 없는 라그랑주 부분문제와 승수 갱신의 반복이 되며, 강볼록 목적함수의 쌍대는 평활하고 분리 가능한 문제의 부분문제는 병렬로 풀린다는 것을 정리합니다."
+author: "유성현"
+categories: [Optimization]
+aliases:
+  - "../../16.Fenchel-Duality-and-Dual-Subgradient-Methods/16.1/index.html"
+format:
+  html:
+    toc: true
+    number-sections: false
+    code-fold: show
+    math: true
+---
+
+> **출처** — 본 포스트는 서울대학교 수리과학부 **이대빈(Dabeen Lee)** 교수님의 *Mathematical and Numerical Optimization*(3341.454, 2026년 봄) 강의 자료 가운데 16강 *Fenchel Duality and Dual Subgradient Methods* 슬라이드 20–28쪽과 강의 노트(*Primal-dual method and Dual gradient method*) 3.3절 · 4절, 17강 *Augmented Lagrangian Method* 슬라이드 3–9쪽과 강의 노트(*Augmented Lagrangian method*) 2절을 바탕으로, 강의를 처음 듣는 독자도 논리적 흐름을 따라갈 수 있도록 재구성한 것입니다. 17강 슬라이드 3쪽은 16강 28쪽과 같은 슬라이드라 16강 쪽으로 한 번만 썼고, 17강 5쪽은 4쪽의 정리를 판서용 빈 쪽 위에 다시 적은 것이라 정리를 한 번만 썼습니다. 16강 20쪽 위쪽의 $\epsilon$-안장점 부등식은 19쪽의 정의를 다시 적은 것으로, 그 정의와 성질은 13 포스트 9.4절이 다룹니다. 슬라이드가 흰 글씨로 가려 둔 식(16강 22쪽 등호 사슬의 둘째 줄부터 끝까지)과 수업 중 판서를 위해 비워 둔 곳(16강 26쪽 아래쪽, 27쪽과 17강 9쪽의 알고리즘 빈칸)은 노트의 식으로 채웠습니다. 16강 정리 16.6 뒤의 보폭 선택과 따름 결과는 노트에만 있고, 16강 28쪽(= 17강 3쪽)과 17강 4–6쪽은 노트에 없어 슬라이드만 따랐습니다. 정리 16.6과 17강 4 · 6쪽의 두 정리는 원자료 어디에도 증명이 없습니다. 17강 슬라이드 10쪽부터(Moreau–Yosida 평활화와 증강 라그랑주 방법)는 15 포스트가 다룹니다. 라그랑주 쌍대성과 안장점은 13 포스트에, Fenchel 켤레와 정리 14.14는 12 포스트에, 서브그래디언트 방법은 07 포스트에, 사영 서브그래디언트 방법은 09 포스트에, 평활성은 08 포스트에 있으므로 여기서는 그 결과를 가져다 쓰기만 합니다. 정리 · 식 번호는 각 노트를 따르며(16강 슬라이드는 식을 (5)–(6)으로 적습니다), 원자료의 오탈자를 바로잡은 곳은 그 자리에서 밝힙니다.
+
+## 한 줄 요약 (TL;DR)
+
+> **"안장점 문제는 주변수를 서브그래디언트의 반대 방향으로, 쌍대 변수를 슈퍼그래디언트 방향으로 동시에 움직이는 주 · 쌍대 서브그래디언트 방법으로 풀 수 있고, 등식 제약 문제의 쌍대를 Fenchel 켤레로 쓰면 그 쌍대에 대한 서브그래디언트 방법은 제약 없는 라그랑주 부분문제를 풀고 제약 위반량만큼 승수를 고치는 반복이 된다."**
+>
+> 주 · 쌍대 서브그래디언트 방법이 만든 반복점의 보폭 가중 평균 $(\bar{x}_T, \bar{y}_T)$는, 서브그래디언트의 크기가 $L$ 이하이고 초기점과 $X \times Y$의 점 사이 거리가 $R$ 이하일 때 상수 보폭 $\eta_t = R/(L\sqrt{T})$에서 쌍대 간극이 $LR/\sqrt{T}$ 이하이므로, $T = O(1/\epsilon^2)$번 반복하면 $\epsilon$-안장점이 됩니다. 라그랑주 쌍대 함수는 켤레로 $q(\lambda, \mu) = -d^\top\lambda - b^\top\mu - f^*(-C^\top\lambda - A^\top\mu)$라 적히고, 등식 제약만 있으면 쌍대 문제는 볼록 최소화 $\min_\mu f^*(-A^\top\mu) + b^\top\mu$입니다. $x_t \in \partial f^*(-A^\top\mu_t)$, 곧 $x_t$가 라그랑주 함수 $L(x, \mu_t)$의 최소점이면 $-Ax_t + b$가 이 문제의 서브그래디언트이므로, 쌍대 서브그래디언트 방법은 $x_t \in \operatorname{argmin}_x f(x) + \mu_t^\top(Ax - b)$와 $\mu_{t+1} = \mu_t + \eta_t(Ax_t - b)$의 반복입니다. 원문제의 사영 서브그래디언트 방법은 $\{x : Ax = b\}$로의 사영이 비쌀 수 있지만 이 부분문제는 제약이 없습니다. 또 닫힌 $\alpha$-강볼록 함수의 켤레는 $(1/\alpha)$-평활하므로(거꾸로 닫힌 볼록 $\beta$-평활 함수의 켤레는 $(1/\beta)$-강볼록) 원문제의 목적함수가 평활하지 않아도 쌍대는 평활해질 수 있고, 목적함수가 $f_1(x_1) + f_2(x_2)$로 분리되면 두 블록의 부분문제를 병렬로 풀 수 있습니다.
+
+## 1. 개요 (Outline)
+
+16강 슬라이드 2쪽의 개요 다섯 항목 가운데 셋째부터 다섯째 항목과, 17강 노트 1절의 첫 항목 "the dual gradient method for separable problems"가 이 포스트의 범위입니다. 앞의 두 항목(KKT 조건, 라그랑주 쌍대성의 안장점 해석)은 13 포스트가 다룹니다.
+
+* **주 · 쌍대 서브그래디언트 방법(primal and dual subgradient methods)**: 2장 — 안장점 문제를 푸는 알고리즘과 그 수렴 보장
+* **Fenchel 켤레로 본 라그랑주 쌍대(Lagrangian dual with Fenchel conjugate)**: 3장
+* **쌍대 문제의 경사법(gradient method for the dual)**: 4–6장 — 쌍대 서브그래디언트 방법과, 원문제의 사영 서브그래디언트 방법과의 비교
+* **평활한 쌍대(smooth dual)**: 7장 — 강볼록성과 평활성이 켤레를 거치며 서로 바뀐다는 두 정리
+* **분리 가능한 문제의 쌍대 경사법(dual gradient method for separable problems)**: 8장
+
+## 2. 주 · 쌍대 서브그래디언트 방법 (Primal and Dual Subgradient Method)
+
+### 2.1 $\epsilon$-안장점의 계산 (How Do We Compute an $\epsilon$-Saddle Point?)
+
+13 포스트 9장은 $x$에 대해 볼록이고 $y$에 대해 오목인 함수 $\phi(x, y)$와 볼록 집합 $X$, $Y$로 이루어진 안장점 문제 $\min_{x \in X} \max_{y \in Y} \phi(x, y)$를 다루었습니다. 그 9.4절에서 점 $(\bar{x}, \bar{y}) \in X \times Y$가
+
+$$
+0 \le \max_{y \in Y} \phi(\bar{x}, y) - \min_{x \in X} \phi(x, \bar{y}) \le \epsilon
+$$
+
+을 만족하면 **$\epsilon$-안장점($\epsilon$-saddle point)**이라 부르고, 이 점이 원문제와 쌍대 문제를 동시에 $\epsilon$ 안으로 푼다는 것을 보였습니다. 16강 슬라이드 20쪽은 이 부등식을 다시 적고 "$\epsilon$-안장점을 어떻게 계산할까?"라고 묻습니다.
+
+답은 주변수(primal variable) $x$와 쌍대 변수(dual variable) $y$를 **동시에** 갱신하는 것입니다(16강 슬라이드 20쪽, 16강 노트 3.3절).
+
+* $x$는 $\phi(\cdot, y)$를 **줄이는** 쪽, 곧 서브그래디언트의 반대 방향으로 움직입니다.
+* $y$는 $\phi(x, \cdot)$를 **키우는** 쪽, 곧 슈퍼그래디언트 방향으로 움직입니다.
+
+> **Algorithm 1 (16강). 주 · 쌍대 서브그래디언트 방법 (Primal-Dual Subgradient Method)**
+>
+> 1. 초기점 $x_1 \in X$, $y_1 \in Y$를 설정합니다.
+> 2. $t = 1, \dots, T - 1$에 대해 반복합니다.
+>    * $g_{x,t} \in \partial_x \phi(x_t, y_t)$와 $g_{y,t} \in \partial_y \phi(x_t, y_t)$를 구합니다.
+>    * 보폭 $\eta_t > 0$로 $x_{t+1} = \operatorname{proj}_X(x_t - \eta_t g_{x,t})$, $y_{t+1} = \operatorname{proj}_Y(y_t + \eta_t g_{y,t})$로 갱신합니다.
+> 3. $x_{T+1}$을 반환합니다.
+
+기호의 뜻과 두 갱신의 성격은 다음과 같습니다. 첫 항목은 노트 3.3절의 설명이고, 나머지는 이 포스트의 보충입니다.
+
+* $\partial_x \phi(x, y)$는 $y$를 고정한 함수 $\phi(\cdot, y)$의 **서브미분(subdifferential)**이고, $\partial_y \phi(x, y)$는 $x$를 고정한 함수 $\phi(x, \cdot)$의 **슈퍼미분(superdifferential)**입니다(노트).
+* 오목 함수 $\psi$의 점 $y$에서의 슈퍼미분은 모든 $y'$에 대해 $\psi(y') \le \psi(y) + g^\top(y' - y)$인 $g$, 곧 **슈퍼그래디언트(supergradient)**들의 집합으로, $-\psi$의 서브미분에 부호를 바꾼 것입니다(보충). 그래서 $y$의 갱신은 볼록 함수 $-\phi(x_t, \cdot)$에 대한 사영 서브그래디언트 스텝과 같습니다.
+* 두 갱신은 각각 09 포스트 4.3절의 **사영 서브그래디언트 방법**을 한 스텝씩 밟은 것이고, 두 변수를 같은 반복에서 함께 움직인다는 점만 다릅니다(보충). 사영은 반복점이 $X$, $Y$를 벗어나지 않게 합니다.
+
+슬라이드와 노트의 Algorithm 1은 마지막 반복점 $x_{T+1}$을 반환한다고 적지만, 다음 절의 정리 16.6이 보장하는 것은 반복점들의 **보폭 가중 평균** $(\bar{x}_T, \bar{y}_T)$입니다. $\epsilon$-안장점은 쌍이므로 정리를 쓰려면 $\bar{x}_T$와 $\bar{y}_T$를 모두 계산해 두어야 합니다(보충). 09 포스트의 사영 서브그래디언트 방법(Algorithm 2)도 가중 평균을 반환했습니다.
+
+### 2.2 수렴 보장 (Convergence Guarantee)
+
+::: {.callout-note}
+## 정리 16.6 (Theorem 16.6)
+
+$\bar{x}_T$와 $\bar{y}_T$를
+
+$$
+\bar{x}_T = \left( \sum_{t=1}^{T} \eta_t \right)^{-1} \sum_{t=1}^{T} \eta_t x_t,
+\qquad
+\bar{y}_T = \left( \sum_{t=1}^{T} \eta_t \right)^{-1} \sum_{t=1}^{T} \eta_t y_t
+$$
+
+로 정의하자. 그러면 임의의 $(x, y) \in X \times Y$에 대해 다음이 성립한다.
+
+$$
+\phi(\bar{x}_T, y) - \phi(x, \bar{y}_T)
+\le \frac{1}{2\sum_{t=1}^{T} \eta_t}
+\left( \|(x_1, y_1) - (x, y)\|_2^2 + \sum_{t=1}^{T} \eta_t^2 \|(g_{x,t}, g_{y,t})\|_2^2 \right).
+$$
+:::
+
+* 16강 슬라이드 21쪽은 정리 아래를 판서용으로 비워 두었고, 노트도 이 정리의 증명을 싣지 않습니다. 원자료가 증명을 주지 않으므로 이 포스트도 증명하지 않습니다. 변수가 하나인 사영 서브그래디언트 방법을 분석한 도구(사영의 비확장성과 망원합)는 09 포스트 4.4절과 07 포스트 정리 8.3의 증명에 있지만, 그것을 이 정리에 맞게 옮긴 증명은 원자료에 없습니다.
+* 좌변은 쌍대 간극 $\max_y \phi(\bar{x}_T, y) - \min_x \phi(x, \bar{y}_T)$의 "한 점짜리" 형태입니다. $(x, y)$가 임의이므로 아래처럼 최댓값과 최솟값을 취할 수 있습니다.
+
+**보폭 선택.** 노트는 이어서 상수 보폭을 고릅니다(16강 노트 3.3절). 모든 $g_x \in \partial_x \phi(x, y)$, $g_y \in \partial_y \phi(x, y)$에 대해 $\|(g_x, g_y)\|_2^2 \le L^2$이고 $\|(x_1, y_1) - (x, y)\|_2^2 \le R^2$이라 가정하고 $\eta_t = R/(L\sqrt{T})$로 두면, 임의의 $(x, y) \in X \times Y$에 대해
+
+$$
+\phi(\bar{x}_T, y) - \phi(x, \bar{y}_T) \le \frac{LR}{\sqrt{T}}
+$$
+
+입니다. 정리 16.6에 대입하면 이렇게 나옵니다(보충). 보폭이 상수 $\eta$이므로 $\sum_t \eta_t = T\eta$이고,
+
+$$
+\frac{1}{2T\eta}\left( R^2 + T\eta^2 L^2 \right)
+= \frac{R^2}{2T\eta} + \frac{\eta L^2}{2}
+= \frac{LR}{2\sqrt{T}} + \frac{LR}{2\sqrt{T}}
+= \frac{LR}{\sqrt{T}}
+$$
+
+입니다. 두 번째 등호에서 $\eta = R/(L\sqrt{T})$를 대입했습니다.
+
+* 두 번째 가정은 상계를 모든 $(x, y) \in X \times Y$에 대해 쓰기 위한 것이므로, $X \times Y$의 모든 점이 초기점에서 거리 $R$ 안에 있다는 가정, 곧 $X \times Y$가 유계라는 가정입니다(보충).
+
+특히 위 부등식이 모든 $(x, y)$에 대해 성립하므로 좌변을 $y$에 대해 최대화하고 $x$에 대해 최소화하면(보충)
+
+$$
+\max_{y \in Y} \phi(\bar{x}_T, y) - \min_{x \in X} \phi(x, \bar{y}_T) \le \frac{LR}{\sqrt{T}}
+$$
+
+입니다. 따라서 $T = O(1/\epsilon^2)$로 두면 $(\bar{x}_T, \bar{y}_T)$는 **$\epsilon$-안장점**입니다. 구체적으로는 $T \ge (LR/\epsilon)^2$이면 $LR/\sqrt{T} \le \epsilon$입니다(보충).
+
+* $O(1/\sqrt{T})$의 수렴률과 $O(1/\epsilon^2)$의 반복 횟수는 07 포스트 정리 8.8의 서브그래디언트 방법과 같은 차수입니다(보충). 변수가 두 묶음으로 늘어도 필요한 반복 횟수의 차수는 그대로이고, 상수 $L$과 $R$이 두 변수를 합친 크기로 바뀔 뿐입니다.
+
+## 3. Fenchel 켤레로 본 라그랑주 쌍대 (Lagrangian Dual with Fenchel Conjugate)
+
+### 3.1 쌍대 함수의 켤레 표현 (Lagrangian Dual Function)
+
+13 포스트에서는 라그랑주 쌍대 함수를 정의대로 계산했습니다. 이 쌍대 함수는 Fenchel 켤레(12 포스트 3장)로도 적을 수 있습니다(16강 슬라이드 22쪽, 16강 노트 4절). 다음 문제를 생각합니다.
+
+$$
+\begin{aligned}
+\text{minimize} \quad & f(x) \\
+\text{subject to} \quad & Ax = b \\
+& Cx \le d.
+\end{aligned}
+\tag{16.5}
+$$
+
+부등식 제약 $Cx \le d$에 승수 $\lambda$를, 등식 제약 $Ax = b$에 승수 $\mu$를 붙이면, 라그랑주 쌍대 함수는
+
+$$
+\begin{aligned}
+q(\lambda, \mu) &= \min_x \left\{ f(x) + \lambda^\top(Cx - d) + \mu^\top(Ax - b) \right\} \\
+&= -d^\top\lambda - b^\top\mu + \min_x \left\{ f(x) + (C^\top\lambda + A^\top\mu)^\top x \right\} \\
+&= -d^\top\lambda - b^\top\mu - \sup_x \left\{ -f(x) - (C^\top\lambda + A^\top\mu)^\top x \right\} \\
+&= -d^\top\lambda - b^\top\mu - f^*(-C^\top\lambda - A^\top\mu)
+\end{aligned}
+$$
+
+입니다. 슬라이드 22쪽은 첫 줄만 보이고 둘째 줄부터 끝까지를 흰 글씨로 가려 두었으므로(텍스트층에 남은 가려진 식도 노트와 같습니다) 노트 4절의 식으로 채웠습니다. 각 등호는 다음과 같습니다.
+
+* **둘째 줄**: $\lambda^\top(Cx - d) + \mu^\top(Ax - b) = (C^\top\lambda + A^\top\mu)^\top x - d^\top\lambda - b^\top\mu$이고, 뒤의 두 항은 $x$와 무관하므로 최소화 밖으로 꺼냅니다.
+* **셋째 줄**: 최솟값은 부호를 바꾼 함수의 최댓값에 부호를 붙인 것, 곧 $\min_x \psi(x) = -\sup_x \{-\psi(x)\}$입니다.
+* **넷째 줄**: $v = -C^\top\lambda - A^\top\mu$로 두면 $\sup_x \{v^\top x - f(x)\}$가 켤레의 정의 $f^*(v)$ 그대로입니다.
+
+최솟값이 달성되지 않으면 $\min$을 $\inf$로 읽습니다(13 포스트와 같은 약속입니다).
+
+### 3.2 쌍대 문제 (Lagrangian Dual Problem)
+
+따라서 라그랑주 쌍대 문제는 다음과 같습니다(16강 슬라이드 23쪽).
+
+$$
+\begin{aligned}
+\text{maximize} \quad & -d^\top\lambda - b^\top\mu - f^*(-C^\top\lambda - A^\top\mu) \\
+\text{subject to} \quad & \lambda \ge 0.
+\end{aligned}
+$$
+
+* 슬라이드는 이 문제를 식 (6)이라 부르지만, 노트의 식 (16.6)은 다음 장의 등식 제약만 있는 쌍대 문제입니다. 이 포스트는 노트 번호를 따르므로 위 식에는 번호를 붙이지 않았습니다.
+* 켤레 $f^*$는 $f$와 무관하게 언제나 볼록이고(12 포스트 3.1절), 그 인자 $-C^\top\lambda - A^\top\mu$는 $(\lambda, \mu)$의 선형 함수이므로, 목적함수는 $(\lambda, \mu)$에 대해 오목합니다(보충). 13 포스트 2.3절의 "쌍대 함수는 언제나 오목하다"는 사실이 켤레 표현에서 바로 보입니다.
+* 쌍대 문제에 원문제의 $f$가 오직 켤레 $f^*$를 통해서만 들어갑니다. 그래서 $f^*$를 계산할 수 있으면(12 포스트 3.2절의 예들) 쌍대 문제를 명시적으로 적을 수 있습니다(보충).
+
+## 4. 쌍대 문제의 경사법 (Gradient Method for the Dual)
+
+이제 부등식 제약이 없는 경우, 곧 등식 제약만 있는 문제
+
+$$
+\begin{aligned}
+\text{minimize} \quad & f(x) \\
+\text{subject to} \quad & Ax = b
+\end{aligned}
+$$
+
+를 생각합니다(16강 슬라이드 24쪽, 16강 노트 4절). 3.1절의 계산에서 $\lambda$ 항을 지우면 쌍대 함수는 $q(\mu) = -b^\top\mu - f^*(-A^\top\mu)$이고, 쌍대 문제는
+
+$$
+\text{maximize} \quad -f^*(-A^\top\mu) - b^\top\mu
+\tag{16.6}
+$$
+
+입니다. 목적함수에 $-1$을 곱하면 이 문제는
+
+$$
+\text{minimize} \quad f^*(-A^\top\mu) + b^\top\mu
+$$
+
+와 같습니다.
+
+* $f^*$가 볼록이므로 이 쌍대 문제는 **볼록 최소화 문제**입니다. 볼록 함수에 아핀 사상을 합성해도 볼록이고, 선형 항 $b^\top\mu$를 더해도 볼록이기 때문입니다(보충).
+* 그래서 이 쌍대 문제에 서브그래디언트 방법(07 포스트 4.3절)을 쓸 수 있습니다.
+* 슬라이드 제목은 "쌍대 문제의 경사법"이지만, $f^*$가 미분 가능하다는 보장이 없으므로 슬라이드 24쪽의 마지막 항목대로 실제로 쓰는 것은 **서브그래디언트 방법**입니다. $f^*$가 미분 가능해지는 경우는 7장에서 봅니다.
+
+## 5. 쌍대 문제의 서브그래디언트 방법 (Subgradient Method for the Dual)
+
+### 5.1 쌍대 서브그래디언트 (Dual Subgradient)
+
+$\mu_t$가 주어졌을 때 $g_t \in \partial\left( f^*(-A^\top\mu_t) + b^\top\mu_t \right)$라 하면, 서브그래디언트 방법은
+
+$$
+\mu_{t+1} = \mu_t - \eta_t g_t
+$$
+
+로 갱신합니다(16강 슬라이드 25쪽, 16강 노트 4절). 그러면 서브그래디언트 $g_t$는 무엇일까요? 슬라이드는 연쇄 법칙을
+
+$$
+\underbrace{\partial\left( f^*(-A^\top\mu_t) + b^\top\mu_t \right)}_{\mu = \mu_t\text{에서 } f^*(-A^\top\mu) + b^\top\mu\text{의 서브미분}}
+= -A \underbrace{\partial f^*(-A^\top\mu_t)}_{\mu = -A^\top\mu_t\text{에서 } f^*(\mu)\text{의 서브미분}} + b
+$$
+
+로 적습니다. 왼쪽은 $\mu$의 함수 $f^*(-A^\top\mu) + b^\top\mu$를 점 $\mu_t$에서 미분한 것이고, 오른쪽의 $\partial f^*(-A^\top\mu_t)$는 함수 $f^*$ 자체를 점 $-A^\top\mu_t$에서 미분한 것입니다. 안쪽 사상 $\mu \mapsto -A^\top\mu$의 미분 $-A^\top$의 전치 $-A$가 앞에 곱해집니다(보충).
+
+따라서 $g_t \in \partial\left( f^*(-A^\top\mu_t) + b^\top\mu_t \right)$일 필요충분조건은
+
+$$
+g_t \in -A\,\partial f^*(-A^\top\mu_t) + b
+$$
+
+입니다(16강 슬라이드 26쪽). 슬라이드는 여기서 아래를 비워 두었고, 노트는 이것을 다음과 같이 적습니다.
+
+$$
+g_t = -Ax_t + b \quad \text{for some } x_t \in \partial f^*(-A^\top\mu_t).
+$$
+
+**어느 방향이 필요한가(보충).** 슬라이드와 노트는 위의 연쇄 법칙을 등식으로 적고 근거는 따로 들지 않습니다. 알고리즘에 실제로 필요한 것은 "$x_t \in \partial f^*(-A^\top\mu_t)$이면 $-Ax_t + b$가 서브그래디언트이다"라는 한 방향뿐이고, 이것은 서브그래디언트의 정의(07 포스트 정의 8.4)에서 바로 나옵니다. $x_t \in \partial f^*(-A^\top\mu_t)$이면 모든 $\mu$에 대해
+
+$$
+\begin{aligned}
+f^*(-A^\top\mu) &\ge f^*(-A^\top\mu_t) + x_t^\top\left( -A^\top\mu + A^\top\mu_t \right) \\
+&= f^*(-A^\top\mu_t) + (-Ax_t)^\top(\mu - \mu_t)
+\end{aligned}
+$$
+
+이고, 양변에 $b^\top\mu = b^\top\mu_t + b^\top(\mu - \mu_t)$를 더하면
+
+$$
+f^*(-A^\top\mu) + b^\top\mu \ge f^*(-A^\top\mu_t) + b^\top\mu_t + (-Ax_t + b)^\top(\mu - \mu_t)
+$$
+
+입니다. 반대 방향의 포함까지 성립하려면 일반적으로 정칙성 조건이 필요하지만, 알고리즘에는 이 방향이면 충분합니다.
+
+### 5.2 라그랑주 부분문제 (Lagrangian Subproblem)
+
+그러면 $x_t \in \partial f^*(-A^\top\mu_t)$인 $x_t$는 어떻게 구할까요? 노트는 다음 동치 사슬로 답합니다(16강 노트 4절).
+
+$$
+\begin{aligned}
+x_t \in \partial f^*(-A^\top\mu_t)
+&\iff -A^\top\mu_t \in \partial f(x_t) \\
+&\iff 0 \in \partial f(x_t) + A^\top\mu_t \\
+&\iff x_t \in \operatorname*{argmin}_x \; f(x) + \mu_t^\top A x.
+\end{aligned}
+$$
+
+* **첫 동치**는 12 포스트 정리 14.14의 "켤레의 서브미분은 서브미분의 역"입니다. 그 정리는 $f$가 **닫힌 볼록 함수**일 것을 요구하므로, 여기서도 $f$를 그렇게 가정합니다(보충).
+* **셋째 동치**는 1차 최적성 조건입니다. 선형 함수 $\mu_t^\top A x$를 더하면 서브미분이 $A^\top\mu_t$만큼 평행이동하므로 $\partial f(x_t) + A^\top\mu_t$는 $f(x) + \mu_t^\top Ax$의 서브미분이고, 볼록 함수 $\psi$에 대해 $0 \in \partial\psi(x)$는 서브그래디언트의 정의에서 모든 $y$에 대해 $\psi(y) \ge \psi(x)$, 곧 $x$가 최소점이라는 뜻입니다(보충).
+
+$\mu_t^\top b$는 $x$가 바뀌어도 상수이므로, 마지막 조건은
+
+$$
+x_t \in \operatorname*{argmin}_x \; f(x) + \mu_t^\top(Ax - b)
+$$
+
+와 같습니다. 여기서 $f(x) + \mu_t^\top(Ax - b)$는 라그랑주 함수 $L(x, \mu)$의 $\mu = \mu_t$에서의 값입니다. 곧 **쌍대 서브그래디언트를 얻는 일은 라그랑주 함수 $L(x, \mu_t)$를 $x$에 대해 최소화하는 일**입니다.
+
+### 5.3 쌍대 서브그래디언트 방법 (Dual Subgradient Method)
+
+$g_t = -Ax_t + b$를 갱신식 $\mu_{t+1} = \mu_t - \eta_t g_t$에 넣으면, 쌍대 문제에 대한 서브그래디언트 방법은
+
+$$
+x_t \in \operatorname*{argmin}_x \; f(x) + \mu_t^\top(Ax - b),
+\qquad
+\mu_{t+1} = \mu_t + \eta_t(Ax_t - b)
+$$
+
+로 진행됩니다(16강 노트 4절). 슬라이드 27쪽은 알고리즘의 두 줄을 판서용으로 비워 두었으므로 노트의 Algorithm 2로 채웁니다.
+
+> **Algorithm 2 (16강). 쌍대 서브그래디언트 방법 (Dual Subgradient Method)**
+>
+> 1. 초기 승수 $\mu_1$을 설정합니다.
+> 2. $t = 1, \dots, T - 1$에 대해 반복합니다.
+>    * $x_t \in \operatorname{argmin}_x f(x) + \mu_t^\top(Ax - b)$를 구합니다.
+>    * 보폭 $\eta_t > 0$로 $\mu_{t+1} = \mu_t + \eta_t(Ax_t - b)$로 갱신합니다.
+
+* 노트는 이 알고리즘을 말로 이렇게 요약합니다. 각 반복 $t$에서 주어진 승수 $\mu_t$로 라그랑주 함수 $L(x, \mu_t)$의 최소점 $x_t$를 찾고, 그에 대응하는 쌍대 서브그래디언트 $Ax_t - b$로 새 승수 $\mu_{t+1}$을 얻습니다.
+* 슬라이드는 이 알고리즘을 "Dual subgradient method", 노트는 "Subgradient method for the dual problem"이라 부릅니다. 같은 알고리즘입니다.
+* 매 반복의 $x$-단계는 **제약 없는** 최적화 문제입니다. 노트는 그래서 쌍대 접근법이 복잡한 제약 체계가 있을 때 유용하다고 맺습니다.
+
+::: {.callout-tip}
+## 승수 갱신의 직관 (보충)
+
+$Ax_t - b$는 현재 $x_t$의 **제약 위반량**입니다. 성분별로 보면, $(Ax_t - b)_i > 0$이면 $\mu_i$가 커지고 다음 부분문제의 목적함수에서 항 $\mu_i (a_i^\top x - b_i)$가 $a_i^\top x > b_i$인 쪽을 더 무겁게 벌합니다. $(Ax_t - b)_i < 0$이면 반대로 $\mu_i$가 작아집니다. 승수는 제약을 어긴 방향으로 값을 올리는 "가격"처럼 움직입니다.
+:::
+
+## 6. 원문제와 쌍대 문제의 서브그래디언트 방법 (Primal and Dual Subgradient Methods)
+
+같은 등식 제약 문제 $\min\{f(x) : Ax = b\}$를 원문제 쪽에서 풀 수도 있습니다. 16강 슬라이드 28쪽(17강 슬라이드 3쪽에 같은 슬라이드가 다시 나옵니다)은 두 방법을 나란히 놓습니다.
+
+* **원문제**에는 사영 서브그래디언트 방법(09 포스트 4.3절)을 쓸 수 있습니다.
+
+  $$
+  x_{t+1} = \operatorname{proj}_C(x_t - \eta_t g_t),
+  \qquad g_t \in \partial f(x_t), \quad C = \{x : Ax = b\}.
+  $$
+
+  여기서 $C$는 (16.5)의 행렬 $C$가 아니라 실현 가능 집합입니다.
+
+* 이때 사영 단계가 **비쌀 수 있습니다**(슬라이드의 "expensinve"는 "expensive"의 오타입니다).
+* **쌍대 서브그래디언트 방법**은 5.3절의 $x_t \in \operatorname{argmin}_x f(x) + \mu_t^\top(Ax - b)$와 $\mu_{t+1} = \mu_t + \eta_t(Ax_t - b)$로 진행합니다.
+* 이때 $x_t$를 구하는 일은 라그랑주 부분문제(Lagrangian subproblem)를 푸는 것이지만, 반가운 점은 그 부분문제에 **제약이 없다**는 것입니다.
+
+두 방법이 매 반복에 하는 일을 비교하면 다음과 같습니다.
+
+| | 원문제의 사영 서브그래디언트 방법 | 쌍대 서브그래디언트 방법 |
+|:--------|:----------------------|:----------------------|
+| 반복 변수 | 주변수 $x_t$ | 승수 $\mu_t$와 부분문제의 해 $x_t$ |
+| 매 반복의 계산 | 서브그래디언트 $g_t \in \partial f(x_t)$와 $C$로의 사영 | 제약 없는 라그랑주 부분문제 |
+| 제약의 처리 | 사영으로 매번 실현 가능하게 유지 | 승수 갱신 $\mu_{t+1} = \mu_t + \eta_t(Ax_t - b)$에 반영 |
+
+17강 슬라이드 4쪽의 첫 항목이 이 비교의 결론입니다. **사영이 비싼 복잡한 제약 집합 $C$가 있을 때는 쌍대 서브그래디언트 방법이 바람직합니다.**
+
+## 7. 평활한 쌍대 (Smooth Dual)
+
+### 7.1 강볼록 함수의 켤레 (Smooth Dual)
+
+쌍대 방법을 쓸 또 하나의 동기는, **원문제의 목적함수가 평활하지 않더라도 쌍대 목적함수는 평활해질 수 있다**는 것입니다(17강 슬라이드 4쪽).
+
+::: {.callout-note}
+## 정리 (Theorem, 17강 슬라이드 4쪽)
+
+$f : \mathbb{R}^d \to \mathbb{R}$가 닫혀 있고 $\ell_2$ 노름에서 $\alpha$-강볼록이면, $f^*$는 $\ell_2$ 노름에서 $(1/\alpha)$-평활하다.
+:::
+
+* 슬라이드는 정의역을 "$f : \mathbb{R}^d :\to \mathbb{R}$"로 적었는데, 콜론 하나가 더 들어간 오타라 바로잡았습니다(5 · 6쪽도 같습니다).
+* $\alpha$-강볼록성은 09 포스트 2.1절, $\beta$-평활성은 08 포스트 2.1절의 정의를 따릅니다.
+* 슬라이드는 이 정리로부터 **원문제의 목적함수가 강볼록이면 그 쌍대에서 평활 함수를 위한 방법을 쓸 수 있다**고 결론짓습니다.
+
+**증명.** 17강 슬라이드 5쪽은 같은 정리를 다시 적고 아래를 판서용으로 비워 두었으며, 17강 노트에는 이 정리가 없습니다. 원자료가 증명을 주지 않으므로 이 포스트도 증명하지 않습니다. 12 포스트 명제 15.3(Moreau 포락선의 평활성)의 증명 3단계가 이 사실을 가져다 썼고, 그곳의 15강 노트도 증명 없이 썼습니다.
+
+**4–5장과의 연결(보충).** $f$가 닫힌 $\alpha$-강볼록 함수이면, 4장의 쌍대 목적함수 $f^*(-A^\top\mu) + b^\top\mu$는 미분 가능하고 그 그래디언트는 $-A\nabla f^*(-A^\top\mu) + b$입니다. $\nabla f^*$가 $(1/\alpha)$-Lipschitz이므로
+
+$$
+\left\| A\nabla f^*(-A^\top\mu) - A\nabla f^*(-A^\top\mu') \right\|_2
+\le \frac{\|A\|_2}{\alpha} \left\| A^\top(\mu - \mu') \right\|_2
+\le \frac{\|A\|_2^2}{\alpha} \|\mu - \mu'\|_2
+$$
+
+이고, 쌍대 목적함수는 $(\|A\|_2^2/\alpha)$-평활합니다. 여기서 $\|A\|_2$는 행렬의 연산자 노름입니다. 이때 5.1절의 $\partial f^*(-A^\top\mu_t)$는 한 점 $\{\nabla f^*(-A^\top\mu_t)\}$이므로 부분문제의 해 $x_t$가 하나로 정해지고, 쌍대 서브그래디언트 방법은 쌍대 문제에 대한 **경사하강법**이 됩니다. 4장 슬라이드 제목의 "경사법"이 문자 그대로 맞는 경우입니다.
+
+### 7.2 평활성에서 강볼록성으로 (Smoothness to Strong Convexity)
+
+반대 방향도 성립합니다(17강 슬라이드 6쪽).
+
+::: {.callout-note}
+## 정리 (Theorem, 17강 슬라이드 6쪽)
+
+$f : \mathbb{R}^d \to \mathbb{R}$가 $\ell_2$ 노름에서 $\beta$-평활한 닫힌 볼록 함수이면, $f^*$는 $\ell_2$ 노름에서 $(1/\beta)$-강볼록하다.
+:::
+
+* 7.1절의 정리와 짝을 이룹니다. 켤레를 취하면 **강볼록성의 상수 $\alpha$는 평활성의 상수 $1/\alpha$로**, **평활성의 상수 $\beta$는 강볼록성의 상수 $1/\beta$로** 바뀝니다.
+* 슬라이드 6쪽도 정리 아래를 판서용으로 비워 두었고 노트에는 이 정리가 없어, 원자료가 증명을 주지 않습니다.
+
+## 8. 분리 가능한 문제의 쌍대 서브그래디언트 방법 (Dual Subgradient Method for Separable Problems)
+
+### 8.1 연결 제약이 있는 분리 가능한 문제 (Separable Problem with Linking Constraints)
+
+쌍대 방법을 쓸 동기가 하나 더 있습니다. 목적함수는 **분리 가능(separable)**한데 변수들이 **연결 제약(linking constraints)**으로 묶여 있는 경우입니다(17강 슬라이드 7쪽, 17강 노트 2절).
+
+$$
+\begin{aligned}
+\text{minimize} \quad & f_1(x_1) + f_2(x_2) \\
+\text{subject to} \quad & A_1 x_1 + A_2 x_2 = b.
+\end{aligned}
+$$
+
+목적함수는 $x_1$의 항과 $x_2$의 항으로 나뉘지만, 두 변수는 제약 $A_1 x_1 + A_2 x_2 = b$로 연결되어 있습니다. 쌍대를 유도합니다. 라그랑주 쌍대 함수는
+
+$$
+\begin{aligned}
+&\inf_{x_1, x_2} \left\{ f_1(x_1) + f_2(x_2) + \mu^\top(A_1 x_1 + A_2 x_2 - b) \right\} \\
+&\quad= -b^\top\mu + \inf_{x_1} \left\{ f_1(x_1) + \mu^\top A_1 x_1 \right\} + \inf_{x_2} \left\{ f_2(x_2) + \mu^\top A_2 x_2 \right\} \\
+&\quad= -b^\top\mu - \sup_{x_1} \left\{ -f_1(x_1) + (-A_1^\top\mu)^\top x_1 \right\} - \sup_{x_2} \left\{ -f_2(x_2) + (-A_2^\top\mu)^\top x_2 \right\} \\
+&\quad= -b^\top\mu - f_1^*(-A_1^\top\mu) - f_2^*(-A_2^\top\mu)
+\end{aligned}
+$$
+
+입니다. 둘째 줄에서 목적함수가 분리되므로 $(x_1, x_2)$에 대한 최소화가 $x_1$과 $x_2$ 각각의 최소화로 나뉘고, 셋째 · 넷째 줄은 3.1절과 같은 켤레 계산입니다. 따라서 라그랑주 쌍대 문제는
+
+$$
+\text{maximize} \quad -f_1^*(-A_1^\top\mu) - f_2^*(-A_2^\top\mu) - b^\top\mu
+$$
+
+이고, 4장과 마찬가지로 $-1$을 곱하면 다음 볼록 최소화 문제와 같습니다.
+
+$$
+\text{minimize} \quad f_1^*(-A_1^\top\mu) + f_2^*(-A_2^\top\mu) + b^\top\mu.
+$$
+
+### 8.2 쌍대 서브그래디언트 (Dual Subgradient)
+
+$\mu_t$가 주어졌을 때 $g_t \in \partial\left( f_1^*(-A_1^\top\mu_t) + f_2^*(-A_2^\top\mu_t) + b^\top\mu_t \right)$라 하면(17강 슬라이드 8쪽, 17강 노트 2절)
+
+$$
+\partial\left( f_1^*(-A_1^\top\mu_t) + f_2^*(-A_2^\top\mu_t) + b^\top\mu_t \right)
+= -A_1\,\partial f_1^*(-A_1^\top\mu_t) - A_2\,\partial f_2^*(-A_2^\top\mu_t) + b
+$$
+
+라고 논증할 수 있습니다. 5.1절과 마찬가지로 알고리즘에 필요한 것은 오른쪽 집합의 원소가 서브그래디언트라는 한 방향이고, 이는 두 항에 5.1절의 부등식을 각각 쓰고 더하면 나옵니다(보충).
+
+$x_{1,t} \in \partial f_1^*(-A_1^\top\mu_t)$일 필요충분조건은 $-A_1^\top\mu_t \in \partial f_1(x_{1,t})$이고, 5.2절과 같은 이유로 이는
+
+$$
+x_{1,t} \in \operatorname*{argmin}_{x_1} \left\{ f_1(x_1) + \mu_t^\top A_1 x_1 \right\}
+$$
+
+와 동치입니다. 마찬가지로 $x_{2,t} \in \partial f_2^*(-A_2^\top\mu_t)$일 필요충분조건은
+
+$$
+x_{2,t} \in \operatorname*{argmin}_{x_2} \left\{ f_2(x_2) + \mu_t^\top A_2 x_2 \right\}
+$$
+
+입니다. 그러면 $g_t = -A_1 x_{1,t} - A_2 x_{2,t} + b$이므로, 쌍대 문제에 대한 서브그래디언트 방법의 갱신식은
+
+$$
+\mu_{t+1} = \mu_t + \eta_t(A_1 x_{1,t} + A_2 x_{2,t} - b)
+$$
+
+입니다.
+
+### 8.3 분리 가능한 문제의 알고리즘 (Algorithm for a Separable Problem)
+
+17강 슬라이드 9쪽은 알고리즘의 세 줄(두 번의 "Obtain"과 "Update")을 판서용으로 비워 두었으므로, 노트 2절의 Algorithm 1로 채웁니다. 노트는 $x_{1,t}$와 $x_{2,t}$를 한 줄에 적었는데, 여기서는 슬라이드의 줄 구성을 따라 나누었습니다.
+
+> **Algorithm 1 (17강). 분리 가능한 문제의 쌍대 서브그래디언트 방법 (Dual Subgradient Method for a Separable Problem)**
+>
+> 1. 초기 승수 $\mu_1$을 설정합니다.
+> 2. $t = 1, \dots, T - 1$에 대해 반복합니다.
+>    * $x_{1,t} \in \operatorname{argmin}_{x_1} \left\{ f_1(x_1) + \mu_t^\top A_1 x_1 \right\}$를 구합니다.
+>    * $x_{2,t} \in \operatorname{argmin}_{x_2} \left\{ f_2(x_2) + \mu_t^\top A_2 x_2 \right\}$를 구합니다.
+>    * 보폭 $\eta_t > 0$로 $\mu_{t+1} = \mu_t + \eta_t(A_1 x_{1,t} + A_2 x_{2,t} - b)$로 갱신합니다.
+
+* 노트가 강조하는 점은, 각 반복에서 $x_{1,t}$와 $x_{2,t}$를 **병렬로** 계산할 수 있다는 것입니다. 원문제에서는 두 변수가 제약 $A_1 x_1 + A_2 x_2 = b$로 연결되어 있지만, 쌍대 방법에서는 **라그랑주 승수가 두 변수를 분리**합니다.
+* 이 알고리즘은 5.3절의 Algorithm 2 (16강)를 $x = (x_1, x_2)$, $A = [A_1 \; A_2]$, $f(x) = f_1(x_1) + f_2(x_2)$에 쓴 것과 같습니다. 라그랑주 부분문제 $\min_x f(x) + \mu_t^\top(Ax - b)$의 목적함수가 $x_1$의 항과 $x_2$의 항으로 나뉘므로 두 부분문제로 쪼개집니다(보충).
+
+17강 슬라이드 10쪽부터는 Moreau–Yosida 평활화를 다시 꺼내 같은 쌍대 문제를 근접점 알고리즘으로 푸는 증강 라그랑주 방법(augmented Lagrangian method)으로 넘어가며, 그 내용은 15 포스트가 다룹니다.
+
+## 정리하며 (Closing Remarks)
+
+이 포스트의 논리 사슬을 한 장으로 요약하면 다음과 같습니다.
+
+| 단계 | 내용 | 근거 |
+|:-----|:--------------------|:--------|
+| **① 주 · 쌍대 서브그래디언트 방법** | 안장점 문제에서 $x$는 $\partial_x \phi$의 반대 방향으로, $y$는 슈퍼미분 $\partial_y \phi$의 방향으로 동시에 사영 스텝을 밟는다 | Algorithm 1 (16강) |
+| **② 수렴 보장** | 보폭 가중 평균 $(\bar{x}_T, \bar{y}_T)$에 대해 임의의 $(x, y)$에서 $\phi(\bar{x}_T, y) - \phi(x, \bar{y}_T)$의 상계가 성립하고, 서브그래디언트 크기가 $L$ 이하이고 초기점과 $X \times Y$의 점 사이 거리가 $R$ 이하이면 $\eta_t = R/(L\sqrt{T})$에서 쌍대 간극이 $LR/\sqrt{T}$ 이하라 $T = O(1/\epsilon^2)$이면 $\epsilon$-안장점이다 | 정리 16.6 (원자료에 증명 없음) |
+| **③ 켤레로 쓴 쌍대 함수** | (16.5)의 쌍대 함수는 $q(\lambda, \mu) = -d^\top\lambda - b^\top\mu - f^*(-C^\top\lambda - A^\top\mu)$이고, 쌍대 문제는 $\lambda \ge 0$ 위에서 이를 최대화한다 | 3장 |
+| **④ 등식 제약의 쌍대** | 쌍대 문제는 $\min_\mu f^*(-A^\top\mu) + b^\top\mu$와 같고, $f^*$가 볼록이므로 볼록 최소화다 | (16.6) |
+| **⑤ 쌍대 서브그래디언트** | $x_t \in \partial f^*(-A^\top\mu_t)$이면 $-Ax_t + b$가 서브그래디언트이고, 닫힌 볼록 $f$에서 이 조건은 $x_t$가 라그랑주 함수 $L(x, \mu_t)$의 최소점이라는 것과 같다 | 5.1–5.2절, 12 포스트 정리 14.14 |
+| **⑥ 쌍대 서브그래디언트 방법** | 제약 없는 라그랑주 부분문제를 풀어 $x_t$를 얻고, 제약 위반량으로 $\mu_{t+1} = \mu_t + \eta_t(Ax_t - b)$를 갱신한다 | Algorithm 2 (16강) |
+| **⑦ 원문제와 쌍대의 비교** | 원문제의 사영 서브그래디언트 방법은 $\{x : Ax = b\}$로의 사영이 비쌀 수 있고 쌍대 쪽 부분문제는 제약이 없으므로, 사영이 비싼 복잡한 제약 집합에서는 쌍대 방법이 바람직하다 | 16강 슬라이드 28쪽, 17강 슬라이드 4쪽 |
+| **⑧ 평활한 쌍대** | 닫힌 $\alpha$-강볼록 함수의 켤레는 $(1/\alpha)$-평활하고 닫힌 볼록 $\beta$-평활 함수의 켤레는 $(1/\beta)$-강볼록하므로, 원문제가 평활하지 않아도 쌍대는 평활해질 수 있다 | 17강 슬라이드 4 · 6쪽의 정리 (원자료에 증명 없음) |
+| **⑨ 분리 가능한 문제** | $f_1(x_1) + f_2(x_2)$를 연결 제약 $A_1 x_1 + A_2 x_2 = b$ 아래 최소화할 때 쌍대 방법에서는 승수가 두 변수를 분리해 두 부분문제를 병렬로 풀 수 있다 | Algorithm 1 (17강) |

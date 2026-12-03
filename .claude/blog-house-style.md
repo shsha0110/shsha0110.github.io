@@ -19,7 +19,7 @@ description: "포스트의 핵심을 담은 한 문장"
 author: "유성현"
 categories: [<§A-2 참조>]
 aliases:  # 경로를 옮기거나 합친 포스트만 (§A-1)
-  - "../../<옛 상위 디렉토리>/<옛 말단>/index.html"
+  - "../<옛 포스트 디렉토리>/index.html"
 format:
   html:
     toc: true
@@ -36,7 +36,7 @@ format:
 - 모든 문자열에 **큰따옴표**를 쓴다. 작은따옴표는 쓰지 않는다.
 - **`theme:`를 넣지 않는다.** `_quarto.yml`이 이미 `cosmo` + `brand`를 지정하고 있고, 포스트 단위 `theme`은 `brand` 설정을 덮어써 그 포스트만 디자인이 어긋나 보이게 만든다.
 - 위 4개 키(`toc` / `number-sections` / `code-fold` / `math`) 외의 `format.html` 옵션을 추가하지 않는다.
-- **`aliases`는 경로를 옮기거나 여러 포스트를 합친 포스트에만** 둔다(§B-2 · §B-3). 위치는 `categories` 다음, `format` 앞이다. 값은 사라지는 옛 주소마다 한 줄씩, **포스트 디렉토리 기준 상대경로로 `index.html`까지** 적는다(예: `"../../02.MapReduce/2.3/index.html"`). 사이트 루트 기준 절대경로(`/posts/...`)나 `index.html`을 뺀 형태는 Quarto 1.8에서 넘김 페이지가 만들어지지 않는다(2026-12-01 실측). 렌더하면 옛 주소 자리에 새 포스트로 넘어가는 작은 페이지가 생기며, 그 `docs/` 출력도 함께 커밋한다.
+- **`aliases`는 경로를 옮기거나 여러 포스트를 합친 포스트에만** 둔다(§B-2 · §B-3). 위치는 `categories` 다음, `format` 앞이다. 값은 사라지는 옛 주소마다 한 줄씩, **포스트 디렉토리 기준 상대경로로 `index.html`까지** 적는다(예: `01.MapReduce`의 `"../02.MapReduce/2.3/index.html"`, 자기 옛 주소는 `"1.1/index.html"`). 사이트 루트 기준 절대경로(`/posts/...`)나 `index.html`을 뺀 형태는 Quarto 1.8에서 넘김 페이지가 만들어지지 않는다(2026-12-01 실측). 렌더하면 옛 주소 자리에 새 포스트로 넘어가는 작은 페이지가 생기며, 그 `docs/` 출력도 함께 커밋한다.
 
 **A-2. `categories` 규칙**
 
@@ -68,21 +68,21 @@ format:
 
 | 유형 | 경로 |
 |:---|:---|
-| 강의 (일반) | `posts/<과목명>/<NN>.<Topic-Kebab-Case>/<N>.1/index.qmd` |
-| 강의 (종료된 과목) | `posts/Archive/<과목명>/<NN>.<Topic-Kebab-Case>/<N>.1/index.qmd` |
-| 강의 (Causal) | `posts/Causal/lecture/<NN>.<Topic-Kebab-Case>/<N>.1/index.qmd` |
+| 강의 (일반) | `posts/<과목명>/<NN>.<Topic-Kebab-Case>/index.qmd` |
+| 강의 (종료된 과목) | `posts/Archive/<과목명>/<NN>.<Topic-Kebab-Case>/index.qmd` |
+| 강의 (Causal) | `posts/Causal/lecture/<NN>.<Topic-Kebab-Case>/index.qmd` |
 | 논문 | `posts/Causal/paper/<논문 원제 전체>/index.qmd` |
 | 책 | `posts/Causal/book/<책 이름>/<NN>.<장 제목>/index.qmd` |
 
 - **기존 디렉토리가 이미 있으면 그 명명 방식을 그대로 따른다.** 새 중간 계층을 임의로 만들지 않는다.
 - **종료된 과목은 `posts/Archive/` 아래에 둔다.** 현재 `Data Mining` · `Deep Learning` · `Machine Learning` · `Optimization` 네 과목이 여기 있다. 진행 중인 과목은 `posts/` 바로 아래에 두고, 종강 후 옮긴다. `categories` 값은 아카이브 여부와 무관하게 과목명 그대로다 — `Archive`는 카테고리가 아니라 디렉토리 계층이다.
 - **디렉토리 카드 페이지 (`index.qmd`)** — 첫 페이지와 각 디렉토리는 하위 디렉토리 · 포스트를 카드로 보여 주는 목록 페이지다. 포스트를 담는 디렉토리(과목 · 책 · `Causal/lecture` · `Causal/paper`)와 그 상위 디렉토리(`Causal`, `Causal/book`, `Archive`)마다 `index.qmd`가 하나씩 있다. **새 과목 · 새 책 디렉토리를 만들 때는 그 디렉토리의 `index.qmd`를 함께 만든다.** 없으면 첫 페이지나 상위 카드 목록에 나타나지 않는다. 같은 디렉토리에 포스트를 추가할 때는 파일을 만들 필요가 없지만, **게시할 때 그 디렉토리의 `index.qmd`도 렌더해야** 카드가 생긴다(§L-1).
-  - 형식은 기존 과목의 `index.qmd`(예: `posts/Algorithms/index.qmd`)를 복사해 `title` · `description`만 바꾼다. 강의형(`NN.주제/N.1/index.qmd`)은 `contents: "./[0-9]*/*/index.qmd"`, 한 단계짜리(논문 · 책 장)는 `"./*/index.qmd"`. **`./`를 빼면 하위 디렉토리 전체를 재귀로 잡는다.** 페이지를 나누지 않도록 `page-size: 1000`을 둔다(Quarto 기본값 50을 넘으면 1·2페이지로 나뉜다).
+  - 형식은 기존 과목의 `index.qmd`(예: `posts/Algorithms/index.qmd`)를 복사해 `title` · `description`만 바꾼다. 강의형(`NN.주제/index.qmd`)은 `contents: "./[0-9]*/index.qmd"`, 논문 · 책 장은 `"./*/index.qmd"`. **`./`를 빼면 하위 디렉토리 전체를 재귀로 잡는다.** 페이지를 나누지 않도록 `page-size: 1000`을 둔다(Quarto 기본값 50을 넘으면 1·2페이지로 나뉜다).
   - 하위 디렉토리만 나열하는 상위 페이지는 `fields: [title, description]`(그림 없는 카드), 포스트를 나열하는 페이지는 `fields: [image, title, description]`.
   - `posts/` 바로 아래에 새 과목을 만들면 첫 페이지 `index.qmd`의 `contents` 목록에도 한 줄 추가한다(순서 고정: 진행 중 과목 → `Archive`). 종강해 `Archive/`로 옮길 때는 그 줄을 빼고 `posts/Archive/index.qmd`가 자동으로 잡는다.
-- 강의 유형의 말단 `<N>.1` 계층은 유지한다. 사이드바 자동 목록이 이 계층을 기준으로 구성된다.
-- **상위 디렉토리는 2자리 패딩(`05.Adjustment-Criterion`), 말단은 패딩 없음(`5.1`)으로 서로 다르다.** 두 자리 회차에서는 차이가 드러나지 않아 한 자리 회차(`01.Introduction/1.1`)에서만 갈리므로 특히 주의한다. 저장소 70개 포스트 중 60개가 이 형태다.
-- **예외: `posts/Archive/Machine Learning`** 시리즈는 전 회차가 `01.1`~`09.1`처럼 말단까지 패딩되어 있다. **그대로 두고**, 그 시리즈에 회차를 추가할 때만 위의 "기존 디렉토리 명명 방식을 그대로 따른다" 규칙에 따라 패딩을 유지한다.
+- **강의 포스트는 회차 디렉토리에 바로 둔다.** 예전에는 `05.Adjustment-Criterion/5.1/index.qmd`처럼 회차 디렉토리 안에 말단 `<N>.1` 디렉토리를 한 겹 더 두었지만, 2026-12-03 사용자 요청으로 이 겹을 모두 벗겼다(180편). 옛 `…/5.1/` 주소는 각 포스트의 `aliases`가 새 주소로 넘긴다. **새 포스트에 말단 `<N>.1` 계층을 만들지 않는다.**
+  - 강의 하나가 여러 편으로 나뉜 채 남아 있는 곳(`Archive/Optimization/Convex Optimization`)은 `1.1.Introduction`, `1.2.Introduction`처럼 편 번호를 디렉토리 이름 앞에 둔다.
+- 회차 디렉토리 번호는 2자리 패딩이다(`05.Adjustment-Criterion`). 예외로 `Convex Optimization`은 `1.`·`2.`처럼 패딩하지 않은 기존 이름을 따른다.
 - 이미지는 항상 `index.qmd`와 **같은 디렉토리**의 `images/` 하위에 둔다.
 - **기존 포스트를 정비할 때는 경로를 바꾸지 않는다.** 이미 게시된 URL이 깨진다. 번호 재부여 · 병합 · 조립처럼 경로를 바꿔야 하는 정비는 사용자 승인을 받은 경우에만 하고, 그때는 새 포스트의 `aliases`(§A-1)로 옛 주소를 모두 새 주소로 넘긴다.
 

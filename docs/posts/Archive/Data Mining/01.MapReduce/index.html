@@ -1,0 +1,3077 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.8.26">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="유성현">
+<meta name="description" content="값싼 머신 수천 대를 묶은 분산 파일 시스템 위에서 Map · 키 기준 그룹화 · Reduce로 계산을 나누는 MapReduce의 원리, 실행 · 장애 복구, 행렬-벡터 곱 응용을 정리합니다.">
+
+<title>01. MapReduce – shsha0110.github.io</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../../../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../../../">
+<link href="../../../../posts/Archive/Data Mining/18.ML-on-Graphs-2/index.html" rel="next">
+<link href="../../../../posts/Archive/Data Mining/02.Spark/index.html" rel="prev">
+<link href="../../../../favicon.png" rel="icon" type="image/png">
+<script src="../../../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../../../site_libs/quarto-html/axe/axe-check.js" type="module"></script>
+<script src="../../../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../../../site_libs/quarto-html/quarto-syntax-highlighting-587c61ba64f3a5504c4d52d930310e48.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../../../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../../../site_libs/bootstrap/bootstrap-5b4ad623e5705c0698d39aec6f10cf02.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<meta name="google-site-verification" content="wnUhrJyUH9DivslRuyTASn9K6KXZlRrojFuwYY1q2hI">
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+<link rel="stylesheet" href="../../../../styles.css">
+</head>
+
+<body class="nav-sidebar floating nav-fixed quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top quarto-banner">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../../../../index.html">
+    <span class="navbar-title">shsha0110.github.io</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/"> <i class="bi bi-github" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+  <nav class="quarto-secondary-nav">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../../posts/index.html">Posts</a></li><li class="breadcrumb-item"><a href="../../../../posts/Archive/index.html">Archive</a></li><li class="breadcrumb-item"><a href="../../../../posts/Archive/Data Mining/index.html">Data Mining</a></li><li class="breadcrumb-item"><a href="../../../../posts/Archive/Data Mining/01.MapReduce/index.html">01. MapReduce</a></li></ol></nav>
+        <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<header id="title-block-header" class="quarto-title-block default page-columns page-full">
+  <div class="quarto-title-banner page-columns page-full">
+    <div class="quarto-title column-body"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../../../posts/index.html">Posts</a></li><li class="breadcrumb-item"><a href="../../../../posts/Archive/index.html">Archive</a></li><li class="breadcrumb-item"><a href="../../../../posts/Archive/Data Mining/index.html">Data Mining</a></li><li class="breadcrumb-item"><a href="../../../../posts/Archive/Data Mining/01.MapReduce/index.html">01. MapReduce</a></li></ol></nav>
+      <h1 class="title">01. MapReduce</h1>
+                  <div>
+        <div class="description">
+          값싼 머신 수천 대를 묶은 분산 파일 시스템 위에서 Map · 키 기준 그룹화 · Reduce로 계산을 나누는 MapReduce의 원리, 실행 · 장애 복구, 행렬-벡터 곱 응용을 정리합니다.
+        </div>
+      </div>
+                          <div class="quarto-categories">
+                <div class="quarto-category">Data Mining</div>
+              </div>
+                  </div>
+  </div>
+    
+  
+  <div class="quarto-title-meta">
+
+      <div>
+      <div class="quarto-title-meta-heading">Author</div>
+      <div class="quarto-title-meta-contents">
+               <p>유성현 </p>
+            </div>
+    </div>
+      
+    
+      
+    </div>
+    
+  
+  </header><div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../about.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">About</span></a>
+  </div>
+</li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../posts/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Posts</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../posts/System Programming/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">System Programming</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/System Programming/07.Virtual-Memory-Recap/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">07. Virtual Memory Recap</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/System Programming/08.Dynamic-Memory-Allocation-I/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">08. Dynamic Memory Allocation I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/System Programming/04.Direct-and-Buffered-IO/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">04. Direct and Buffered I/O</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/System Programming/17.Programmers-View/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">17. Programmer’s View</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/System Programming/03.Unix-Filesystem-Concepts/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">03. Unix Filesystem Concepts</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/System Programming/18.Webservices/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">18. Webservices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/System Programming/21.Races-and-Synchronization/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">21. Synchronization</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/System Programming/19.Concurrency/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">19. Concurrency</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/System Programming/11.Linking-and-Loading/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11. Linking and Loading</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/System Programming/02.C-Pointers/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">02. C Pointers</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/System Programming/16.Concepts-and-API/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">16. Computer Networks</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/System Programming/20.Threads/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">20. Threads and Threading Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/System Programming/09.Dynamic-Memory-Allocation-II/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">09. Dynamic Memory Allocation II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/System Programming/01.C-Programming-Examples/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">01. C Programming Examples</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/System Programming/13.Processes/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">13. Processes</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/System Programming/14.Exceptional-Control-Flow-I/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">14. Exceptional Control Flow I</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/System Programming/15.Exceptional-Control-Flow-II/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">15. Exceptional Control Flow II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/System Programming/10.Life-Cycle-of-a-Program/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10. Life Cycle of a Program</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/System Programming/05.Files-and-Directories/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">05. Files and Directories</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/System Programming/06.Variable-and-Memory-Recap/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">06. Recap: Variables and Memory</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/System Programming/12.Libraries/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12. Libraries</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../posts/Archive/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Archive</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth2 show">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../posts/Archive/Machine Learning/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Machine Learning</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Machine Learning/01.Introduction/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">01. Introduction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Machine Learning/05.Support-Vector-Machines/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">05. Support Vector Machines</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Machine Learning/04.Kernel-Methods/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">04. Kernel Methods</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Machine Learning/14.Unsupervised-Learning/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">14. Unsupervised Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Machine Learning/16.Sequential-Models/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">16. Sequential Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Machine Learning/18.Reinforcement-Learning/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">18. Reinforcement Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Machine Learning/13.Regression/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">13. Regression</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Machine Learning/06.Support-Vector-Machines/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">06. Support Vector Machines</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Machine Learning/12.Gradient-Descent-2/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12. Gradient Descent</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Machine Learning/17.Reinforcement-Learning/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">17. Reinforcement Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Machine Learning/02.Linear-Classifier/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">02. Linear Classifier</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Machine Learning/08.Generalization-and-Regularization/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">08. Generalization and Regularization</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Machine Learning/10.Generative-Learning-Algorithms/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10. Generative Learning Algorithms</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Machine Learning/07.Generalization-and-Regularization/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">07. Generalization and Regularization</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Machine Learning/03.Feature-Representation/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">03. Feature Representation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Machine Learning/15.Unsupervised-Learning/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">15. Unsupervised Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Machine Learning/09.Perceptron-and-Neural-Networks/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">09\. Perceptron &amp; Neural Networks</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Machine Learning/19.Non-Parametric-Methods/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">19. Non-Parametric Methods</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Machine Learning/11.Gradient-Descent-1/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11. Gradient Descent</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../posts/Archive/Data Mining/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Data Mining</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth3 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Data Mining/02.Spark/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">02. Spark</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Data Mining/01.MapReduce/index.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">01. MapReduce</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Data Mining/18.ML-on-Graphs-2/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">18. ML on Graphs 2</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Data Mining/04.Frequent-Itemsets-2/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">04. Frequent Itemsets 2</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Data Mining/22.Mining-Data-Streams-2/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">22. Mining Data Streams 2</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Data Mining/21.Mining-Data-Streams-1/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">21. Mining Data Streams 1</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Data Mining/20.Time-Series-Forecasting-2/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">20. Time Series Forecasting 2</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Data Mining/14.Link-Analysis-2/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">14. Link Analysis 2</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Data Mining/05.Finding-Similar-Items-1/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">05. Finding Similar Items 1</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Data Mining/08.Clustering-2/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">08. Clustering 2</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Data Mining/15.Deep-Learning-1/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">15. Deep Learning 1</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Data Mining/07.Clustering-1/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">07. Clustering 1</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Data Mining/06.Finding-Similar-Items-2/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">06. Finding Similar Items 2</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Data Mining/16.Deep-Learning-2/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">16. Deep Learning 2</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Data Mining/17.ML-on-Graphs-1/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">17. ML on Graphs 1</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Data Mining/19.Time-Series-Forecasting-1/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">19. Time Series Forecasting 1</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Data Mining/09.Dimensionality-Reduction-1/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">09. Dimensionality Reduction 1</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Data Mining/13.Link-Analysis-1/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">13. Link Analysis 1</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Data Mining/11.Recommender-Systems-1/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11. Recommender Systems 1</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Data Mining/10.Dimensionality-Reduction-2/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10. Dimensionality Reduction 2</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Data Mining/12.Recommender-Systems-2/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12. Recommender Systems 2</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Data Mining/03.Frequent-Itemsets-1/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">03. Frequent Itemsets 1</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../posts/Archive/Optimization/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Optimization</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/05.Simplex-Method-for-Linear-Programming/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">05. Simplex Method for Linear Programming II</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/04.Simplex-Method-for-Linear-Programming/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">04. Simplex Method for Linear Programming</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/13.Lagrangian-Duality/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">13. Lagrangian Duality</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/22.Primal-dual-Interior-Point-Method/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">22. Primal-dual Interior Point Method</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/14.Fenchel-Duality-and-Dual-Subgradient-Methods/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">14. Fenchel Duality and Dual Subgradient Methods</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/18.Douglas-Rachford-Splitting-and-ADMM/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">18. Douglas-Rachford Splitting and ADMM</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/12.Smoothing-and-Fenchel-Conjugate/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12. Smoothing and Fenchel Conjugate</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/21.Barrier-Method/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">21. Barrier Method</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/16.Optimization-with-Functional-Constraints/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">16. Optimization with Functional Constraints</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/10.Accelerated-and-Projection-free-Methods/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10. Accelerated and Projection-free Methods</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/23.Introduction-to-Integer-Programming/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">23. Introduction to Integer Programming</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/06.Conic-Programming-and-Conic-Duality/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">06. Conic Programming and Conic Duality</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/17.Fixed-Point-Iteration/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">17. Fixed-Point Iteration</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/01.Convex-Analysis/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">01. Convex Analysis</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/15.Augmented-Lagrangian-Method/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">15. Augmented Lagrangian Method</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/19.Newtons-Method/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">19. Newton’s Method</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/03.Linear-Programming/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">03. Linear Programming</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/02.Introduction-to-Convex-Optimization/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">02. Introduction to Convex Optimization</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/08.Gradient-Descent-for-Smooth-Functions/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">08. Gradient Descent for Smooth Functions</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/20.Quasi-Newton-Methods/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">20. Quasi-Newton Methods</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/11.Proximal-Methods/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11. Proximal Methods</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/07.Optimality-Conditions-and-Gradient-Descent/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">07. Optimality Conditions and Gradient Descent</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/09.Strongly-Convex-Functions/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">09. Strongly Convex Functions</span></a>
+  </div>
+</li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../posts/Archive/Optimization/Convex Optimization/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Convex Optimization</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-7" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-7" class="collapse list-unstyled sidebar-section depth4 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/Convex Optimization/2.1.Convex-Sets/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">02. Convex Sets (Part 1)</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/Convex Optimization/1.1.Introduction/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">01. Introduction (Part 1)</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/Convex Optimization/2.2.Convex-Sets/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">02. Convex Sets (Part 2)</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Optimization/Convex Optimization/1.2.Introduction/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">01. Introduction (Part 2)</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../posts/Archive/Deep Learning/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Deep Learning</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-8" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-8" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/25.Neural-Network-Prunning-and-LLM-Compression/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">25. Neural Network Pruning and LLM Compression</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/01.Introduction/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">01. Introduction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/05.Tokenizer/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">05. Tokenizer</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/23.Reinforcement-Learning-2/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">23. Reinforcement Learning 2</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/21.Diffusion-Model-2/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">21. Diffusion Models 2</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/07.Backpropagation/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">07. Backpropagation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/12.Inference/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12. Inference</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/19.Deep-Generative-Models-3/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">19. Deep Generative Models 3</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/18.Deep-Generative-Models-2/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">18. Deep Generative Models 2</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/10.Transformer-Backward/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10. Transformer Backward</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/14.Modern-Transformers/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">14. Modern Transformers</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/08.Attention/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">08. Attention</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/09.Transformers/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">09. Transformers</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/17.Deep-Generative-Models-1/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">17. Deep Generative Models 1</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/13.Modern-Transformers/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">13. Modern Transformers</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/26.Neural-Network-Prunning-and-LLM-Compression/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">26. Neural Network Quantization and LLM Compression</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/03.Neural-Networks/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">03. Neural Networks</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/16.Huggingface/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">16. Huggingface</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/11.Optimizer/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11. Optimizer</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/15.Pytorch/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">15. Pytorch</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/20.Diffusion-Model-1/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">20. Diffusion Models 1</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/04.RNN,LSTM,Attention,Transformers/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">04. RNN, LSTM, Attention, Transformer</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/24.Reinforcement-Learning-3/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">24. Reinforcement Learning 3</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/02.Loss-Function-and-Backpropagation/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">02. Loss Function and Backpropagation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/06.MLP/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">06. MLP</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Archive/Deep Learning/22.Reinforcement-Learning-1/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">22. Reinforcement Learning 1</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../posts/Causal/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Causality</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-9" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-9" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../posts/Causal/lecture/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Lecture</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-10" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/03.Identification-of-Causal-Effects/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">03. Identification of Causal Effects</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/01.Introduction/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">01. Introduction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/23.Synthetic-Control-Method/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">23. Synthetic Control Method</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/21.Differences-in-Differences/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">21. Differences in Differences</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/15.CATE-Heterogeneous-Treatment-Effects/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">15. CATE: Heterogeneous Treatment Effects</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/06.The-Causal-Calculus/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">06. The Causal Calculus</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/17.Matching/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">17. Matching</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/14.Time-Varying-Treatments-and-G-Methods/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">14. Time-Varying Treatments and G-Methods</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/07.An-Algorithmic-Approach-to-Identification/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">07. An Algorithmic Approach to Identification</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/25.Causal-Discovery/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">25. Causal Discovery</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/26.MAG-PAG-and-FCI/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">26. MAG, PAG, and FCI</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/11.Potential-Outcome-Framework/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11. Potential Outcome Framework</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/18.Instrumental-Variables/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">18. Instrumental Variables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/16.R-Learner/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">16. CATE: The R-Learner</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/20.Regression-Discontinuity-Design/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">20. Regression Discontinuity Design</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/08.Soft-Intervention-and-Sigma-Calculus/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">08. Soft-Intervention and σ-Calculus</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/19.Causal-Data-Science/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">19. Causal Data Science</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/04.Confounding-and-Backdoor/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">04. Confounding and Backdoor</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/22.Staggered-Difference-in-Differences/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">22. Staggered Difference-in-Differences</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/02.Causal-Model-and-Causal-Graph/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">02\. Causal Model &amp; Causal Graph</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/09.Linear-Structural-Causal-Models/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">09. Linear Structural Causal Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/12.Single-World-Intervention-Graphs/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12. Single World Intervention Graphs (SWIGs)</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/13.IPW-and-Its-Variants/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">13. IPW and Its Variants</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/27.Direct-and-Indirect-Effects/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">27. Direct and Indirect Effects</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/10.Partial-Identification/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10. Partial Identification</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/24.Synthetic-Differences-in-Differences/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">24. Synthetic Difference-in-Differences</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/lecture/05.Adjustment-Criterion/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">05. Adjustment Criterion</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../posts/Causal/paper/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Paper Review</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-11" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/paper/Knowledge-Informed Local Causal Discovery of Optimal Adjustment Sets/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Knowledge-Informed Local Causal Discovery of Optimal Adjustment Sets</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/paper/Local Causal Structure Learning in the Presence of Latent Variables and Selection Bias/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Local Causal Structure Learning in the Presence of Latent Variables and Selection Bias</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/paper/Doubly robust estimation of policy-relevant causal effects under interference/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Doubly Robust Estimation of Policy-Relevant Causal Effects Under Interference</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/paper/A Gentle Introduction to Conformal Prediction and Distribution-Free Uncertainty Quantification/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">A Gentle Introduction to Conformal Prediction and Distribution-Free Uncertainty Quantification</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/paper/Causal Identification under Markov equivalence: Calculus, Algorithm, and Completeness/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Causal Identification under Markov equivalence: Calculus, Algorithm, and Completeness</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/paper/Local Covariate Selection for Average Causal Effect Estimation/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Local Covariate Selection for Average Causal Effect Estimation without Pretreatment and Causal Sufficiency Assumptions</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/paper/Complete Graphical Characterization and Construction of Adjustment Sets in Markov Equivalence Classes of Ancestral Graphs/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Complete Graphical Characterization and Construction of Adjustment Sets in Markov Equivalence Classes of Ancestral Graphs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/paper/Conformal Meta-learners for Predictive Inference of Individual Treatment Effects/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Conformal Meta-learners for Predictive Inference of Individual Treatment Effects</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/paper/Efficient Adjustment Sets for Population Average Causal Treatment Effect Estimation in Graphical Models/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Efficient Adjustment Sets for Population Average Causal Treatment Effect Estimation in Graphical Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/paper/DAG-GNN: DAG Structure Learning with Graph Neural Networks/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">DAG-GNN: DAG Structure Learning with Graph Neural Networks</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/paper/Structural Nested Mean Models for Assessing Time-Varying Effect Moderation/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Structural Nested Mean Models for Assessing Time-Varying Effect Moderation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/paper/Transformers Can Do Bayesian Inference/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Transformers Can Do Bayesian Inference</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/paper/On Efficient Adjustment in Causal Graphs/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">On Efficient Adjustment in Causal Graphs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/paper/Forecasting Treatment Responses Over Time Using Recurrent Marginal Structural Networks/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Forecasting Treatment Responses Over Time Using Recurrent Marginal Structural Networks</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/paper/Necessary and Sufficient Graphical Conditions for Optimal Adjustment Sets in Causal Graphical Models with Hidden Variables/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Necessary and Sufficient Graphical Conditions for Optimal Adjustment Sets in Causal Graphical Models with Hidden Variables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/paper/Conformal inference of counterfactuals and individual treatment effects/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Conformal Inference of Counterfactuals and Individual Treatment Effects</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/paper/Local Causal Discovery for Statistically Efficient Causal Inference/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Local Causal Discovery for Statistically Efficient Causal Inference</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/paper/Efficient adjustment sets in causal graphical models with hidden variables/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Efficient adjustment sets in causal graphical models with hidden variables</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../posts/Causal/book/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Book</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-12" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-12" class="collapse list-unstyled sidebar-section depth3 ">  
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../posts/Causal/book/An Introduction to Causal Reinforcement Learning/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">An Introduction to Causal Reinforcement Learning</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-13" class="collapse list-unstyled sidebar-section depth4 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/An Introduction to Causal Reinforcement Learning/01.Introduction/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 1. Introduction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/An Introduction to Causal Reinforcement Learning/02.Foundations of Causal Inference/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 2. Foundations of Causal Inference</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/An Introduction to Causal Reinforcement Learning/03.Elements of Causal Reinforcement Learning/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 3. Elements of Causal Reinforcement Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/An Introduction to Causal Reinforcement Learning/04.Reinforcement Learning through Causal Lenses/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 4. Reinforcement Learning through Causal Lenses</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/An Introduction to Causal Reinforcement Learning/05.Causal Offline-to-Online Learning (CRL Task 1)/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 5. Causal Offline-to-Online Learning (CRL Task 1)</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/An Introduction to Causal Reinforcement Learning/06.Mixed Policy Learning - Where to Intervene (CRL Task 2)/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 6. Mixed Policy Learning: Where to Intervene (CRL Task 2)</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/An Introduction to Causal Reinforcement Learning/07.Counterfactual Decision-Making (CRL Task 3)/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 7. Counterfactual Decision-Making (CRL Task 3)</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/An Introduction to Causal Reinforcement Learning/08.Causal Imitation Learning (CRL Task 4)/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 8. Causal Imitation Learning (CRL Task 4)</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/An Introduction to Causal Reinforcement Learning/09.Appendix A. Comparison with Partially Observed MDPs/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Appendix A. Comparison with Partially Observed MDPs</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../posts/Causal/book/What If/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">What If</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-14" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-14" class="collapse list-unstyled sidebar-section depth4 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/What If/01.A Definition of Causal Effect/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 01. A Definition of Causal Effect</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/What If/02.Randomized Experiments/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 02. Randomized Experiments</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/What If/03.Observational Studies/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 03. Observational Studies</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/What If/04.Effect Modification/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 04. Effect Modification</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/What If/05.Interaction/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 05. Interaction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/What If/06.Graphical Representation of Causal Effects/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 06. Graphical Representation of Causal Effects</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/What If/07.Confounding/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 07. Confounding</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/What If/08.Selection Bias/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 08. Selection Bias</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/What If/09.Measurement Bias and Noncausal Diagrams/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 09. Measurement Bias and ‘Noncausal’ Diagrams</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/What If/10.Random Variability/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 10. Random Variability</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/What If/11.Why Model/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 11. Why Model?</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/What If/12.IP Weighting and Marginal Structural Models/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 12. IP Weighting and Marginal Structural Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/What If/13.Standardization and the Parametric G-Formula/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 13. Standardization and the Parametric G-Formula</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/What If/14.G-Estimation of Structural Nested Models/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 14. G-Estimation of Structural Nested Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/What If/15.Outcome Regression and Propensity Scores/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 15. Outcome Regression and Propensity Scores</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/What If/16.Instrumental Variable Estimation/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 16. Instrumental Variable Estimation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/What If/17.Causal Survival Analysis/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 17. Causal Survival Analysis</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/What If/18.Variable Selection and High-Dimensional Data/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 18. Variable Selection and High-Dimensional Data</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/What If/19.Time-Varying Treatments/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 19. Time-Varying Treatments</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/What If/20.Treatment Confounder Feedback/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 20. Treatment-Confounder Feedback</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/What If/21.G-Methods For Time-Varying Treatments/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 21. G-Methods For Time-Varying Treatments</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/What If/22.Target Trial Emulation/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 22. Target Trial Emulation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Causal/book/What If/23.Causal Mediation/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Chapter 23. Causal Mediation</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../posts/Algorithms/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Algorithms</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-15" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-15" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Algorithms/05.Randomized-Algorithms-and-QuickSort/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">05. Randomized Algorithms and QuickSort</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Algorithms/11.Weighted-Graphs-Dijkstra-and-Bellman-Ford/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11. Weighted Graphs: Dijkstra and Bellman-Ford</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Algorithms/17.Gale-Shapley-Deferred-Acceptance-Algorithm/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">17. Gale-Shapley (Deferred Acceptance) Algorithm</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Algorithms/18.The-Limits-of-Algorithms-NP-Hardness/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">18. The Limits of Algorithms: NP Hardness</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Algorithms/06.Sorting-Lower-Bounds-and-Linear-Time-Sorting/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">06. Sorting Lower Bounds and O(n)-Time Sorting</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Algorithms/16.Max-Flows-Min-Cuts-and-Ford-Fulkerson/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">16. Max Flows, Min Cuts, and Ford-Fulkerson</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Algorithms/09.Graphs-BFS-and-DFS/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">09. Graphs, BFS and DFS</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Algorithms/12.Bellman-Ford-Floyd-Warshall-and-Dynamic-Programming/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12. Bellman-Ford, Floyd-Warshall, and Dynamic Programming</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Algorithms/02.Asymptotic-Notation-Worst-Case-Analysis-and-MergeSort/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">02. Asymptotic Notation, Worst-Case Analysis, and MergeSort</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Algorithms/10.Finding-Strongly-Connected-Components/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10. Finding Strongly Connected Components</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Algorithms/03.Recurrence-Relations-and-How-to-Solve-Them/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">03. Recurrence Relations and How to Solve Them</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Algorithms/07.Binary-Search-Trees-and-Red-Black-Trees/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">07. Binary Search Trees and Red-Black Trees</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Algorithms/04.Median-and-Selection/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">04. Median and Selection</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Algorithms/01.Introduction-and-Multiplication/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">01. Introduction, and Multiplication</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Algorithms/14.Greedy-Algorithms/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">14. Greedy Algorithms</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Algorithms/13.More-Dynamic-Programming-LCS-Knapsack-and-Independent-Sets/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">13. More Dynamic Programming: Longest Common Subsequences, Knapsack, and Independent Sets in Trees</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Algorithms/15.Minimum-Spanning-Trees/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">15. Minimum Spanning Trees</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Algorithms/08.Hashing/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">08. Hashing</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+          <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a href="../../../../posts/Deep Reinforcement Learning/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Deep Reinforcement Learning</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-16" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-16" class="collapse list-unstyled sidebar-section depth2 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Deep Reinforcement Learning/02.Reinforcement-Learning-Basics/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">02. Reinforcement Learning Basics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Deep Reinforcement Learning/11.Advanced-Model-Based-RL-Algorithms/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">11. Advanced Model-Based RL Algorithms</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Deep Reinforcement Learning/20.Humanoid-Robot-Control-with-RL/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">20. Humanoid Robot Control with RL</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Deep Reinforcement Learning/15.Skill-Discovery/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">15. Skill Discovery</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Deep Reinforcement Learning/16.Hierarchical-RL-1/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">16. Hierarchical RL #1</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Deep Reinforcement Learning/14.Reward-Learning-2/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">14. Reward Learning #2</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Deep Reinforcement Learning/04.Actor-Critic-Methods/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">04. Actor-Critic Methods</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Deep Reinforcement Learning/05.Proximal-Policy-Optimization/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">05. Proximal Policy Optimization</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Deep Reinforcement Learning/01.Imitation-Learning/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">01. Imitation Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Deep Reinforcement Learning/03.Policy-Gradient-Methods/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">03. Policy Gradient Methods</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Deep Reinforcement Learning/07.Off-Policy-RL/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">07. Off-Policy RL</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Deep Reinforcement Learning/08.RL-Benchmarks/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">08. RL Benchmarks</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Deep Reinforcement Learning/19.Sim2Real-Transfer-2/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">19. Sim2Real Transfer #2</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Deep Reinforcement Learning/17.Hierarchical-RL-2/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">17. Hierarchical RL #2</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Deep Reinforcement Learning/12.AlphaGo/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">12. AlphaGo</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Deep Reinforcement Learning/13.Reward-Learning-1/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">13. Reward Learning #1</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Deep Reinforcement Learning/06.Q-Learning/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">06. Q-Learning</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Deep Reinforcement Learning/10.Model-Based-RL/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">10. Model-Based RL</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Deep Reinforcement Learning/18.Sim2Real-Transfer/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">18. Sim2Real Transfer</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../../posts/Deep Reinforcement Learning/09.Offline-RL/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">09. Offline RL</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+      </ul>
+  </li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#한-줄-요약-tldr" id="toc-한-줄-요약-tldr" class="nav-link active" data-scroll-target="#한-줄-요약-tldr">한 줄 요약 (TL;DR)</a></li>
+  <li><a href="#데이터-마이닝을-위한-분산-컴퓨팅-distributed-computing-for-data-mining" id="toc-데이터-마이닝을-위한-분산-컴퓨팅-distributed-computing-for-data-mining" class="nav-link" data-scroll-target="#데이터-마이닝을-위한-분산-컴퓨팅-distributed-computing-for-data-mining">1. 데이터 마이닝을 위한 분산 컴퓨팅 (Distributed Computing for Data Mining)</a>
+  <ul class="collapse">
+  <li><a href="#대규모-데이터-관리-managing-large-amounts-of-data" id="toc-대규모-데이터-관리-managing-large-amounts-of-data" class="nav-link" data-scroll-target="#대규모-데이터-관리-managing-large-amounts-of-data">1.1 대규모 데이터 관리 (Managing Large Amounts of Data)</a></li>
+  <li><a href="#대규모-컴퓨팅-large-scale-computing" id="toc-대규모-컴퓨팅-large-scale-computing" class="nav-link" data-scroll-target="#대규모-컴퓨팅-large-scale-computing">1.2 대규모 컴퓨팅 (Large-Scale Computing)</a></li>
+  <li><a href="#노드의-물리적-구성-physical-organization-of-nodes" id="toc-노드의-물리적-구성-physical-organization-of-nodes" class="nav-link" data-scroll-target="#노드의-물리적-구성-physical-organization-of-nodes">1.3 노드의 물리적 구성 (Physical Organization of Nodes)</a></li>
+  <li><a href="#머신-장애-machine-failures" id="toc-머신-장애-machine-failures" class="nav-link" data-scroll-target="#머신-장애-machine-failures">1.4 머신 장애 (Machine Failures)</a></li>
+  <li><a href="#저장-인프라-storage-infrastructure" id="toc-저장-인프라-storage-infrastructure" class="nav-link" data-scroll-target="#저장-인프라-storage-infrastructure">1.5 저장 인프라 (Storage Infrastructure)</a></li>
+  <li><a href="#분산-파일-시스템-distributed-file-system" id="toc-분산-파일-시스템-distributed-file-system" class="nav-link" data-scroll-target="#분산-파일-시스템-distributed-file-system">1.6 분산 파일 시스템 (Distributed File System)</a></li>
+  <li><a href="#분산-계산-distributed-computation" id="toc-분산-계산-distributed-computation" class="nav-link" data-scroll-target="#분산-계산-distributed-computation">1.7 분산 계산 (Distributed Computation)</a></li>
+  <li><a href="#컴퓨팅-클러스터-computing-cluster" id="toc-컴퓨팅-클러스터-computing-cluster" class="nav-link" data-scroll-target="#컴퓨팅-클러스터-computing-cluster">1.8 컴퓨팅 클러스터 (Computing Cluster)</a></li>
+  </ul></li>
+  <li><a href="#mapreduce-기초-mapreduce-basics" id="toc-mapreduce-기초-mapreduce-basics" class="nav-link" data-scroll-target="#mapreduce-기초-mapreduce-basics">2. MapReduce 기초 (MapReduce: Basics)</a>
+  <ul class="collapse">
+  <li><a href="#mapreduce란-mapreduce" id="toc-mapreduce란-mapreduce" class="nav-link" data-scroll-target="#mapreduce란-mapreduce">2.1 MapReduce란 (MapReduce)</a></li>
+  <li><a href="#예제-단어-세기-example-word-counting" id="toc-예제-단어-세기-example-word-counting" class="nav-link" data-scroll-target="#예제-단어-세기-example-word-counting">2.2 예제: 단어 세기 (Example: Word Counting)</a></li>
+  <li><a href="#mapreduce-구성-요소-mapreduce-components" id="toc-mapreduce-구성-요소-mapreduce-components" class="nav-link" data-scroll-target="#mapreduce-구성-요소-mapreduce-components">2.3 MapReduce 구성 요소 (MapReduce Components)</a></li>
+  <li><a href="#mapreduce-패턴-mapreduce-pattern" id="toc-mapreduce-패턴-mapreduce-pattern" class="nav-link" data-scroll-target="#mapreduce-패턴-mapreduce-pattern">2.4 MapReduce 패턴 (MapReduce Pattern)</a></li>
+  <li><a href="#map-태스크-map-task" id="toc-map-태스크-map-task" class="nav-link" data-scroll-target="#map-태스크-map-task">2.5 Map 태스크 (Map Task)</a></li>
+  <li><a href="#키-기준-그룹화-group-by-key" id="toc-키-기준-그룹화-group-by-key" class="nav-link" data-scroll-target="#키-기준-그룹화-group-by-key">2.6 키 기준 그룹화 (Group by Key)</a></li>
+  <li><a href="#reduce-태스크-reduce-task" id="toc-reduce-태스크-reduce-task" class="nav-link" data-scroll-target="#reduce-태스크-reduce-task">2.7 Reduce 태스크 (Reduce Task)</a></li>
+  <li><a href="#단어-세기를-위한-mapreduce-mapreduce-for-word-counting" id="toc-단어-세기를-위한-mapreduce-mapreduce-for-word-counting" class="nav-link" data-scroll-target="#단어-세기를-위한-mapreduce-mapreduce-for-word-counting">2.8 단어 세기를 위한 MapReduce (MapReduce for Word Counting)</a></li>
+  <li><a href="#컴바이너-combiners" id="toc-컴바이너-combiners" class="nav-link" data-scroll-target="#컴바이너-combiners">2.9 컴바이너 (Combiners)</a></li>
+  <li><a href="#단어-세기의-컴바이너-combiner-for-word-counting" id="toc-단어-세기의-컴바이너-combiner-for-word-counting" class="nav-link" data-scroll-target="#단어-세기의-컴바이너-combiner-for-word-counting">2.10 단어 세기의 컴바이너 (Combiner for Word Counting)</a></li>
+  <li><a href="#깜짝-퀴즈-공통-친구-찾기-pop-quiz" id="toc-깜짝-퀴즈-공통-친구-찾기-pop-quiz" class="nav-link" data-scroll-target="#깜짝-퀴즈-공통-친구-찾기-pop-quiz">2.11 깜짝 퀴즈: 공통 친구 찾기 (Pop Quiz)</a></li>
+  </ul></li>
+  <li><a href="#mapreduce-세부-사항-mapreduce-details" id="toc-mapreduce-세부-사항-mapreduce-details" class="nav-link" data-scroll-target="#mapreduce-세부-사항-mapreduce-details">3. MapReduce 세부 사항 (MapReduce: Details)</a>
+  <ul class="collapse">
+  <li><a href="#mapreduce-프로그램-실행-mapreduce-program-execution" id="toc-mapreduce-프로그램-실행-mapreduce-program-execution" class="nav-link" data-scroll-target="#mapreduce-프로그램-실행-mapreduce-program-execution">3.1 MapReduce 프로그램 실행 (MapReduce Program Execution)</a></li>
+  <li><a href="#마스터-컨트롤러-master-controller" id="toc-마스터-컨트롤러-master-controller" class="nav-link" data-scroll-target="#마스터-컨트롤러-master-controller">3.2 마스터 컨트롤러 (Master Controller)</a></li>
+  <li><a href="#map-태스크와-reduce-태스크-map-and-reduce-tasks" id="toc-map-태스크와-reduce-태스크-map-and-reduce-tasks" class="nav-link" data-scroll-target="#map-태스크와-reduce-태스크-map-and-reduce-tasks">3.3 Map 태스크와 Reduce 태스크 (Map and Reduce Tasks)</a></li>
+  <li><a href="#mapreduce-파이프라이닝-mapreduce-pipelining" id="toc-mapreduce-파이프라이닝-mapreduce-pipelining" class="nav-link" data-scroll-target="#mapreduce-파이프라이닝-mapreduce-pipelining">3.4 MapReduce 파이프라이닝 (MapReduce Pipelining)</a></li>
+  <li><a href="#노드-장애-대처-coping-with-node-failures" id="toc-노드-장애-대처-coping-with-node-failures" class="nav-link" data-scroll-target="#노드-장애-대처-coping-with-node-failures">3.5 노드 장애 대처 (Coping with Node Failures)</a></li>
+  <li><a href="#reduce-태스크의-수-number-of-reduce-tasks" id="toc-reduce-태스크의-수-number-of-reduce-tasks" class="nav-link" data-scroll-target="#reduce-태스크의-수-number-of-reduce-tasks">3.6 Reduce 태스크의 수 (Number of Reduce Tasks)</a></li>
+  <li><a href="#mapreduce를-이용한-알고리즘-algorithms-using-mapreduce" id="toc-mapreduce를-이용한-알고리즘-algorithms-using-mapreduce" class="nav-link" data-scroll-target="#mapreduce를-이용한-알고리즘-algorithms-using-mapreduce">3.7 MapReduce를 이용한 알고리즘 (Algorithms using MapReduce)</a></li>
+  <li><a href="#행렬-벡터-곱-matrix-vector-multiplication" id="toc-행렬-벡터-곱-matrix-vector-multiplication" class="nav-link" data-scroll-target="#행렬-벡터-곱-matrix-vector-multiplication">3.8 행렬-벡터 곱 (Matrix-Vector Multiplication)</a></li>
+  </ul></li>
+  <li><a href="#요약-summary" id="toc-요약-summary" class="nav-link" data-scroll-target="#요약-summary">4. 요약 (Summary)</a></li>
+  <li><a href="#정리하며-closing-remarks" id="toc-정리하며-closing-remarks" class="nav-link" data-scroll-target="#정리하며-closing-remarks">정리하며 (Closing Remarks)</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content quarto-banner-title-block" id="quarto-document-content">
+
+
+
+
+
+<blockquote class="blockquote">
+<p>본 포스트는 서울대학교 <strong>Jaemin Yoo</strong> 교수님의 <em>Introduction to Data Mining</em> 강의(2026년 봄학기) 자료 중 <em>MapReduce</em> 편(<code>2-mapreduce.pdf</code>, 35쪽)을 바탕으로, 강의를 처음 듣는 독자도 논리적 흐름을 따라갈 수 있도록 재구성한 것입니다. 슬라이드의 그림 일부는 강의 교재와 교재 슬라이드(Source: Textbook / Textbook Slides)에서, 나머지는 UMBC · Corredor and Rodriguez (2021) · Velickovic et al.&nbsp;(2018) 등에서 가져온 것으로 표시되어 있습니다. 예전에 세 편(Part 1–3)으로 나뉘어 있던 글을 강의 자료 한 편에 포스트 한 편이 대응하도록 하나로 합쳤습니다.</p>
+</blockquote>
+<section id="한-줄-요약-tldr" class="level2">
+<h2 class="anchored" data-anchor-id="한-줄-요약-tldr">한 줄 요약 (TL;DR)</h2>
+<blockquote class="blockquote">
+<p><strong>“MapReduce는 데이터를 옮기는 대신 계산을 데이터가 있는 곳으로 보내고, 프로그래머에게는 Map과 Reduce 두 함수만 쓰게 하는 분산 프로그래밍 방식입니다.”</strong></p>
+<p>수십억 차원의 행렬-벡터 곱이나 수십억 개 엣지의 그래프는 한 대의 머신으로 다룰 수 없어, 값싼 범용 하드웨어 수천 대를 묶어야 합니다. 그러면 장애가 일상이 되므로, 분산 파일 시스템(DFS)이 파일을 청크로 쪼개 서로 다른 랙에 복제해 둡니다. MapReduce는 그 위에서 계산을 Map → 키 기준 그룹화 → Reduce의 세 단계로 나누고, 그룹화 · 스케줄링 · 장애 복구는 시스템이 맡습니다. Combiner로 네트워크 전송량을 줄이고, Reduce 태스크 수는 노드 수와 키 수 사이에서 고르며, PageRank의 핵심인 행렬-벡터 곱은 벡터가 메모리에 들어가지 않을 때에도 스트라이프로 나누어 같은 방식으로 계산합니다.</p>
+</blockquote>
+</section>
+<section id="데이터-마이닝을-위한-분산-컴퓨팅-distributed-computing-for-data-mining" class="level2">
+<h2 class="anchored" data-anchor-id="데이터-마이닝을-위한-분산-컴퓨팅-distributed-computing-for-data-mining">1. 데이터 마이닝을 위한 분산 컴퓨팅 (Distributed Computing for Data Mining)</h2>
+<section id="대규모-데이터-관리-managing-large-amounts-of-data" class="level3">
+<h3 class="anchored" data-anchor-id="대규모-데이터-관리-managing-large-amounts-of-data">1.1 대규모 데이터 관리 (Managing Large Amounts of Data)</h3>
+<ul>
+<li><p>현대 데이터 마이닝과 머신러닝에서 다루는 데이터의 규모는 단일 머신(Single Machine)의 처리 능력을 넘어선 지 오래입니다. 우리가 다루는 문제는 더 이상 단순한 스프레드시트 수준이 아니며, 거대한 그래프와 행렬 연산을 포함합니다.</p></li>
+<li><p>강의에서는 대규모 연산이 필요한 대표적인 두 가지 예시를 제시합니다.</p></li>
+</ul>
+<section id="웹-페이지-순위-매기기-web-ranking-pagerank" class="level4">
+<h4 class="anchored" data-anchor-id="웹-페이지-순위-매기기-web-ranking-pagerank">1.1.1 웹 페이지 순위 매기기 (Web Ranking, PageRank)</h4>
+<ul>
+<li>웹 페이지의 중요도를 산정하는 <strong>PageRank</strong> 알고리즘은 웹을 거대한 그래프로, 링크를 행렬로 표현합니다.
+<ul>
+<li><strong>규모:</strong> 수십억(Billions) 개의 웹 페이지(차원).</li>
+<li><strong>연산:</strong> <span class="math inline">\(M \times v\)</span> 형태의 <strong>반복적인 행렬-벡터 곱(Iterated matrix-vector multiplication)</strong> 수행.</li>
+</ul></li>
+<li>단일 메모리에 적재조차 불가능한 희소 행렬(Sparse Matrix)을 반복적으로 연산해야 합니다. 이 연산을 MapReduce로 어떻게 계산하는지는 3.8절에서 다룹니다.</li>
+</ul>
+</section>
+<section id="소셜-네트워크에서-친구-찾기-searching-friends-in-a-social-network" class="level4">
+<h4 class="anchored" data-anchor-id="소셜-네트워크에서-친구-찾기-searching-friends-in-a-social-network">1.1.2 소셜 네트워크에서 친구 찾기 (Searching Friends in a Social Network)</h4>
+<ul>
+<li>소셜 네트워크에서 친구를 추천하거나 특정 패턴을 탐색하는 문제 역시 거대한 그래프를 다룹니다.
+<ul>
+<li><strong>규모:</strong> 수억(Hundreds of millions) 명의 노드(사용자)와 수십억 개의 엣지(친구 관계).</li>
+<li><strong>복잡성:</strong> 단순 저장이 아니라 그래프 상에서의 탐색과 연산이 필요합니다.</li>
+</ul></li>
+</ul>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="./images/graph_examples.png" class="img-fluid figure-img"></p>
+<figcaption>Figure: 대규모 연산이 필요한 두 종류의 그래프 데이터입니다. 왼쪽은 웹 페이지(원)와 링크(화살표)로 이루어진 작은 PageRank 예시로, 원의 크기와 그 안의 숫자(B 38.4, C 34.3, E 8.1 등)가 각 페이지의 중요도 점수이며, 다른 페이지의 링크를 가장 많이 받는 B가 가장 크게 그려져 있습니다(Source: Spatial). 오른쪽은 수천 개의 노드를 색깔별 무리로 2차원에 펼친 대규모 네트워크 시각화입니다(Velickovic et al., 2018). 실제 웹 그래프와 소셜 그래프는 이런 그림보다 수백만 배 크므로 한 대의 머신에 올려 반복 연산하기 어렵다는 것이 이 강의의 출발점입니다.</figcaption>
+</figure>
+</div>
+</section>
+</section>
+<section id="대규모-컴퓨팅-large-scale-computing" class="level3">
+<h3 class="anchored" data-anchor-id="대규모-컴퓨팅-large-scale-computing">1.2 대규모 컴퓨팅 (Large-Scale Computing)</h3>
+<ul>
+<li>결국, 슈퍼컴퓨터(Supercomputer) 한 대의 성능을 높이는 것(Scale-up)은 비용과 물리적 한계에 부딪히게 됩니다. 슈퍼컴퓨터는 비싸고, 무한히 키울 수도 없습니다.</li>
+<li>따라서 우리는 <strong>저렴한 일반 하드웨어(Commodity Hardware)를 수천, 수만 대 연결하여(Scale-out)</strong> 이 문제를 해결해야 합니다. 이 머신들은 이더넷(Ethernet) 케이블이나 스위치(Switch)로 서로 연결됩니다. 이것이 분산 컴퓨팅(Distributed Computing)의 시작입니다.</li>
+</ul>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="./images/figure02_commodity_hardware_datacenter.png" class="img-fluid figure-img"></p>
+<figcaption>Figure: 범용 하드웨어(commodity hardware) 서버를 빽빽하게 쌓은 랙이 통로 양쪽으로 길게 늘어선 데이터 센터 사진입니다(Source: UMBC). 한 대 한 대는 평범한 서버지만, 이런 랙 수천 개를 이더넷과 스위치로 묶어 하나의 거대한 계산 자원처럼 쓰는 것이 슈퍼컴퓨터 한 대를 키우는 방식의 대안입니다. 이 사진은 이어지는 노드 · 랙 · 스위치 구조와 장애 문제가 어떤 물리적 환경에서 생기는지를 보여 줍니다.</figcaption>
+</figure>
+</div>
+</section>
+<section id="노드의-물리적-구성-physical-organization-of-nodes" class="level3">
+<h3 class="anchored" data-anchor-id="노드의-물리적-구성-physical-organization-of-nodes">1.3 노드의 물리적 구성 (Physical Organization of Nodes)</h3>
+<ul>
+<li><p>대규모 연산을 위한 물리적 인프라는 어떻게 구성될까요? 핵심은 “고가의 장비”가 아닌 “다수의 저렴한 장비”를 묶는 것입니다.</p></li>
+<li><p>일반적인 데이터 센터의 계층 구조는 다음과 같습니다.</p>
+<ul>
+<li><ol type="1">
+<li><strong>Compute Node</strong>: CPU, 메모리, 디스크를 가진 개별 서버입니다. (일반적인 데스크탑 수준의 사양일 수 있음)</li>
+</ol></li>
+<li><ol start="2" type="1">
+<li><strong>Rack</strong>: 여러 개의 노드(보통 8~64개)를 물리적으로 묶은 단위입니다. 같은 랙에 있는 노드들은 <strong>Gigabit Ethernet</strong>으로 연결되어 있어 통신 속도가 비교적 빠릅니다.</li>
+</ol></li>
+<li><ol start="3" type="1">
+<li><strong>Switch</strong>: 랙과 랙 사이를 연결하는 네트워크 장비입니다. 랙 간 통신(Inter-rack communication)은 랙 내부 통신(Intra-rack communication)보다 대역폭(Bandwidth) 제약이 더 큽니다.</li>
+</ol></li>
+</ul></li>
+</ul>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="./images/figure03_racks_connected_by_switch.png" class="img-fluid figure-img"></p>
+<figcaption>Figure: 병렬 컴퓨팅 구조(parallel-computing architecture)의 물리적 구성입니다. 아래의 네 직사각형 기둥이 각각 하나의 랙(rack)이고, 그 안의 가로 칸 하나하나가 컴퓨트 노드입니다(그림에서는 랙마다 8개). 같은 랙 안의 노드는 기가비트 이더넷으로 묶이고, 위쪽 Switch 상자에서 뻗은 네 선이 랙들을 서로 연결합니다. 랙을 넘나드는 통신은 모두 이 스위치를 거쳐야 하므로, 뒤에서 DFS가 복제본을 서로 다른 랙에 두는 이유(랙 단위 장애 대비)와 MapReduce가 데이터 이동을 줄이려는 이유가 이 계층 구조에서 나옵니다.</figcaption>
+</figure>
+</div>
+</section>
+<section id="머신-장애-machine-failures" class="level3">
+<h3 class="anchored" data-anchor-id="머신-장애-machine-failures">1.4 머신 장애 (Machine Failures)</h3>
+<ul>
+<li>수천 대의 머신을 사용하면 필연적으로 <strong>“장애(Failure)”</strong> 문제가 발생합니다. 분산 시스템 설계에서 장애는 예외적인 상황이 아니라 <strong>일상적인(Norm)</strong> 상황으로 간주해야 합니다.</li>
+</ul>
+<section id="장애의-통계적-관점-statistical-view-on-failures" class="level4">
+<h4 class="anchored" data-anchor-id="장애의-통계적-관점-statistical-view-on-failures">1.4.1 장애의 통계적 관점 (Statistical View on Failures)</h4>
+<ul>
+<li>서버의 신뢰성을 확률적으로 접근해 봅시다.
+<ul>
+<li><p>가정: 서버 한 대의 평균 수명(Mean Time To Failure)은 약 3년이라고 가정합니다.</p>
+<p><span class="math display">\[3 \text{ years} \approx 1{,}000 \text{ days}\]</span></p></li>
+<li><p>이는 하루에 서버가 고장 날 확률이 약 <span class="math inline">\(1/1000\)</span>임을 의미합니다.</p></li>
+</ul></li>
+<li>만약 우리가 <strong>1,000대의 서버</strong>를 운영한다면?</li>
+</ul>
+<p><span class="math display">\[\text{Expected Failures per Day} = 1{,}000 \text{ servers} \times \frac{1}{1000} = 1\]</span></p>
+<ul>
+<li><p>즉, 매일 1대의 서버가 고장 납니다.</p></li>
+<li><p>만약 <strong>100만 대(1M)의 서버</strong>를 운영한다면?</p></li>
+</ul>
+<p><span class="math display">\[\text{Expected Failures per Day} = 1{,}000{,}000 \times \frac{1}{1000} = 1{,}000\]</span></p>
+<ul>
+<li><strong>매일 1,000대의 머신이 고장</strong> 나는 상황이 벌어집니다.</li>
+</ul>
+</section>
+<section id="장애의-유형-types-of-failures" class="level4">
+<h4 class="anchored" data-anchor-id="장애의-유형-types-of-failures">1.4.2 장애의 유형 (Types of Failures)</h4>
+<ul>
+<li>장애의 유형은 크게 두 가지로 나뉩니다.
+<ul>
+<li><ol type="1">
+<li><strong>Single Node Failure</strong>: 디스크 고장, 메인보드 불량 등 개별 서버의 문제.</li>
+</ol></li>
+<li><ol start="2" type="1">
+<li><strong>Rack Failure</strong>: 랙 전체의 전원 공급 장치나 랙 스위치(Switch) 고장, 네트워크 장애로 인해, 해당 랙에 속한 수십 대의 노드가 동시에 오프라인 되는 경우.</li>
+</ol></li>
+</ul></li>
+<li><strong>핵심 질문:</strong> 노드가 수시로 죽고 랙 통신이 끊기는 상황에서, 데이터를 어떻게 <strong>영구적으로(Persistently)</strong> 저장하고 유실을 막을 것인가?</li>
+</ul>
+</section>
+</section>
+<section id="저장-인프라-storage-infrastructure" class="level3">
+<h3 class="anchored" data-anchor-id="저장-인프라-storage-infrastructure">1.5 저장 인프라 (Storage Infrastructure)</h3>
+<ul>
+<li><p>위의 장애 문제를 해결하고 대용량 데이터를 처리하기 위해 등장한 것이 <strong>분산 파일 시스템(Distributed File System, DFS)</strong>입니다. 대표적으로 Google File System (GFS)와 이를 오픈소스로 구현한 <strong>Hadoop Distributed File System (HDFS)</strong>가 있습니다.</p></li>
+<li><p>DFS는 일반적인 PC의 파일 시스템과는 다른 사용 패턴을 가정합니다.</p>
+<ul>
+<li><strong>Huge Files</strong>: 수백 GB에서 TB 단위의 거대한 파일들을 다룹니다.</li>
+<li><strong>Access Pattern</strong>: 데이터는 주로 <strong>읽기(Reads)</strong>와 <strong>추가(Appends)</strong>가 빈번하며, 기존 내용을 수정(Update in place)하는 경우는 드뭅니다.</li>
+</ul></li>
+</ul>
+</section>
+<section id="분산-파일-시스템-distributed-file-system" class="level3">
+<h3 class="anchored" data-anchor-id="분산-파일-시스템-distributed-file-system">1.6 분산 파일 시스템 (Distributed File System)</h3>
+<ul>
+<li>DFS는 데이터를 안정적으로 저장하기 위해 파일을 잘게 쪼개고 복제합니다.
+<ul>
+<li><ol type="1">
+<li><strong>Chunk Nodes (Data Nodes)</strong></li>
+</ol>
+<ul>
+<li>거대한 파일을 <strong>Chunk</strong>라는 단위(일반적으로 16MB ~ 64MB)로 분할하여 저장합니다.</li>
+<li><strong>Replication (복제):</strong> 각 청크는 서버 고장에 대비해 보통 <strong>2번 또는 3번 복제(2x or 3x Replication)</strong>되어 서로 다른 노드에 저장됩니다.</li>
+<li><strong>Placement Strategy:</strong> 만약 랙 하나가 통째로 고장 나더라도 데이터가 살아남을 수 있도록, 복제본들은 가능하면 <strong>서로 다른 랙(Different Racks)</strong>에 위치하도록 배치합니다.</li>
+</ul></li>
+<li><ol start="2" type="1">
+<li><strong>Master Node (Head Node / Name Node)</strong></li>
+</ol>
+<ul>
+<li>마스터 프로세스를 실행해 파일 시스템 전체를 관리하는 관리자 역할을 합니다.</li>
+<li><strong>Metadata 저장:</strong> 실제 데이터가 아닌, “어떤 파일의 몇 번째 청크가 어떤 노드에 저장되어 있는지”에 대한 위치 정보(메타데이터, 강의에서는 master file이라고 부릅니다)를 관리합니다.</li>
+<li><strong>Single Point of Failure:</strong> 마스터 노드가 죽으면 파일 시스템 전체가 마비되므로, 보통 별도의 백업 노드를 두어 장애 발생 시 그 노드가 역할을 넘겨받게 합니다.</li>
+</ul></li>
+</ul></li>
+</ul>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>왜 복제본을 다른 랙에 두는가
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>1.4.2절의 두 장애 유형에 각각 대응합니다. 청크를 여러 노드에 복제하면 <strong>단일 노드 장애</strong>에도 데이터가 남고, 그 복제본들을 <strong>서로 다른 랙</strong>에 흩어 두면 랙 하나가 통째로 끊기는 <strong>랙 장애</strong>에도 다른 랙의 복제본으로 읽을 수 있습니다.</p>
+</div>
+</div>
+</section>
+<section id="분산-계산-distributed-computation" class="level3">
+<h3 class="anchored" data-anchor-id="분산-계산-distributed-computation">1.7 분산 계산 (Distributed Computation)</h3>
+<ul>
+<li>데이터를 분산 저장(DFS)했다면, 이제 그 데이터를 가지고 연산을 수행해야 합니다. 계산은 어떻게 나누어야 할까요?</li>
+</ul>
+<section id="병목-네트워크-the-bottleneck-network" class="level4">
+<h4 class="anchored" data-anchor-id="병목-네트워크-the-bottleneck-network">1.7.1 병목: 네트워크 (The Bottleneck: Network)</h4>
+<ul>
+<li>전통적인 방식처럼 데이터를 연산 장치로 가져오는 것은 불가능합니다. 수 페타바이트(PB)의 데이터를 네트워크를 통해 이동시키는 것은 시간이 너무 오래 걸리기 때문입니다.</li>
+<li>강의는 이 문제의 해법으로 <strong>MapReduce</strong>와 <strong>Spark</strong>를 다룹니다. 이 포스트는 그중 MapReduce를 다룹니다.</li>
+</ul>
+</section>
+<section id="해법-계산을-데이터로-bring-computation-to-data" class="level4">
+<h4 class="anchored" data-anchor-id="해법-계산을-데이터로-bring-computation-to-data">1.7.2 해법: 계산을 데이터로 (Bring Computation to Data)</h4>
+<ul>
+<li>MapReduce와 같은 프레임워크의 핵심 아이디어는 발상의 전환입니다.</li>
+</ul>
+<blockquote class="blockquote">
+<p><strong>“데이터를 이동시키지 말고, 코드를 데이터가 있는 곳으로 이동시키자.”</strong></p>
+</blockquote>
+<ul>
+<li><strong>Locality (지역성):</strong> 데이터가 저장된 <strong>Chunk Server</strong>가 곧 <strong>Compute Server</strong> 역할을 수행합니다.</li>
+<li>각 노드는 자신이 로컬 디스크에 가지고 있는 데이터 청크(Chunk)마다 (분산) 알고리즘을 실행합니다.</li>
+<li>연산 결과(중간 산출물)는 보통 원본 데이터보다 훨씬 작으므로, 결과를 취합할 때 발생하는 네트워크 비용은 감당할 수 있습니다.</li>
+</ul>
+</section>
+</section>
+<section id="컴퓨팅-클러스터-computing-cluster" class="level3">
+<h3 class="anchored" data-anchor-id="컴퓨팅-클러스터-computing-cluster">1.8 컴퓨팅 클러스터 (Computing Cluster)</h3>
+<ul>
+<li>그렇다면 분산 클러스터는 정확히 어떻게 동작할까요? 실제 클러스터 환경에서 작업(Job)이 처리되는 과정은 다음과 같습니다.</li>
+</ul>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="./images/cluster_workflow.png" class="img-fluid figure-img"></p>
+<figcaption>Figure: 컴퓨팅 클러스터의 작업 흐름도입니다(Source: Corredor and Rodriguez, 2021). 초록 선은 Client Machine, Head Node, 데이터 저장 랙(Data storage rack), 세 Compute Node를 잇는 고속 네트워크(Fast interconnect)이고, 파란 번호는 작업 순서입니다. 1번에서 사용자가 SSH로 Head Node에 작업을 제출하고, 2번에서 데이터를 저장 랙에서 DFS로 적재하며(짙은 빨간 화살표), 3번에서 Compute Node들이 일을 하고, 4번에서 결과를 받습니다. 오른쪽 빨간 글씨는 Compute Node가 실제 컴퓨터로서 Worker를 실행하며 청크 서버이자 계산 서버이고, Worker는 작업(태스크)을 수행하는 가상 프로세스이며, 각 노드가 자기 CPU · 메모리 · 디스크를 가진다는 점을 짚습니다.</figcaption>
+</figure>
+</div>
+<ul>
+<li><ol type="1">
+<li><strong>Submit a Job</strong>: 사용자가 클라이언트 머신(Client Machine)에서 SSH 등을 통해 <strong>Head Node</strong>에 작업을 제출합니다.</li>
+</ol></li>
+<li><ol start="2" type="1">
+<li><strong>Load Data</strong>: 대용량 데이터를 DFS에 적재합니다. 데이터는 여러 노드에 청크 단위로 분산 저장됩니다.</li>
+</ol></li>
+<li><ol start="3" type="1">
+<li><strong>Do the Job (Workers)</strong>:</li>
+</ol>
+<ul>
+<li>Head Node는 메타데이터를 확인하여, 데이터가 저장된 위치를 파악하고 해당 노드들에게 작업(Task)을 할당합니다.</li>
+<li><strong>Compute Nodes</strong>는 실제 컴퓨터(하드웨어)를 의미하고, 그 위에서 실행되는 가상 프로세스를 <strong>Workers</strong>라고 부릅니다. Compute Node는 곧 청크 서버이자 계산 서버입니다.</li>
+<li>각 Worker는 자신의 CPU, 메모리, 디스크를 사용하여 할당받은 데이터 청크를 처리합니다.</li>
+</ul></li>
+<li><ol start="4" type="1">
+<li><strong>Receive Result</strong>: 각 노드의 처리 결과가 취합되어 최종 결과로 반환됩니다.</li>
+</ol></li>
+</ul>
+</section>
+</section>
+<section id="mapreduce-기초-mapreduce-basics" class="level2">
+<h2 class="anchored" data-anchor-id="mapreduce-기초-mapreduce-basics">2. MapReduce 기초 (MapReduce: Basics)</h2>
+<section id="mapreduce란-mapreduce" class="level3">
+<h3 class="anchored" data-anchor-id="mapreduce란-mapreduce">2.1 MapReduce란 (MapReduce)</h3>
+<ul>
+<li>개발자 입장에서 수천 대의 서버에 일일이 데이터를 보내고, 장애를 처리하고, 통신을 제어하는 코드를 짜는 것은 불가능에 가깝습니다. <strong>MapReduce</strong>는 이러한 복잡한 하부 구조(Hardware failure, Data management)를 <strong>추상화(Abstraction)</strong>하여, 개발자가 오직 <strong>“계산 로직(Computation Logic)”</strong>에만 집중할 수 있게 해주는 프로그래밍 방식(style of programming)입니다.</li>
+<li>강의는 MapReduce의 설계 목표를 세 가지로 정리합니다.
+<ol type="1">
+<li><strong>쉬운 병렬 프로그래밍</strong> (Easy parallel programming)</li>
+<li><strong>하드웨어 · 소프트웨어 장애의 보이지 않는 관리</strong> (Invisible management of hardware and software failures) — 장애 복구를 시스템이 맡아 프로그래머에게 드러나지 않습니다.</li>
+<li><strong>초대규모 데이터의 쉬운 관리</strong> (Easy management of very-large-scale data)</li>
+</ol></li>
+<li>MapReduce에는 Hadoop, Flink 등 여러 구현체가 있으며, Google의 최초 구현체 이름이 바로 “MapReduce”입니다.</li>
+</ul>
+</section>
+<section id="예제-단어-세기-example-word-counting" class="level3">
+<h3 class="anchored" data-anchor-id="예제-단어-세기-example-word-counting">2.2 예제: 단어 세기 (Example: Word Counting)</h3>
+<ul>
+<li>가장 고전적이지만 MapReduce를 이해하기 가장 좋은 예제가 <strong>“단어 세기(Word Counting)”</strong>입니다. 이 예제를 먼저 정의해 두고, 구성 요소를 살펴본 뒤 2.8절에서 실제 코드가 어떻게 동작하는지 봅시다.</li>
+<li><strong>Input</strong>: 거대한 텍스트 문서(huge text document).</li>
+<li><strong>Goal</strong>: 문서 전체에서 서로 다른 각 단어(Word)가 몇 번 등장했는지 카운트.</li>
+<li><strong>Output</strong>: (ball, 30), (basket, 10), (great, 5), …</li>
+<li><strong>응용</strong>: 같은 패턴이 그대로 쓰이는 곳이 많습니다.
+<ul>
+<li>웹 서버 로그를 분석해 인기 있는 URL 찾기</li>
+<li>시장 데이터를 분석해 인기 있는 상품 찾기</li>
+</ul></li>
+</ul>
+</section>
+<section id="mapreduce-구성-요소-mapreduce-components" class="level3">
+<h3 class="anchored" data-anchor-id="mapreduce-구성-요소-mapreduce-components">2.3 MapReduce 구성 요소 (MapReduce Components)</h3>
+<ul>
+<li>MapReduce는 거대한 데이터를 처리하는 과정을 크게 <strong>Map</strong>, <strong>Group by Key</strong>, <strong>Reduce</strong>의 세 단계로 나눕니다. 개발자는 이 중 <strong>Map</strong>과 <strong>Reduce</strong> 두 가지 함수만 작성하면 됩니다. 나머지 복잡한 데이터 이동(Shuffle)은 시스템이 알아서 처리합니다.</li>
+</ul>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>MapReduce의 세 단계
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<ul>
+<li><strong>Map</strong>: 사용자가 작성한 Map 함수를 각 입력 요소에 적용합니다. Map 함수의 출력은 key-value 쌍의 집합입니다.</li>
+<li><strong>Group by Key</strong>: 시스템이 모든 key-value 쌍을 key 기준으로 정리해, key-“value list” 쌍을 돌려줍니다.</li>
+<li><strong>Reduce</strong>: 사용자가 작성한 Reduce 함수를 각 key-“value list” 쌍에 적용합니다. Reduce 함수의 출력은 key-value 쌍입니다.</li>
+</ul>
+</div>
+</div>
+</section>
+<section id="mapreduce-패턴-mapreduce-pattern" class="level3">
+<h3 class="anchored" data-anchor-id="mapreduce-패턴-mapreduce-pattern">2.4 MapReduce 패턴 (MapReduce Pattern)</h3>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="./images/mapreduce_flow.png" class="img-fluid figure-img"></p>
+<figcaption>Figure: MapReduce의 전체 데이터 흐름입니다(Source: Textbook). 왼쪽의 입력 청크(Input chunks)가 세 개의 Map 태스크 상자로 들어가 key-value 쌍 (k, v)가 되고, 가운데의 긴 Group by keys 상자가 이 쌍들을 key별로 모아 “key와 그 모든 값의 목록”으로 만든 뒤 네 개의 Reduce 태스크 상자에 나누어 보내며, 각 Reduce 태스크의 출력이 오른쪽에서 하나의 결과(Combined output)로 합쳐집니다. 화살표는 데이터의 이동 방향이며, Map 태스크 수와 Reduce 태스크 수가 서로 다를 수 있다는 점도 보여 줍니다.</figcaption>
+</figure>
+</div>
+</section>
+<section id="map-태스크-map-task" class="level3">
+<h3 class="anchored" data-anchor-id="map-태스크-map-task">2.5 Map 태스크 (Map Task)</h3>
+<ul>
+<li><strong>Input</strong>: 요소(Element)들로 이루어진 데이터 청크(Chunk). 각 요소는 Key-Value 쌍입니다.
+<ul>
+<li><strong>왜 쌍인가?</strong> 한 MapReduce의 출력(key-value 쌍)을 다음 MapReduce의 입력으로 그대로 넘길 수 있게, 즉 여러 MapReduce 과정을 <strong>합성(Composition)</strong>할 수 있게 하기 위해서입니다.</li>
+<li>다만 초기 입력 요소의 Key는 무시하는 경우가 많습니다 (예: 텍스트 라인의 줄 번호).</li>
+</ul></li>
+<li><strong>Function</strong>: 사용자가 정의한 <code>Map</code> 함수를 각 입력 요소에 적용합니다.</li>
+<li><strong>Output</strong>: 0개 이상의 새로운 <strong>Key-Value 쌍 (<span class="math inline">\((k, v)\)</span>)</strong>을 생성합니다.
+<ul>
+<li>이 단계의 출력은 DFS가 아니라 Map Worker의 <strong>로컬 디스크</strong>에 파일로 기록됩니다(3.3절).</li>
+</ul></li>
+</ul>
+</section>
+<section id="키-기준-그룹화-group-by-key" class="level3">
+<h3 class="anchored" data-anchor-id="키-기준-그룹화-group-by-key">2.6 키 기준 그룹화 (Group by Key)</h3>
+<ul>
+<li>이 단계는 프로그래머가 아닌 <strong>MapReduce 시스템(Master Controller)</strong>이 수행하는 “마법”과 같은 단계입니다.
+<ul>
+<li><strong>Role</strong>: Map 단계에서 쏟아져 나온 수많은 <span class="math inline">\((k, v)\)</span> 쌍들을 <strong>Key를 기준으로 모으는(Collect)</strong> 작업입니다.</li>
+<li><strong>Mechanism</strong>:
+<ol type="1">
+<li>마스터 컨트롤러는 Reduce 태스크(Reducer)의 개수 <span class="math inline">\(r\)</span>을 미리 알고 있습니다.</li>
+<li>Map 출력의 Key에 해시 함수(Hash function) <span class="math inline">\(h\)</span>를 적용하여 버킷 번호 <span class="math inline">\(h(k) \in \{0, 1, \dots, r-1\}\)</span>을 계산합니다.</li>
+<li>각 Map 태스크의 key-value 쌍은 버킷 번호에 따라 <strong><span class="math inline">\(r\)</span>개의 로컬 파일</strong>로 나뉘어 저장되며, 각 파일은 특정 Reduce 태스크로 갈 몫입니다.</li>
+<li>여러 Map 태스크에서 온 같은 번호의 파일들이 네트워크를 통해 동일한 Reducer로 모여 병합(Merge)됩니다.</li>
+</ol></li>
+<li><strong>Output</strong>: <span class="math inline">\((k, [v_1, v_2, \dots, v_n])\)</span> 형태의 <strong>Key-Value List</strong>가 생성됩니다.</li>
+</ul></li>
+<li>같은 key는 언제나 같은 해시 값을 가지므로, 어느 Map 태스크에서 나왔든 한 key의 모든 값은 반드시 한 Reducer에 모입니다. 이것이 Reduce 함수가 “그 key의 값 전부”를 본다고 가정할 수 있는 근거입니다.</li>
+</ul>
+</section>
+<section id="reduce-태스크-reduce-task" class="level3">
+<h3 class="anchored" data-anchor-id="reduce-태스크-reduce-task">2.7 Reduce 태스크 (Reduce Task)</h3>
+<ul>
+<li><strong>Input</strong>: 하나 이상의 Key와 그에 해당하는 값 리스트 <span class="math inline">\((k, [v_1, v_2, \dots])\)</span>. 즉 <strong>Reducer 하나가 여러 Key를 맡을 수 있습니다.</strong></li>
+<li><strong>Function</strong>: 사용자가 정의한 <code>Reduce</code> 함수를 각 key-“value list” 쌍에 적용하여, 리스트에 있는 값들을 집계하거나 처리합니다.</li>
+<li><strong>Output</strong>: 최종 결과물인 Key-Value 쌍입니다. 모든 Reduce 태스크의 결과가 합쳐져 하나의 최종 파일이 됩니다.</li>
+</ul>
+</section>
+<section id="단어-세기를-위한-mapreduce-mapreduce-for-word-counting" class="level3">
+<h3 class="anchored" data-anchor-id="단어-세기를-위한-mapreduce-mapreduce-for-word-counting">2.8 단어 세기를 위한 MapReduce (MapReduce for Word Counting)</h3>
+<section id="의사-코드-pseudo-code" class="level4">
+<h4 class="anchored" data-anchor-id="의사-코드-pseudo-code">2.8.1 의사 코드 (Pseudo-code)</h4>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Map Function</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="co"># key: line index (ignored), value: each line of the document</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="bu">map</span>(key, value):</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> word <span class="kw">in</span> value.split():</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>        emit(word, <span class="dv">1</span>)</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>        <span class="co"># (word, 1) 쌍을 계속 내보냄</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="co"># Reduce Function</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="co"># key: word, values: an iterator over counts [1, 1, 1, ...]</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="bu">reduce</span>(key, values):</span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    result <span class="op">=</span> <span class="dv">0</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> count <span class="kw">in</span> values:</span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>        result <span class="op">+=</span> count</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    emit(key, result)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<ul>
+<li>슬라이드의 의사 코드를 Python 문법으로 옮긴 것입니다. <code>emit</code>은 key-value 쌍 하나를 시스템에 넘기는 MapReduce 프레임워크의 기본 연산이라 따로 정의하지 않았습니다.</li>
+</ul>
+</section>
+<section id="실행-흐름-execution-flow" class="level4">
+<h4 class="anchored" data-anchor-id="실행-흐름-execution-flow">2.8.2 실행 흐름 (Execution Flow)</h4>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="./images/execution_flow.png" class="img-fluid figure-img"></p>
+<figcaption>Figure: 단어 세기 MapReduce의 실행 흐름입니다. 맨 왼쪽 Big document(햄릿 독백)는 빨간 가로선으로 네 청크로 나뉘고, 각 청크가 화살표를 따라 Map 열의 한 칸으로 들어가 (to, 1), (be, 1) 같은 (key, value) 쌍이 됩니다. 가운데 Group by key 열에서는 교차하는 화살표들이 같은 key의 쌍을 한 칸으로 모으는데, 빨간 선으로 나뉜 세 칸이 서로 다른 Reduce 태스크의 몫입니다. 오른쪽 Reduce 열은 key별로 값을 더한 (to, 7), (be, 2), (mind, 1) 등을 출력합니다. 위의 Provided by programmer는 Map과 Reduce 두 단계만 프로그래머가 작성한다는 뜻이고, 오른쪽의 큰 화살표 Only sequential reads는 각 단계가 데이터를 처음부터 끝까지 순차적으로만 읽는다는 점을 강조합니다.</figcaption>
+</figure>
+</div>
+<ul>
+<li><ol type="1">
+<li><strong>Map</strong>: “To be or not to be”라는 문장이 들어오면,</li>
+</ol>
+<ul>
+<li><code>(to, 1)</code>, <code>(be, 1)</code>, <code>(or, 1)</code>, <code>(not, 1)</code>, <code>(to, 1)</code>, <code>(be, 1)</code>을 출력합니다.</li>
+</ul></li>
+<li><ol start="2" type="1">
+<li><strong>Group by Key</strong>: 시스템이 <code>to</code>라는 키를 가진 모든 쌍을 찾아서 모읍니다.</li>
+</ol>
+<ul>
+<li><code>to</code> <span class="math inline">\(\rightarrow\)</span> <code>[1, 1, 1, ..., 1]</code></li>
+</ul></li>
+<li><ol start="3" type="1">
+<li><strong>Reduce</strong>: 리스트 안의 <code>1</code>들을 모두 더합니다.</li>
+</ol>
+<ul>
+<li><code>(to, 7)</code></li>
+</ul></li>
+</ul>
+</section>
+</section>
+<section id="컴바이너-combiners" class="level3">
+<h3 class="anchored" data-anchor-id="컴바이너-combiners">2.9 컴바이너 (Combiners)</h3>
+<ul>
+<li><p>기본적인 Word Count 방식에는 비효율적인 부분이 있습니다.</p></li>
+<li><p>Map 단계에서 <code>(the, 1)</code>이라는 쌍을 수백만 번 생성해서 네트워크로 보낸다고 상상해 보세요. 이는 엄청난 <strong>네트워크 대역폭(Network Bandwidth) 낭비</strong>입니다.</p></li>
+<li><p>이를 줄이려면 Reduce 함수가 다음 두 가지 성질을 만족해야 합니다.</p>
+<ul>
+<li><ol type="1">
+<li><strong>Commutative (교환법칙)</strong>: <span class="math inline">\(a + b = b + a\)</span></li>
+</ol></li>
+<li><ol start="2" type="1">
+<li><strong>Associative (결합법칙)</strong>: <span class="math inline">\((a + b) + c = a + (b + c)\)</span></li>
+</ol></li>
+</ul></li>
+<li><p>두 성질이 성립하면 값들을 <strong>어떤 순서로, 어떻게 묶어서</strong> 합쳐도 결과가 같습니다. 따라서 Reducer가 할 일의 일부를 <strong>Map 태스크 쪽으로 밀어낼 수 있습니다.</strong> Map 태스크가 끝난 직후, <strong>로컬(Local)에서 미리 Reduce 연산을 일부 수행</strong>하여 데이터 양을 줄인 뒤 네트워크로 보내는 기법이며, 이를 수행하는 함수를 <strong>Combiner</strong>라고 합니다.</p>
+<ul>
+<li>같은 단어 <span class="math inline">\(w\)</span>에 대해 <span class="math inline">\((w, 1), (w, 1), \dots\)</span>를 <span class="math inline">\(m\)</span>번 내보내는 대신, 한 Map 태스크 안에서 미리 더한 <span class="math inline">\((w, m)\)</span> 하나만 내보냅니다.</li>
+<li>그 결과 Group by Key 단계에서 섞어 옮겨야 하는(shuffling) 데이터의 양이 크게 줄어듭니다.</li>
+</ul></li>
+<li><p>즉, 덧셈(Word Count)이나 행렬-벡터 곱(3.8절) 등은 순서가 바뀌거나 미리 묶어서 계산해도 결과가 같으므로 Combiner를 사용할 수 있습니다. 평균(Mean) 계산 같은 경우는 주의가 필요합니다.</p></li>
+</ul>
+<div class="callout callout-style-default callout-warning callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Warning</span>평균은 그대로 미리 합칠 수 없다
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>부분 평균들의 평균은 전체 평균과 다릅니다. 예를 들어 <span class="math inline">\(\{1, 2, 3\}\)</span>의 평균 <span class="math inline">\(2\)</span>와 <span class="math inline">\(\{10\}\)</span>의 평균 <span class="math inline">\(10\)</span>을 다시 평균하면 <span class="math inline">\(6\)</span>이지만, 전체 평균은 <span class="math inline">\(16/4 = 4\)</span>입니다. 평균 연산은 결합법칙을 만족하지 않기 때문입니다. 이때는 Map 쪽에서 (합, 개수) 쌍을 미리 더해 보내고, Reducer가 마지막에 합을 개수로 나누면 Combiner를 쓸 수 있습니다. (합, 개수)의 덧셈은 교환법칙과 결합법칙을 모두 만족합니다.</p>
+</div>
+</div>
+</section>
+<section id="단어-세기의-컴바이너-combiner-for-word-counting" class="level3">
+<h3 class="anchored" data-anchor-id="단어-세기의-컴바이너-combiner-for-word-counting">2.10 단어 세기의 컴바이너 (Combiner for Word Counting)</h3>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="./images/execution_flow_with_combiner.png" class="img-fluid figure-img"></p>
+<figcaption>Figure: Combiner를 쓴 단어 세기의 실행 흐름으로, 앞의 실행 흐름 그림과 구조는 같고 파란 글씨만 다릅니다. Map 열의 파란 (to, 3), (be, 2), (to, 2), (or, 2)는 각 Map 태스크가 자기 청크 안에서 같은 단어를 미리 더한 결과이고, 그래서 Group by key 열에는 to에 대해 (to, 1)이 일곱 개 오는 대신 (to, 3), (to, 2), (to, 1), (to, 1) 네 개만 도착합니다. Reduce 열의 최종 결과 (to, 7), (be, 2) 등은 Combiner가 없을 때와 똑같아, 결과는 그대로 두고 네트워크로 옮기는 쌍의 수만 줄었음을 보여 줍니다.</figcaption>
+</figure>
+</div>
+<ul>
+<li><strong>Without Combiner</strong>: <code>(to, 1)</code>, <code>(to, 1)</code>, <code>(to, 1)</code> <span class="math inline">\(\rightarrow\)</span> 네트워크 전송 <span class="math inline">\(\rightarrow\)</span> Reducer가 합산.</li>
+<li><strong>With Combiner</strong>: Map 노드에서 미리 <code>(to, 3)</code>으로 합침 <span class="math inline">\(\rightarrow\)</span> 네트워크 전송 <span class="math inline">\(\rightarrow\)</span> Reducer가 최종 합산.</li>
+</ul>
+</section>
+<section id="깜짝-퀴즈-공통-친구-찾기-pop-quiz" class="level3">
+<h3 class="anchored" data-anchor-id="깜짝-퀴즈-공통-친구-찾기-pop-quiz">2.11 깜짝 퀴즈: 공통 친구 찾기 (Pop Quiz)</h3>
+<ul>
+<li>강의 자료는 2부의 마지막 문제로 <strong>소셜 네트워크의 공통 친구(Common Friends)</strong> 찾기를 제시합니다.</li>
+</ul>
+<section id="문제-problem" class="level4">
+<h4 class="anchored" data-anchor-id="문제-problem">2.11.1 문제 (Problem)</h4>
+<ul>
+<li><strong>Scenario</strong>: 소셜 네트워크 그래프가 각 사용자의 친구 목록으로 주어집니다.</li>
+<li><strong>Goal</strong>: 친구 관계인 두 사람마다, 두 사람의 <strong>공통 친구(Common Friends)</strong> 목록을 구하시오.</li>
+<li>예: <span class="math inline">\(A\)</span>가 <span class="math inline">\(B\)</span>와도 친구이고 <span class="math inline">\(C\)</span>와도 친구라면, <span class="math inline">\(A\)</span>는 <span class="math inline">\(B\)</span>와 <span class="math inline">\(C\)</span>의 공통 친구입니다.</li>
+<li>질문: Map 함수와 Reduce 함수는 무엇이어야 할까요?</li>
+</ul>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="./images/figure08_pop_quiz_common_friends.png" class="img-fluid figure-img"></p>
+<figcaption>Figure: 공통 친구 퀴즈의 입력과 기대 출력입니다. 왼쪽 Input 상자는 사용자별 친구 목록으로, A -&gt; B,C,D는 A의 친구가 B, C, D라는 뜻입니다. 가운데 세 화살표 Map tasks → Group by keys → Reduce tasks가 답해야 할 빈칸이고, 오른쪽 Output 상자의 A,B -&gt; C,D는 A와 B의 공통 친구가 C와 D라는 뜻입니다. 출력에는 실제로 친구인 다섯 쌍(A-B, A-C, A-D, B-C, B-D)만 있고, 친구가 아닌 C와 D의 쌍은 없다는 점이 풀이를 고르는 단서입니다.</figcaption>
+</figure>
+</div>
+</section>
+<section id="풀이-설계-solution-design" class="level4">
+<h4 class="anchored" data-anchor-id="풀이-설계-solution-design">2.11.2 풀이 설계 (Solution Design)</h4>
+<ul>
+<li><p>슬라이드는 답을 주지 않으므로, 출력과 정확히 일치하는 풀이를 하나 구성해 보겠습니다. 핵심은 “두 사람의 공통 친구 = 두 사람의 친구 목록의 교집합”이라는 점입니다.</p></li>
+<li><p><strong>Map Function Logic</strong>:</p>
+<ul>
+<li>입력: User <span class="math inline">\(u\)</span>, Friends list <span class="math inline">\(F(u) = [f_1, f_2, \dots, f_n]\)</span></li>
+<li>동작: <span class="math inline">\(u\)</span>의 각 친구 <span class="math inline">\(f\)</span>에 대해, 두 사람을 정렬한 쌍 <span class="math inline">\((\min(u, f), \max(u, f))\)</span>를 Key로 만듭니다. 정렬은 <span class="math inline">\((A, B)\)</span>와 <span class="math inline">\((B, A)\)</span>가 같은 Key가 되게 하려는 것입니다.</li>
+<li>출력: Key=<span class="math inline">\((u, f)\)</span> (정렬된 쌍), Value=<span class="math inline">\(F(u)\)</span> (<span class="math inline">\(u\)</span>의 친구 목록 전체)</li>
+</ul></li>
+<li><p><strong>Reduce Function Logic</strong>:</p>
+<ul>
+<li>입력: Key=<span class="math inline">\((x, y)\)</span>, Values=<span class="math inline">\([F(x), F(y)]\)</span> — 친구 관계는 양방향이므로 <span class="math inline">\(x\)</span>와 <span class="math inline">\(y\)</span> 양쪽의 Map에서 하나씩, 정확히 두 목록이 모입니다.</li>
+<li>동작: 두 목록의 교집합 <span class="math inline">\(F(x) \cap F(y)\)</span>를 구합니다.</li>
+<li>출력: <span class="math inline">\((x, y) \rightarrow F(x) \cap F(y)\)</span></li>
+</ul></li>
+<li><p><strong>Step-by-Step Example:</strong></p>
+<ul>
+<li><ol type="1">
+<li><strong>Input</strong>: <span class="math inline">\(A \rightarrow B, C, D\)</span>와 <span class="math inline">\(B \rightarrow A, C, D\)</span></li>
+</ol></li>
+<li><ol start="2" type="1">
+<li><strong>Map Output</strong>:</li>
+</ol>
+<ul>
+<li><span class="math inline">\(A\)</span>의 Map: Key <span class="math inline">\((A, B)\)</span>, Value <span class="math inline">\(\{B, C, D\}\)</span> / Key <span class="math inline">\((A, C)\)</span>, Value <span class="math inline">\(\{B, C, D\}\)</span> / Key <span class="math inline">\((A, D)\)</span>, Value <span class="math inline">\(\{B, C, D\}\)</span></li>
+<li><span class="math inline">\(B\)</span>의 Map: Key <span class="math inline">\((A, B)\)</span>, Value <span class="math inline">\(\{A, C, D\}\)</span> / Key <span class="math inline">\((B, C)\)</span>, Value <span class="math inline">\(\{A, C, D\}\)</span> / Key <span class="math inline">\((B, D)\)</span>, Value <span class="math inline">\(\{A, C, D\}\)</span></li>
+</ul></li>
+<li><ol start="3" type="1">
+<li><strong>Reduce Input</strong>: Key <span class="math inline">\((A, B)\)</span>, Values <span class="math inline">\([\{B, C, D\}, \{A, C, D\}]\)</span></li>
+</ol></li>
+<li><ol start="4" type="1">
+<li><strong>Final Output</strong>: <span class="math inline">\(\{B, C, D\} \cap \{A, C, D\} = \{C, D\}\)</span>, 즉 <span class="math inline">\(A, B \rightarrow C, D\)</span>로 슬라이드의 첫 줄과 같습니다.</li>
+</ol></li>
+</ul></li>
+<li><p>네 사용자 전체에 적용하면 Key는 친구 관계인 다섯 쌍만 생기고, 결과는 <span class="math inline">\(A,B \rightarrow C,D\)</span> / <span class="math inline">\(A,C \rightarrow B\)</span> / <span class="math inline">\(A,D \rightarrow B\)</span> / <span class="math inline">\(B,C \rightarrow A\)</span> / <span class="math inline">\(B,D \rightarrow A\)</span>로 슬라이드의 Output과 정확히 일치합니다.</p></li>
+</ul>
+<div class="callout callout-style-default callout-warning callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Warning</span>다른 설계: 친구 목록 안의 모든 쌍을 내보내기
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Map에서 <span class="math inline">\(u\)</span>의 친구 목록 안에서 가능한 모든 두 명의 조합 <span class="math inline">\((f_i, f_j)\)</span> (<span class="math inline">\(f_i &lt; f_j\)</span>)를 Key로, <span class="math inline">\(u\)</span>를 Value로 내보내는 설계도 자연스럽습니다. “<span class="math inline">\(f_i\)</span>와 <span class="math inline">\(f_j\)</span>는 <span class="math inline">\(u\)</span>를 통해 연결된다”는 뜻이므로, Reduce가 값 목록을 그대로 내보내면 공통 친구가 나옵니다. 다만 이 설계는 <strong>친구가 아닌 쌍</strong>까지 만듭니다. 위 입력에서는 <span class="math inline">\(C\)</span>와 <span class="math inline">\(D\)</span>가 친구가 아닌데도 <span class="math inline">\(A\)</span>와 <span class="math inline">\(B\)</span>의 Map에서 <span class="math inline">\((C, D)\)</span>가 나와 <span class="math inline">\(C,D \rightarrow A,B\)</span>가 추가되므로, 슬라이드의 Output과 일치하지 않습니다. 이 결과는 “알 수도 있는 사람” 같은 친구 추천에 더 가까운 질문의 답입니다.</p>
+</div>
+</div>
+</section>
+</section>
+</section>
+<section id="mapreduce-세부-사항-mapreduce-details" class="level2">
+<h2 class="anchored" data-anchor-id="mapreduce-세부-사항-mapreduce-details">3. MapReduce 세부 사항 (MapReduce: Details)</h2>
+<section id="mapreduce-프로그램-실행-mapreduce-program-execution" class="level3">
+<h3 class="anchored" data-anchor-id="mapreduce-프로그램-실행-mapreduce-program-execution">3.1 MapReduce 프로그램 실행 (MapReduce Program Execution)</h3>
+<ul>
+<li>사용자가 MapReduce 코드를 실행하면 내부적으로 어떤 일이 벌어질까요? 전체 프로세스는 <strong>Master-Worker</strong> 구조로 돌아갑니다.</li>
+<li>사용자 프로그램(User Program)은 하나의 <strong>Master controller</strong>와 여러 <strong>Worker</strong> 프로세스를 생성(fork)합니다.</li>
+<li>한 Worker는 <strong>Map 태스크와 Reduce 태스크 중 한 종류만</strong> 처리하며, 둘 다 맡지는 않습니다.</li>
+</ul>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="./images/execution_flow_2.png" class="img-fluid figure-img"></p>
+<figcaption>Figure: MapReduce 프로그램의 실행 구조입니다(Source: Textbook). 맨 위 User Program이 점선 fork 화살표로 Master와 Worker들을 만들고, Master는 점선 assign Map · assign Reduce 화살표로 왼쪽 Worker 세 개에는 Map 태스크를, 오른쪽 Worker 두 개에는 Reduce 태스크를 맡깁니다. 실선은 데이터의 이동입니다. 왼쪽 Input Data의 세 조각이 각 Map Worker로 들어가고, 각 Map Worker는 두 칸으로 나뉜 중간 파일(Intermediate Files)을 만드는데, 두 칸은 두 Reduce 태스크 각각의 몫입니다. 각 Reduce Worker는 모든 중간 파일에서 자기 몫의 칸을 읽어 Output File의 한 부분을 씁니다. 점선(제어)과 실선(데이터)이 나뉘어 있다는 점에서 Master는 데이터를 직접 옮기지 않고 지휘만 한다는 것을 알 수 있습니다.</figcaption>
+</figure>
+</div>
+</section>
+<section id="마스터-컨트롤러-master-controller" class="level3">
+<h3 class="anchored" data-anchor-id="마스터-컨트롤러-master-controller">3.2 마스터 컨트롤러 (Master Controller)</h3>
+<ul>
+<li><strong>Scheduler</strong>: 전체 시스템의 지휘자입니다. Map과 Reduce 태스크를 만들고 유휴 상태(Idle)인 Worker들에게 할당합니다.
+<ul>
+<li>청크 하나당 Map 태스크 하나를 두는 것이 합리적입니다.</li>
+<li>Reduce 태스크는 Map 태스크보다 적어야 합니다. 3.3절에서 보듯 각 Map 태스크는 Reduce 태스크마다 파일을 하나씩 만들기 때문에, Reduce 태스크가 <span class="math inline">\(r\)</span>개면 Map 태스크 하나가 중간 파일 <span class="math inline">\(r\)</span>개를 만듭니다. <span class="math inline">\(r\)</span>이 너무 크면 Map 태스크당 중간 파일이 지나치게 많아집니다. 적절한 개수는 3.6절에서 다시 다룹니다.</li>
+</ul></li>
+<li><strong>Monitor</strong>: 각 태스크의 상태(Idle, 어떤 Worker에서 Executing, Completed)를 추적합니다.</li>
+<li><strong>Coordinator</strong>: Map 태스크가 어디서 끝났고, 그 결과 파일이 어디에 있는지 Reduce 태스크에게 알려줍니다.</li>
+<li><strong>Workers</strong>는 실제 연산을 수행하는 프로세스로, 태스크를 마치면 Master에게 “완료 보고”를 합니다.</li>
+</ul>
+</section>
+<section id="map-태스크와-reduce-태스크-map-and-reduce-tasks" class="level3">
+<h3 class="anchored" data-anchor-id="map-태스크와-reduce-태스크-map-and-reduce-tasks">3.3 Map 태스크와 Reduce 태스크 (Map and Reduce Tasks)</h3>
+<ul>
+<li><strong>Map 태스크</strong>:
+<ul>
+<li>Map Worker의 <strong>로컬 디스크(Local Disk)</strong>에 Reduce 태스크마다 하나씩 중간 파일(Intermediate Files)을 만듭니다(2.6절의 <span class="math inline">\(r\)</span>개 로컬 파일).</li>
+<li>Master는 이 파일들의 위치와 각 파일이 어느 Reduce 태스크로 가야 하는지를 전달받습니다.</li>
+</ul></li>
+<li><strong>Reduce 태스크</strong>:
+<ul>
+<li>Worker에 할당될 때, 자신의 입력을 이루는 모든 파일(각 Map 태스크가 만든 자기 몫의 파일)의 위치를 넘겨받습니다.</li>
+<li>사용자가 작성한 코드를 실행하고, 그 출력을 파일(DFS)에 씁니다.</li>
+</ul></li>
+</ul>
+</section>
+<section id="mapreduce-파이프라이닝-mapreduce-pipelining" class="level3">
+<h3 class="anchored" data-anchor-id="mapreduce-파이프라이닝-mapreduce-pipelining">3.4 MapReduce 파이프라이닝 (MapReduce Pipelining)</h3>
+<ul>
+<li>MapReduce는 모든 Map이 다 끝날 때까지 멍하니 기다리지 않습니다. <strong>Pipelining</strong>을 통해 효율을 극대화합니다.</li>
+<li><strong>Reduce Task Input</strong>: Reduce Worker는 Map 작업이 하나라도 끝나면 즉시 데이터를 읽어오기 시작(Copying/Shuffling)합니다.</li>
+<li><strong>Execution</strong>: 단, 실제 <code>Reduce()</code> 함수 실행은 필요한 모든 데이터를 다 읽은 후에 시작됩니다.</li>
+</ul>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="./images/pipelining.png" class="img-fluid figure-img"></p>
+<figcaption>Figure: MapReduce 파이프라이닝의 시간표입니다(Source: Textbook Slides). 가로축은 시간이고, 각 행은 User Program, Master, Worker 1–4 프로세스입니다. User Program이 MapReduce()를 호출한 뒤 기다리는 동안 Master가 태스크를 배정하고, Worker 1은 Map 1과 Map 3을, Worker 2는 Map 2를 실행합니다(초록). Worker 3과 4는 Reduce 담당으로, 빨간 Read 블록에서 Map이 하나 끝날 때마다 곧바로 그 출력 중 자기 몫을 읽어 옵니다. 예를 들어 Worker 3의 Read 1.1, 1.3, 1.2는 Map 1, 3, 2가 끝난 순서를 따릅니다. 모든 Read가 끝난 뒤에야 파란 Reduce 1과 Reduce 2가 시작되므로, 읽기는 Map과 겹쳐 진행되지만 Reduce 함수 자체는 모든 입력을 받은 뒤 실행된다는 점을 보여 줍니다.</figcaption>
+</figure>
+</div>
+</section>
+<section id="노드-장애-대처-coping-with-node-failures" class="level3">
+<h3 class="anchored" data-anchor-id="노드-장애-대처-coping-with-node-failures">3.5 노드 장애 대처 (Coping with Node Failures)</h3>
+<ul>
+<li>수천 대의 머신에서 장애는 일상입니다. MapReduce의 가장 강력한 기능은 <strong>사용자 개입 없이 시스템이 알아서 장애를 복구</strong>한다는 점입니다.</li>
+</ul>
+<section id="master-장애-master-failure" class="level4">
+<h4 class="anchored" data-anchor-id="master-장애-master-failure">3.5.1 Master 장애 (Master Failure)</h4>
+<ul>
+<li><strong>증상</strong>: 지휘자가 사라졌으므로 상태 관리가 불가능합니다.</li>
+<li><strong>대응</strong>: <strong>MapReduce 작업 전체를 재시작(Restart entire job)</strong>해야 합니다. 하지만 Master는 단 한 대뿐이므로 확률적으로 매우 드뭅니다.</li>
+</ul>
+</section>
+<section id="map-worker-장애-map-worker-failure" class="level4">
+<h4 class="anchored" data-anchor-id="map-worker-장애-map-worker-failure">3.5.2 Map Worker 장애 (Map Worker Failure)</h4>
+<ul>
+<li><strong>감지</strong>: Master가 Worker 프로세스들에 주기적으로 핑(ping)을 보내므로, 응답이 없는 Worker를 Master가 알아챕니다.</li>
+<li><strong>대응</strong>: 그 Worker에 배정되었던 <strong>모든 Map 태스크를 다시 실행</strong>합니다.
+<ul>
+<li><strong>진행 중(In-progress)인 작업</strong>: 당연히 다른 Worker에게 재할당하여 다시 실행합니다.</li>
+<li><strong>완료된(Completed) 작업</strong>: <strong>이 경우에도 다시 실행해야 합니다!</strong>
+<ul>
+<li><strong>Why?</strong>: Map의 결과물은 DFS가 아니라 해당 노드의 <strong>로컬 디스크</strong>에 저장되기 때문입니다(3.3절). 노드가 죽으면 Reduce 태스크가 읽어야 할 그 로컬 파일도 접근 불가능해지므로, 다시 계산해야 합니다.</li>
+</ul></li>
+</ul></li>
+<li><strong>후속 조치</strong>: Master는 각 Reduce 태스크에게 입력 파일의 위치가 바뀌었음을 알립니다.</li>
+</ul>
+</section>
+<section id="reduce-worker-장애-reduce-worker-failure" class="level4">
+<h4 class="anchored" data-anchor-id="reduce-worker-장애-reduce-worker-failure">3.5.3 Reduce Worker 장애 (Reduce Worker Failure)</h4>
+<ul>
+<li><strong>대응</strong>:
+<ul>
+<li><strong>진행 중인 작업</strong>: 상태를 idle로 되돌리고, 그 Reduce 태스크를 다른 Worker에서 다시 시작합니다.</li>
+<li><strong>완료된 작업</strong>: <strong>다시 실행할 필요가 없습니다.</strong></li>
+<li><strong>Why?</strong>: Reduce의 최종 결과물은 로컬 디스크가 아니라 <strong>DFS(Distributed File System)</strong>에 저장되어 복제(Replication)되므로, 노드가 죽어도 데이터는 안전합니다.</li>
+</ul></li>
+</ul>
+<div class="callout callout-style-default callout-warning callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Warning</span>완료된 Map은 다시, 완료된 Reduce는 그대로
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>직관과 반대로 보이는 비대칭의 원인은 <strong>출력이 어디에 저장되는가</strong> 하나입니다. Map 출력은 그 노드의 로컬 디스크에만 있어 노드와 함께 사라지고, Reduce 출력은 복제된 DFS에 있어 노드가 죽어도 남습니다.</p>
+</div>
+</div>
+</section>
+</section>
+<section id="reduce-태스크의-수-number-of-reduce-tasks" class="level3">
+<h3 class="anchored" data-anchor-id="reduce-태스크의-수-number-of-reduce-tasks">3.6 Reduce 태스크의 수 (Number of Reduce Tasks)</h3>
+<ul>
+<li><p>MapReduce 성능 최적화의 핵심 파라미터 중 하나는 “Reduce Task의 개수”를 몇 개로 설정할 것인가입니다.</p></li>
+<li><p><strong>이상적인 경우</strong>: Key 하나당 Reduce 태스크를 하나씩 두면 파이프라이닝이 가장 잘 됩니다(Key 하나의 값이 다 모이는 즉시 Reduce를 시작할 수 있으므로). 하지만 이 계획은 보통 최선이 아닙니다.</p></li>
+<li><p><strong>현실적인 문제</strong>:</p>
+<ul>
+<li>태스크마다 생성 · 관리 오버헤드가 생깁니다.</li>
+<li>Key의 개수는 계산 노드 수보다 훨씬 많은 경우가 흔합니다(수십억 개에 달할 수도 있습니다).</li>
+<li>Key마다 데이터 양의 편차가 큽니다 (예: “the” 단어 vs 희귀 단어). 그래서 Reduce 태스크들의 처리 시간에도 <strong>치우침(Skew)</strong>이 생깁니다.</li>
+</ul></li>
+</ul>
+<p><strong>Rule of Thumb</strong>:</p>
+<p><span class="math display">\[\#\,\text{nodes} &lt; \#\,\text{Reduce tasks} &lt; \#\,\text{keys}\]</span></p>
+<ul>
+<li>보통 노드 수보다 조금 더 많게 설정하여, 한 태스크가 빨리 끝나면 바로 다음 태스크를 가져와 로드 밸런싱이 되도록 합니다.</li>
+</ul>
+</section>
+<section id="mapreduce를-이용한-알고리즘-algorithms-using-mapreduce" class="level3">
+<h3 class="anchored" data-anchor-id="mapreduce를-이용한-알고리즘-algorithms-using-mapreduce">3.7 MapReduce를 이용한 알고리즘 (Algorithms using MapReduce)</h3>
+<ul>
+<li><strong>MapReduce가 모든 문제의 해법은 아닙니다.</strong>
+<ul>
+<li>DFS는 파일이 크고 제자리 수정(update in place)이 드물 때에만 의미가 있습니다(1.5절).</li>
+<li>따라서 데이터베이스가 자주 바뀌는 작업에는 MapReduce가 맞지 않습니다. 예를 들어 Amazon 같은 온라인 소매 판매 관리는 작은 갱신이 끊임없이 일어나므로 적합하지 않습니다.</li>
+</ul></li>
+<li><strong>Google의 원래 목적</strong>은 PageRank를 위한 대규모 <strong>행렬-벡터 곱</strong>을 실행하는 것이었습니다.
+<ul>
+<li>행렬-벡터 계산은 MapReduce에 잘 들어맞습니다(3.8절).</li>
+<li>관계 대수(Relational algebra), 즉 SQL 연산도 MapReduce로 효과적으로 처리할 수 있습니다.</li>
+</ul></li>
+</ul>
+</section>
+<section id="행렬-벡터-곱-matrix-vector-multiplication" class="level3">
+<h3 class="anchored" data-anchor-id="행렬-벡터-곱-matrix-vector-multiplication">3.8 행렬-벡터 곱 (Matrix-Vector Multiplication)</h3>
+<section id="문제-정의" class="level4">
+<h4 class="anchored" data-anchor-id="문제-정의">3.8.1 문제 정의</h4>
+<ul>
+<li><span class="math inline">\(n \times n\)</span> 행렬 <span class="math inline">\(M\)</span>과 길이 <span class="math inline">\(n\)</span>인 벡터 <span class="math inline">\(\mathbf{v}\)</span>가 있다고 합시다. PageRank에서 <span class="math inline">\(M\)</span>은 거대한 웹 링크 행렬, <span class="math inline">\(\mathbf{v}\)</span>는 페이지 중요도 벡터입니다.</li>
+<li>행렬-벡터 곱은 길이 <span class="math inline">\(n\)</span>인 벡터 <span class="math inline">\(\mathbf{x} = M\mathbf{v}\)</span>이며, 그 <span class="math inline">\(i\)</span>번째 원소는 다음과 같습니다.</li>
+</ul>
+<p><span class="math display">\[x_i = \sum_{j=1}^{n} m_{ij} v_j\]</span></p>
+<ul>
+<li><span class="math inline">\(n = 100\)</span> 정도라면 DFS나 MapReduce가 필요 없습니다. 하지만 Google 같은 대형 검색 엔진에서 <span class="math inline">\(n\)</span>은 웹 페이지의 개수로, 수백억(Tens of billions) 단위입니다.</li>
+</ul>
+</section>
+<section id="벡터가-메모리에-들어가는-경우-vector-mathbfv-fits-in-main-memory" class="level4">
+<h4 class="anchored" data-anchor-id="벡터가-메모리에-들어가는-경우-vector-mathbfv-fits-in-main-memory">3.8.2 벡터가 메모리에 들어가는 경우 (Vector <span class="math inline">\(\mathbf{v}\)</span> fits in Main Memory)</h4>
+<ul>
+<li><p>행렬 <span class="math inline">\(M\)</span>은 너무 커서 DFS에 있지만, 벡터 <span class="math inline">\(v\)</span>는 각 Map 태스크의 메인 메모리에 들어갈 정도로 작다고 가정해 봅시다.</p></li>
+<li><p><strong>Map Function</strong>:</p>
+<ul>
+<li>입력: <span class="math inline">\(((i, j), m_{ij})\)</span> (행렬의 원소 하나)</li>
+<li>동작: 메모리에 있는 전역 벡터 <span class="math inline">\(v\)</span>에서 <span class="math inline">\(v_j\)</span>를 읽어와 곱합니다.</li>
+<li>출력: Key=<span class="math inline">\(i\)</span>, Value=<span class="math inline">\(m_{ij} v_j\)</span></li>
+</ul></li>
+<li><p><strong>Reduce Function</strong>:</p>
+<ul>
+<li>입력: Key=<span class="math inline">\(i\)</span>, Values=<span class="math inline">\([m_{i1}v_{1}, m_{i2}v_{2}, \dots, m_{in}v_{n}]\)</span></li>
+<li>동작: 리스트의 값을 모두 더합니다. (<span class="math inline">\(\sum_j m_{ij} v_j\)</span>)</li>
+<li>출력: <span class="math inline">\((i, x_i)\)</span></li>
+</ul></li>
+<li><p>Reduce가 덧셈이므로 2.9절의 조건을 만족하고, Combiner로 Map 태스크 안에서 같은 <span class="math inline">\(i\)</span>의 곱들을 미리 더할 수 있습니다.</p></li>
+</ul>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="./images/figure11_matrix_vector_in_memory_example.png" class="img-fluid figure-img"></p>
+<figcaption>Figure: 벡터가 메모리에 들어갈 때의 행렬-벡터 곱 예시입니다. 위에는 Map 함수(입력 ((i, j), m_ij), 출력 (i, m_ij v_j))와 Reduce 함수(입력 i와 곱들의 목록, 출력 (i, 합))가 적혀 있습니다. 아래 왼쪽의 2×2 행렬 M = (1 2 / 1 3)과 벡터 v = (1, 2)에서 출발해, 첫 화살표 뒤의 Map 출력은 원소마다 행 번호를 Key로 한 곱 (1, 1), (1, 4), (2, 1), (2, 6)이고, 둘째 화살표 뒤의 그룹화 결과는 (1, 1과 4의 목록), (2, 1과 6의 목록)이며, 마지막 Reduce 출력 (1, 5), (2, 7)이 곧 Mv = (5, 7)입니다. 슬라이드의 Reduce 입력 표기 mi1v1은 m_i1 v_1의 오타입니다.</figcaption>
+</figure>
+</div>
+<ul>
+<li>예시를 식으로 확인하면 <span class="math inline">\(x_1 = 1 \cdot 1 + 2 \cdot 2 = 5\)</span>, <span class="math inline">\(x_2 = 1 \cdot 1 + 3 \cdot 2 = 7\)</span>입니다.</li>
+</ul>
+</section>
+<section id="벡터가-메모리에-들어가지-않는-경우-stripes-method" class="level4">
+<h4 class="anchored" data-anchor-id="벡터가-메모리에-들어가지-않는-경우-stripes-method">3.8.3 벡터가 메모리에 들어가지 않는 경우 (Stripes Method)</h4>
+<ul>
+<li>벡터 <span class="math inline">\(\mathbf{v}\)</span>조차 너무 커서 메모리에 다 올릴 수 없다면 어떻게 할까요? 각 Map 태스크가 <span class="math inline">\(v_j\)</span>를 읽을 때마다 디스크에 접근하게 되어 매우 느려집니다. 그래서 <strong>Stripe(띠)</strong> 방식으로 쪼개서 처리합니다.</li>
+</ul>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="./images/matrix_stripes.png" class="img-fluid figure-img"></p>
+<figcaption>Figure: 스트라이프 방법(Stripes Method)입니다. 왼쪽 행렬 M은 세로 띠(Vertical Stripes) 네 개로, 오른쪽 벡터 v는 가로 띠(Horizontal Stripes) 네 개로 나뉘어 있습니다. 분홍색으로 칠한 M의 첫 번째 세로 띠와 v의 첫 번째 가로 띠가 서로 짝이며, 세로 띠의 너비(열 수)와 가로 띠의 높이(원소 수)가 같아서 M의 첫 띠에 있는 원소 m_ij는 모두 v의 첫 띠 안의 v_j만 필요로 합니다. 따라서 이 짝을 맡은 Map 태스크는 v 전체가 아니라 분홍색 띠 하나만 메모리에 올리면 됩니다.</figcaption>
+</figure>
+</div>
+<ul>
+<li><ol type="1">
+<li><strong>Divide</strong>: 행렬 <span class="math inline">\(M\)</span>을 세로 띠(Vertical Stripes)로 나누고, 벡터 <span class="math inline">\(\mathbf{v}\)</span>를 가로 띠(Horizontal Stripes)로 나눕니다. 세로 띠의 너비와 가로 띠의 높이는 같습니다.</li>
+</ol></li>
+<li><ol start="2" type="1">
+<li><strong>Constraint</strong>: 벡터의 띠 하나가 메인 메모리에 들어갈 수 있을 만큼 충분히 많은 띠로 나눕니다.</li>
+</ol></li>
+<li><ol start="3" type="1">
+<li><strong>Process</strong>: 각 Map 태스크는 행렬의 한 띠에서 나온 청크와 벡터의 대응되는 띠만 받아 부분 곱(Partial Product) <span class="math inline">\(m_{ij} v_j\)</span>를 계산합니다.</li>
+</ol></li>
+<li><ol start="4" type="1">
+<li><strong>Result</strong>: 이후 Map과 Reduce는 앞 절과 정확히 같은 방식으로 동작하며, Reduce 단계에서 부분 곱들을 모아 최종 결과를 만듭니다.</li>
+</ol></li>
+<li>이 방법이 같은 답을 내는 이유는 합을 띠별로 나누어 쓸 수 있기 때문입니다. 열 번호 <span class="math inline">\(\{1, \dots, n\}\)</span>을 <span class="math inline">\(k\)</span>개의 띠 <span class="math inline">\(S_1, \dots, S_k\)</span>로 나누면,</li>
+</ul>
+<p><span class="math display">\[x_i = \sum_{j=1}^{n} m_{ij} v_j = \sum_{s=1}^{k} \underbrace{\sum_{j \in S_s} m_{ij} v_j}_{\text{띠 } s\text{의 Map 태스크가 계산}}\]</span></p>
+<ul>
+<li>띠 <span class="math inline">\(s\)</span>를 맡은 Map 태스크는 <span class="math inline">\(j \in S_s\)</span>인 <span class="math inline">\(v_j\)</span>만 있으면 되고, 그 결과를 Key <span class="math inline">\(i\)</span>로 내보내면 Reduce가 <span class="math inline">\(k\)</span>개 띠의 기여를 모두 더해 <span class="math inline">\(x_i\)</span>를 완성합니다. 덧셈의 교환 · 결합법칙 덕분에 띠별로 나누어 계산한 순서는 결과에 영향을 주지 않습니다.</li>
+</ul>
+</section>
+</section>
+</section>
+<section id="요약-summary" class="level2">
+<h2 class="anchored" data-anchor-id="요약-summary">4. 요약 (Summary)</h2>
+<p>강의 마지막 슬라이드는 세 부분을 다음과 같이 요약합니다.</p>
+<ol type="1">
+<li><strong>데이터 마이닝을 위한 분산 컴퓨팅</strong>: 분산 파일 시스템(DFS)</li>
+<li><strong>MapReduce 기초</strong>: Map, 키 기준 그룹화, Reduce, Combiner와 단어 세기 예제</li>
+<li><strong>MapReduce 세부 사항</strong>: 노드 장애 대처, MapReduce를 이용한 알고리즘</li>
+</ol>
+</section>
+<section id="정리하며-closing-remarks" class="level2">
+<h2 class="anchored" data-anchor-id="정리하며-closing-remarks">정리하며 (Closing Remarks)</h2>
+<p>이 강의의 논리 사슬을 한 장으로 요약하면 다음과 같습니다.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 16%">
+<col style="width: 60%">
+<col style="width: 23%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">단계</th>
+<th style="text-align: left;">내용</th>
+<th style="text-align: left;">근거</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><strong>① 규모의 문제</strong></td>
+<td style="text-align: left;">수십억 차원의 반복 행렬-벡터 곱과 수십억 엣지의 그래프는 한 대의 머신으로 처리할 수 없어, 범용 하드웨어 수천 대를 랙과 스위치로 묶습니다</td>
+<td style="text-align: left;">1.1–1.3절</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>② 장애는 일상</strong></td>
+<td style="text-align: left;">서버 수명이 약 1,000일이면 100만 대 중 매일 약 1,000대가 고장 나고, 노드 단위와 랙 단위 장애가 모두 일어납니다</td>
+<td style="text-align: left;">1.4절</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong>③ 분산 파일 시스템</strong></td>
+<td style="text-align: left;">거대하고 거의 수정되지 않는 파일을 16–64MB 청크로 나누어 서로 다른 랙에 2–3중 복제하고, 마스터 노드가 위치 메타데이터를 관리합니다</td>
+<td style="text-align: left;">1.5–1.6절</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>④ 계산을 데이터로</strong></td>
+<td style="text-align: left;">데이터를 옮기는 대신 청크 서버가 곧 계산 서버가 되어 자기 청크를 처리하고, 작은 결과만 모읍니다</td>
+<td style="text-align: left;">1.7–1.8절</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong>⑤ 세 단계 추상화</strong></td>
+<td style="text-align: left;">프로그래머는 Map과 Reduce만 쓰고, 시스템이 해시로 key를 <span class="math inline">\(r\)</span>개 Reduce 태스크에 나누어 key-“value list”로 모읍니다</td>
+<td style="text-align: left;">2.1–2.8절</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>⑥ Combiner</strong></td>
+<td style="text-align: left;">Reduce가 교환 · 결합법칙을 만족하면 Map 쪽에서 미리 합쳐 <span class="math inline">\((w, m)\)</span>만 보내 셔플량을 줄입니다</td>
+<td style="text-align: left;">2.9–2.10절</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong>⑦ 실행과 파이프라이닝</strong></td>
+<td style="text-align: left;">Master가 태스크를 배정 · 추적하고, Map 출력은 로컬 디스크의 Reduce별 파일로 남으며, Reduce Worker는 Map이 끝나는 대로 읽기 시작합니다</td>
+<td style="text-align: left;">3.1–3.4절</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>⑧ 장애 복구</strong></td>
+<td style="text-align: left;">출력 위치가 복구 범위를 정합니다. 로컬 디스크에 출력을 둔 Map은 완료분까지 재실행하고, DFS에 출력을 둔 Reduce는 진행 중인 것만 재실행하며, Master 장애는 작업 전체를 재시작합니다</td>
+<td style="text-align: left;">3.5절</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong>⑨ 태스크 수 조정</strong></td>
+<td style="text-align: left;">노드 수 &lt; Reduce 태스크 수 &lt; key 수로 잡아 오버헤드와 skew 사이의 균형을 맞춥니다</td>
+<td style="text-align: left;">3.6절</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>⑩ 응용과 한계</strong></td>
+<td style="text-align: left;">자주 갱신되는 데이터에는 맞지 않지만, 행렬-벡터 곱은 Map이 <span class="math inline">\((i, m_{ij}v_j)\)</span>를 내고 Reduce가 더하는 방식으로 잘 맞으며, 벡터가 크면 스트라이프로 나누어 같은 방식으로 계산합니다</td>
+<td style="text-align: left;">3.7–3.8절</td>
+</tr>
+</tbody>
+</table>
+
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/shsha0110\.github\.io");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+<nav class="page-navigation">
+  <div class="nav-page nav-page-previous">
+      <a href="../../../../posts/Archive/Data Mining/02.Spark/index.html" class="pagination-link" aria-label="02\. Spark">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">02. Spark</span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="../../../../posts/Archive/Data Mining/18.ML-on-Graphs-2/index.html" class="pagination-link" aria-label="18\. ML on Graphs 2">
+        <span class="nav-page-text">18. ML on Graphs 2</span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+<script>
+// 경로 표시에서 바로 다음 칸과 같은 곳으로 가는 칸(강의 포스트의 디렉토리 칸)을 지운다
+document.querySelectorAll("nav.quarto-page-breadcrumbs ol").forEach(function (ol) {
+  var li = Array.prototype.slice.call(ol.children);
+  for (var i = 0; i < li.length - 1; i++) {
+    var a = li[i].querySelector("a"), b = li[i + 1].querySelector("a");
+    if (a && b && a.href === b.href) li[i].remove();
+  }
+});
+</script>
+
+
+
+
+</body></html>

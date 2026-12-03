@@ -1,0 +1,530 @@
+---
+title: "23\\. Introduction to Integer Programming"
+description: "선형 계획의 해를 반올림해서는 정수 최적해를 얻을 수 없다는 장난감 예제에서 출발해, 이분 매칭과 희소 회귀의 정수 계획 모형, 혼합 정수 선형 계획과 LP 완화의 정의, 볼록 껍질 위의 선형 계획으로의 환원과 그것이 NP-난해성과 모순되지 않는 이유, 2차원 혼합 정수 선형 집합의 유효 부등식과 볼록 껍질까지 정리합니다."
+author: "유성현"
+categories: [Optimization]
+aliases:
+  - "../25.Introduction-to-Integer-Programming/25.1/index.html"
+  - "23.1/index.html"
+format:
+  html:
+    toc: true
+    number-sections: false
+    code-fold: show
+    math: true
+---
+
+> **출처** — 본 포스트는 서울대학교 수리과학부 **이대빈(Dabeen Lee)** 교수님의 *Mathematical and Numerical Optimization*(3341.454, 2026년 봄) 강의 자료 가운데 25강 *Introduction to Integer Programming* 슬라이드 1–42쪽(덱 전체)과 강의 노트 전체(1–5절)를 바탕으로, 강의를 처음 듣는 독자도 논리적 흐름을 따라갈 수 있도록 재구성한 것입니다. 장 구성과 식 · 보조정리 · 그림 번호는 25강 노트를 따르고, 5장 안의 순서는 슬라이드(유효 부등식의 정의 34–35쪽 → 2차원 집합 36쪽)를 따랐습니다. 표지(1쪽)는 본문에 쓰지 않았고, 2쪽의 개요("Infeasible start Newton method, Primal-dual interior point method")는 24강 개요가 그대로 남은 것이라 따르지 않았습니다. 9쪽(Kantorovich의 1939년 생산 계획 LP와 Dantzig의 1947년 심플렉스 방법, 두 사람의 사진)은 4강 슬라이드 3–4쪽과 같은 내용 · 같은 사진이므로 04 포스트 1.1절을 가리키기만 했습니다. 32쪽은 제목만 있는 빈 쪽이라, 그 자리의 증명(보조정리 25.2)은 노트 4절에서 옮겼고, 38쪽은 37쪽 보조정리를 다시 보이는 쪽이라 증명(노트 5절)과 함께 한 번만 적었습니다. 39–42쪽의 볼록 껍질 명제와 세 경우의 그림은 슬라이드에만 있고, 슬라이드도 그림 외의 증명은 적지 않습니다. 노트 끝의 참고문헌은 강의 유형 포스트에 참고문헌 절을 두지 않는 규칙에 따라 본문 속 저자 · 연도로 옮겼습니다. 선형 계획 · 실현 가능 영역 · 다면체는 03 포스트, 심플렉스 · 타원체 · 내부점 방법의 역사는 04 포스트, 볼록 결합 · 볼록 껍질은 01 포스트에서 정한 용어를 그대로 씁니다. 원자료의 오탈자를 바로잡은 곳은 그 자리에서 밝히고, 원자료에 없는 연결 단계는 "(보충)"으로 표시했습니다.
+
+## 한 줄 요약 (TL;DR)
+
+> **"정수 제약이 붙은 선형 계획은 선형 계획의 해를 반올림해서는 풀리지 않으며 일반적으로 NP-난해하다. 그래도 혼합 정수 선형 집합 $S$의 볼록 껍질은 (Meyer의 정리에 따라, 유리수 자료에서) 어떤 유리수 선형 부등식 체계로 정확히 표현되므로 정수 계획은 $\operatorname{conv}(S)$ 위의 선형 계획과 같은 최적값을 갖는다. 다만 그 체계를 계산하는 일이 일반적으로 어려우므로 NP-난해성과 모순되지 않고, 2차원 집합 $\{(x, y) \in \mathbb{Z} \times \mathbb{R}_+ : x - y \le \beta\}$에서는 유효 부등식 $x - \frac{1}{1-f}y \le \lfloor\beta\rfloor$ 하나를 더하면 볼록 껍질이 된다."**
+>
+> 두 변수 예제에서 LP 최적해 $(5/2, 5/2)$를 반올림한 네 점 가운데 실현 가능한 점은 $(2, 2)$뿐이고, 정수 최적해 $(1, 3)$은 어떤 반올림으로도 나오지 않습니다. 이분 매칭처럼 LP 완화가 정수 계획을 정확히 푸는 경우가 있는가 하면, 희소 회귀의 big-M 정식화처럼 $M$의 크기에 따라 계산 난이도가 크게 달라지는 경우도 있습니다. 정수 제약을 뺀 LP 완화는 $S$를 포함하는 다면체이고, $S$를 포함하는 선형 부등식 체계라면 무엇이든 완화로 삼을 수 있습니다. $\operatorname{conv}(S)$는 그런 완화 가운데 정수 계획과 최적값이 같아지는 것이고, 5장의 2차원 예는 유효 부등식 하나를 더해 그 볼록 껍질을 얻는 경우이며, 그 부등식은 나중에 다룰 혼합 정수 라운딩(MIR) 컷의 바탕이 됩니다.
+
+## 1. 정수 계획법 입문 (Introduction to Integer Programming)
+
+현실의 많은 의사결정 문제는 **이산적(discrete)**인 선택지 집합 위에서 결정을 내려야 합니다. 정수 계획법은 이러한 의사결정 상황을 모델링하는 **일반적이고 포괄적인 틀**을 제공합니다(노트 1절).
+
+* Gurobi, CPLEX, Xpress와 같은 현대적 정수 계획 소프트웨어의 성공 덕분에, 정수 계획법은 운용과학(operations research)에서 **가장 널리 쓰이는 최적화 틀**이라 해도 과언이 아닙니다.
+
+### 1.1 동기 부여 예제 (A Motivating Example)
+
+먼저 변수가 두 개인 간단한 선형 계획(LP)을 봅시다(슬라이드 3쪽).
+
+$$
+\begin{aligned}
+\max \quad & 4x + 5y \\
+\text{s.t.} \quad & x + 3y \le 10, \\
+& 3x + y \le 10, \\
+& x, y \ge 0.
+\end{aligned}
+$$
+
+이 LP의 실현 가능 영역은 아래 그림처럼 그릴 수 있습니다(슬라이드 4쪽).
+
+![Figure 25.1: 장난감 예제의 실현 가능 영역입니다(슬라이드 4 · 6 · 7쪽, 노트 Figure 25.1). 가로축이 $x$, 세로축이 $y$입니다. 검은 실선으로 둘러싸인 사각형이 선형 계획의 실현 가능 영역이며, 위쪽의 완만한 변은 $x + 3y = 10$, 오른쪽의 가파른 변은 $3x + y = 10$입니다. 빨간 점 13개는 선형 부등식과 정수 조건을 함께 만족하는 정수 계획의 실현 가능해로, 아래 줄부터 $y = 0$과 $y = 1$에 4개씩, $y = 2$에 3개, $y = 3$에 2개가 있습니다. 두 변이 만나는 꼭짓점의 작은 회색 사각형이 LP 최적해 $(5/2, 5/2)$이며, 이 점이 어떤 빨간 점과도 겹치지 않는다는 것이 LP와 정수 계획의 차이를 보여 줍니다.](./images/fig25_1_feasible_region.png)
+
+* 선형 계획은 **"쉽다(easy)"**고 알려져 있습니다. **타원체 방법(ellipsoid method)**이나 **내부점 방법(interior point method)**처럼 다항 시간(polynomial time) 알고리즘이 있기 때문입니다(노트 1절). 두 방법이 등장한 경위는 04 포스트 1.2절에, 내부점 방법 자체는 21–22 포스트에 있습니다.
+* 위 LP를 풀면 최적해는 두 직선 $x + 3y = 10$과 $3x + y = 10$의 교점인 $(x, y) = (5/2, 5/2)$입니다.
+
+그렇다면 **모든 성분이 정수인** 해를 원하면 어떻게 될까요(슬라이드 5쪽)? 위 LP에 정수 조건 $(x, y) \in \mathbb{Z}^2$을 추가하면 다음이 됩니다.
+
+$$
+\begin{aligned}
+\max \quad & 4x + 5y \\
+\text{s.t.} \quad & x + 3y \le 10, \\
+& 3x + y \le 10, \\
+& x, y \ge 0, \\
+& (x, y) \in \mathbb{Z}^2.
+\end{aligned}
+$$
+
+* 여기서 $\mathbb{Z}$는 정수 집합입니다. Figure 25.1의 빨간 점들이 바로 선형 부등식과 **정수 조건(integrality condition)**을 모두 만족하는 해들입니다(슬라이드 6쪽).
+* 이 문제를 **정수 계획(integer program)**이라 부르고, 목적함수와 나머지 제약이 모두 선형 함수로 주어지므로 **정수 선형 계획(integer linear program)**이라고도 부릅니다.
+
+슬라이드 6쪽은 여기서 질문을 하나 던집니다. 선형 계획의 최적해로부터 **정수 최적해(integral optimal solution)**를 찾아낼 수 있을까요?
+
+### 1.2 반올림 (Rounding)
+
+가장 먼저 떠오르는 시도는 LP 최적해의 각 성분을 **가장 가까운 정수로 반올림(rounding)**하는 것입니다(슬라이드 7쪽). 하지만 이 방법에는 몇 가지 문제가 있습니다. 슬라이드의 세 항목을 노트 1절의 설명과 함께 보면 다음과 같습니다.
+
+1. **반올림으로 얻는 정수해가 여러 개일 수 있습니다.** $5/2$는 $2$로도 $3$으로도 반올림할 수 있으므로 $(2,2), (2,3), (3,2), (3,3)$이 모두 후보가 됩니다. 변수가 $d$개이면 반올림으로 얻는 해는 최대 $2^d$개입니다.
+2. **반올림한 해의 실현 가능성을 보장할 수 없습니다.** 위 후보 가운데 $(2,2)$만 실현 가능하고, $(2,3), (3,2), (3,3)$은 모두 제약을 어깁니다.
+3. **더 중요하게는, 반올림한 해가 최적과 거리가 멀 수 있습니다.** 노트의 표현으로는 반올림 후보 목록 안에 최적해가 있으리라는 보장이 없습니다. 실제로 이 정수 계획의 최적해는 $(1, 3)$이며, 이는 $(5/2, 5/2)$의 어떤 반올림으로도 얻을 수 없는 점입니다.
+
+(보충) 목적함숫값으로 확인하면 $(1, 3)$은 $4 + 15 = 19$이고, 유일하게 실현 가능한 반올림 후보 $(2, 2)$는 $8 + 10 = 18$입니다.
+
+### 1.3 정수 계획법의 계산 복잡도 (Complexity of Integer Programming)
+
+::: {.callout-important}
+## 선형 계획 + 반올림 ≠ 정수 계획
+
+따라서 선형 계획에 반올림을 결합한다고 정수 계획이 풀리는 것은 **아닙니다**(슬라이드 8쪽).
+:::
+
+정수 계획이 어려운 이유를 슬라이드 8쪽은 다음과 같이 정리합니다.
+
+* 정수 계획법은 **NP-난해(NP-hard)**합니다. 따라서 $\mathrm{P} = \mathrm{NP}$가 아닌 한 다항 시간 알고리즘은 없을 것입니다.
+* 반면 선형 계획은 다항 시간에 풀 수 있습니다(타원체 방법과 내부점 방법).
+* 정수 계획법은 **충족 가능성 문제(Satisfiability)**나 **외판원 문제(Traveling Salesman Problem, TSP)** 같은 컴퓨터 과학의 어려운 문제들을 포함합니다.
+* 게다가 선형 계획은 볼록 최적화의 한 부류이지만, 정수 계획의 해 집합은 **이산적이어서 비볼록(non-convex)**입니다.
+
+이런 계산상의 어려움 때문에 정수 계획의 이산적 본성을 다루는 방법론이 필요하며, 슬라이드는 그 예로 **분지 한정법(branch-and-bound)**, **절단 평면(cutting-planes)**, **실현 가능성 펌프(feasibility pump)** 등을 듭니다. 노트는 이것이 정수 계획에 대한 이론과 실무 양면의 폭넓은 연구를 이끌었다고 덧붙입니다.
+
+### 1.4 정수 계획법의 역사 (History of Integer Programming)
+
+노트 1절에 따르면 정수 계획법은 Dantzig가 선형 계획을 위한 심플렉스 방법을 개발한 직후부터 긴 역사를 이어 왔고, 그 뒤로 조합 최적화를 위한 정수 계획 모형이 이론과 실무 양면에서 폭넓게 연구되었습니다. 슬라이드 9쪽은 그 출발점으로 선형 계획의 탄생(Kantorovich, 1939년 생산 계획 · Dantzig, 1947년 심플렉스 방법)을 두 사람의 사진과 함께 다시 보여 주는데, 이는 04 포스트 1.1절에서 같은 사진과 함께 다룬 내용입니다. 그 뒤의 정수 계획 역사는 다음과 같습니다.
+
+**외판원 문제의 정수 계획 (1954).** George B. Dantzig, D. Ray Fulkerson, Selmer M. Johnson은 1954년에 외판원 문제를 위한 정수 계획 정식화를 개발했습니다(슬라이드 10쪽). 노트는 이것이 오늘날 **분지 절단법(branch-and-cut)**이라 부르는 알고리즘의 선구였다고 설명하며, 두 논문(*Solution of a large scale traveling salesman problem*, Operations Research, 1954; *On a linear programming, combinatorial approach to the traveling salesman problem*, 1959)을 인용합니다.
+
+![Figure: 슬라이드 10쪽의 그림입니다. 위는 미국 지도 위에 49개 도시를 잇는 한 바퀴 순회를 그린 그림으로, 도시는 1–42의 숫자와 A–G의 일곱 글자로 표시되어 있고(42 + 7 = 49), 그림 아래에는 "The optimal tour of 49 cities"라는 제목이, 왼쪽 아래에는 이 순회의 길이가 조정된 단위를 마일로 환산해 12,345마일이라는 설명이 적혀 있습니다. 아래는 슬라이드가 "George B. Dantzig, D. Ray Fulkerson, and Selmer M. Johnson in 1954"라는 문장 아래에 나란히 실은 세 사람의 사진이며, 왼쪽 사진은 04 포스트에 실린 Dantzig 사진과 같은 이미지입니다. 지도와 사진 사이에 있던 그 문장 한 줄은 그림에서 지우고 본문으로 옮겼습니다. 슬라이드는 지도의 출처를 적지 않지만, 1954년의 외판원 문제 정수 계획 정식화를 소개하는 자리에 이 49개 도시의 최적 순회를 둡니다.](./images/figure06_tsp_49_cities_dantzig_fulkerson_johnson.png)
+
+**매칭 문제와 꽃 알고리즘 (1965).** Jack Edmonds는 1965년에 매칭 문제를 푸는 **꽃 알고리즘(blossom algorithm)**에 관한 중요한 논문(*Paths, trees, and flowers*, Canadian Journal of Mathematics)을 발표했습니다(슬라이드 11쪽). 노트는 이 알고리즘이 정수 계획에 기반한다고 설명합니다. 매칭 문제의 정수 계획 정식화는 2.1절에서 봅니다.
+
+![Figure: 슬라이드 11쪽에 실린 Jack Edmonds의 사진입니다. 슬라이드는 "정수 계획에 기반한 매칭 문제 알고리즘"이라는 소제목과 1965년 꽃 알고리즘 논문을 소개하는 문장 아래에 이 사진을 두어, 정수 계획에 기반한 매칭 알고리즘을 낸 인물을 소개합니다.](./images/figure07_jack_edmonds_photo.png)
+
+**1970–80년대와 1990–2000년대.** 1970년대와 1980년대에는 비즈니스 운영에서 생기는 이산 최적화 문제의 정수 계획 정식화를 개발하는 연구가 대단히 활발했습니다(슬라이드 12쪽). 1990년대와 2000년대에는 연구 공동체가 분지 한정 알고리즘 안에 구현할 수 있는 **범용 절단 평면(general purpose cutting-planes)** 기술을 발전시켰습니다. 여기서 "범용(general)"이란 그 절단 평면이 특정 정식화에만이 아니라 **임의의 정수 계획**에 작동한다는 뜻입니다.
+
+**Gomory의 절단 평면 알고리즘 (1958, 1963).** 범용 컷의 역사는 Ralph Gomory가 순수 정수 계획을 위한 **Gomory 분수 컷(Gomory's fractional cuts)**과 최초의 수렴하는 **절단 평면 알고리즘(cutting plane algorithm)**을 개발한 1958년으로 거슬러 올라갑니다(슬라이드 13쪽; 노트는 *Outline of an algorithm for integer solutions to linear programs*, Bulletin of the AMS, 1958을 인용합니다). 이후 1963년에 그는 혼합 정수 계획을 위한 **Gomory 혼합 정수 컷(Gomory's mixed integer cuts)**을 개발했습니다. 슬라이드와 노트 본문은 이 해를 1963년으로 적지만, 노트가 인용하는 문헌은 1960년 RAND 기술 보고서(*An algorithm for the mixed integer problem*, RM-2597)입니다. 그러나 1990년대 중반까지는 "Gomory 컷은 실무에서 쓸모없고, 주어진 문제의 조합적 구조를 활용해야 한다"는 것이 통념이었습니다.
+
+![Figure: 슬라이드 13쪽에 실린 Ralph Gomory의 사진입니다. 슬라이드는 1958년의 분수 컷과 최초의 수렴하는 절단 평면 알고리즘을 소개하는 문장과, 1963년의 혼합 정수 컷 및 1990년대 중반까지의 통념을 설명하는 두 문장 사이에 이 사진을 두어, 범용 절단 평면의 출발점이 된 인물을 소개합니다.](./images/figure08_ralph_gomory_photo.png)
+
+**Gomory 컷의 부활 (1993).** 1993년 여름, Sebastian Ceria와 Gérard Cornuéjols는 Gomory 혼합 정수 컷을 처음으로 성공적으로 구현해 Gomory 컷이 실제로 강력하다는 것을 보였습니다(슬라이드 14쪽; 노트는 Balas · Ceria · Cornuéjols · Natraj의 *Gomory cuts revisited*, 1996과 Cornuéjols의 *Revival of the Gomory cuts in the 1990's*, 2007을 인용합니다). 그 뒤 **분할 컷(split cuts)**, **이접 컷(disjunctive cuts)**, **혼합 정수 라운딩 컷(mixed-integer rounding cuts)** 등 다양한 범용 절단 평면이 제안 · 연구되었고, 이러한 발전이 CPLEX나 Gurobi 같은 현대 정수 계획 소프트웨어로 이어졌습니다.
+
+![Figure: 슬라이드 14쪽에 나란히 실린 사진 두 장입니다. 왼쪽은 마이크를 들고 말하는 한 사람의 사진이고, 오른쪽은 잔을 들어 올린 사람을 포함해 여러 사람이 행사장에 앉아 있는 사진입니다. 슬라이드는 1993년 여름 Sebastian Ceria와 Gérard Cornuéjols가 Gomory 혼합 정수 컷을 처음 성공적으로 구현했다는 문장 아래에 이 두 사진을 두지만, 사진 속 인물이 각각 누구인지는 적지 않습니다.](./images/figure09_ceria_cornuejols_photos.png)
+
+## 2. 정수 계획 정식화 예시 (Some Integer Programming Formulations)
+
+정수 계획을 형식적으로 정의하기 전에, 조합 최적화 · 머신러닝 · 데이터 기반 의사결정에서 등장하는 흥미로운 정수 계획 모형 몇 가지를 먼저 살펴봅니다(노트 2절).
+
+### 2.1 이분 매칭 (Bipartite Matching)
+
+**이분 그래프(bipartite graph)**란 다음 조건을 만족하는 그래프 $G = (V, E)$입니다(슬라이드 15쪽).
+
+* 정점 집합 $V$가 두 집합 $V_1$과 $V_2$로 분할되고,
+* 모든 간선 $e \in E$가 이 분할을 가로지릅니다. 즉 $e$의 한쪽 끝은 $V_1$에, 다른 쪽 끝은 $V_2$에 있습니다.
+
+**매칭(matching)**은 공통 정점을 갖지 않는 간선들의 집합입니다.
+
+![Figure 25.2: 정점 7개(한쪽 3개, 다른 쪽 4개)로 이루어진 이분 그래프와 그 위의 매칭입니다(슬라이드 15쪽, 노트 Figure 25.2). 왼쪽 그림은 빨간 정점 3개와 파란 정점 4개 사이를 잇는 간선 8개로 이루어진 이분 그래프 전체이며, 모든 간선이 빨간 정점과 파란 정점을 하나씩 잇습니다. 오른쪽 그림은 같은 그래프에서 초록색으로 굵게 강조한 간선 3개가 하나의 매칭을 이룬다는 것을 보여 줍니다. 초록 간선 세 개는 빨간 정점 세 개에 하나씩, 서로 다른 파란 정점 세 개에 하나씩 닿아 어떤 정점도 공유하지 않으며, 파란 정점 하나는 매칭되지 않은 채 남습니다.](./images/fig25_2_bipartite_matching.png)
+
+각 간선 $e \in E$에 가중치 $w_e$가 있다고 합시다(슬라이드 16쪽). 간선 집합 $F$의 가중치는 그 안의 간선 가중치의 합 $\sum_{e \in F} w_e$로 정의합니다.
+
+* **매칭 문제(matching problem)**는 **가중치가 최대인 매칭**을 찾는 문제입니다.
+* 매칭 문제는 **경매(auctions)**와 **스케줄링(scheduling)** 등 수많은 응용을 가집니다.
+
+매칭 문제는 다음 정수 계획으로 정식화됩니다(슬라이드 17쪽).
+
+$$
+\begin{aligned}
+\min \quad & \sum_{e \in E} w_e x_e \\
+\text{s.t.} \quad & \sum_{e \in \delta(v)} x_e \le 1, \quad \forall v \in V, \\
+& x_e \in \{0, 1\}, \quad \forall e \in E,
+\end{aligned}
+$$
+
+여기서 정점 $v \in V$에 대해 $\delta(v) = \{ e \in E : e\text{의 한쪽 끝이 } v \}$는 $v$에 닿는 간선들의 집합입니다.
+
+* **해석:** 결정 변수 $x_e \in \{0,1\}$은 간선 $e$를 매칭에 넣을지($x_e = 1$) 여부를 나타냅니다. 제약 $\sum_{e \in \delta(v)} x_e \le 1$은 "각 정점에 닿는 간선 가운데 많아야 하나만 고른다"는 조건으로, 공통 정점이 없다는 매칭의 정의를 그대로 옮긴 것입니다.
+
+> **참고 (목적함수의 방향):** 슬라이드와 노트는 목적함수를 $\min \sum_{e} w_e x_e$로 적지만, 바로 앞에서 매칭 문제를 "가중치가 최대인 매칭을 찾는 문제"로 정의했으므로 뜻에 맞는 것은 $\max \sum_{e} w_e x_e$입니다. (보충) 모든 $w_e \ge 0$일 때 최소화는 $x = 0$이라는 자명한 해를 줍니다. 이 포스트는 원문 표기를 그대로 옮기되, 의미상으로는 최대화 문제로 읽습니다.
+
+슬라이드 17–18쪽은 이 정식화의 성질을 다음과 같이 설명합니다.
+
+* 이 정수 계획은 $G$가 **이분 그래프가 아니어도** 매칭 문제의 타당한(valid) 정식화입니다.
+* $G$가 이분 그래프이면, 정수 제약 $x_e \in \{0,1\}$ $(e \in E)$을 $0 \le x_e \le 1$, 곧 $x_e \in [0,1]$로 바꿔도 된다는 것을 나중에 보게 됩니다. 다시 말해 다음 **선형 계획**이 이분 매칭 문제를 풉니다.
+
+$$
+\begin{aligned}
+\min \quad & \sum_{e \in E} w_e x_e \\
+\text{s.t.} \quad & \sum_{e \in \delta(v)} x_e \le 1, \quad \forall v \in V, \\
+& 0 \le x_e \le 1, \quad \forall e \in E.
+\end{aligned}
+$$
+
+이렇게 정수 제약을 연속 제약으로 바꾼 선형 계획을 원래 정수 계획의 **LP 완화(LP relaxation)**라 부릅니다. LP 완화가 언제 정수 최적해를 계산해 주는지 궁금해질 수 있는데, 이는 항상 성립하는 것은 아니며, 강의는 LP 완화가 주어진 정수 계획과 동치가 되는 **충분조건**을 나중에 공부한다고 예고합니다(슬라이드 18쪽).
+
+### 2.2 희소 회귀 (Sparse Regression)
+
+$(x^1, y^1), \dots, (x^n, y^n)$을 데이터 점 $n$개라 하고, $x$는 **특징(feature)** 벡터, $y$는 **반응(response)** 변수라 합시다(슬라이드 19쪽). 이 절의 $x, y$는 1장의 두 변수나 3장 이후의 정수 변수 · 연속 변수와 다른, 데이터를 가리키는 기호입니다. 우리는 데이터로부터 선형 모델 $y = \beta^\top x$를 추론하려 하며, **평균 제곱 오차(mean squared error, MSE)**는
+
+$$
+\frac{1}{n} \sum_{i=1}^{n} \left( y^i - \beta^\top x^i \right)^2
+$$
+
+입니다. 타당한 $\beta$를 찾으려면 보통 $\text{MSE} + \text{Regularization}$을 최소화합니다.
+
+**$\ell_0$ 정규화.** **희소 회귀(sparse regression)**는 정규화 항으로 $\ell_0$ 항을 쓰는 경우입니다(슬라이드 20쪽).
+
+$$
+\|\beta\|_0 = \left| \{ \beta_i : \beta_i \ne 0 \} \right|,
+$$
+
+즉 $\beta$의 **0이 아닌 성분의 개수**입니다. 슬라이드의 집합 표기는 값의 집합처럼 읽히지만, 뜻은 바로 뒤의 설명대로 0이 아닌 성분의 개수, 곧 $|\{ i : \beta_i \ne 0 \}|$입니다. 따라서 우리가 푸는 문제는
+
+$$
+\min_{\beta} \quad \frac{1}{n} \sum_{i=1}^{n} \left( y^i - \beta^\top x^i \right)^2 + \lambda \|\beta\|_0
+$$
+
+이고, $\lambda$는 페널티 모수입니다. $\ell_0$ 정규화 항은 **비볼록**이며, 실은 **조합적(combinatorial)**입니다.
+
+**Big-M 재정식화.** 다음은 이 문제와 동치인 재정식화입니다(슬라이드 21쪽). 충분히 큰 $M > 0$에 대해
+
+$$
+\begin{aligned}
+\min \quad & \frac{1}{n} \sum_{i=1}^{n} \left( y^i - \beta^\top x^i \right)^2 + \lambda \sum_{j \in [d]} z_j \\
+\text{s.t.} \quad & -M z_j \le \beta_j \le M z_j, \quad \forall j \in [d], \\
+& z_j \in \{0, 1\}, \quad \forall j \in [d].
+\end{aligned}
+$$
+
+여기서 $d$는 $\beta$의 차원(특징의 개수)이고 $[d] = \{1, \dots, d\}$입니다. (보충) 이 재정식화가 원래 문제와 같은 이유는 다음과 같습니다.
+
+* 각 좌표 $j$마다 이진 변수 $z_j$를 두어, $z_j = 0$이면 제약이 $0 \le \beta_j \le 0$, 곧 $\beta_j = 0$을 강제합니다.
+* $z_j = 1$이면 제약은 $-M \le \beta_j \le M$이 되어, $M$이 충분히 크면 사실상 $\beta_j$를 묶지 않습니다.
+* 목적함수의 $\lambda \sum_j z_j$ 항 때문에($\lambda > 0$) 최적해에서는 $\beta_j \ne 0$인 좌표에만 $z_j = 1$을 두게 되므로, $\sum_j z_j$가 0이 아닌 성분의 개수 $\|\beta\|_0$과 같아집니다.
+
+계수 $M$을 흔히 **big-M**이라 부릅니다. 노트 2.2절은 이 정식화의 성질을 다음과 같이 설명합니다.
+
+* 이 정수 계획 정식화의 **계산 가능성(computational tractability)**은 $M$의 값에 크게 좌우됩니다.
+* $M$이 크면 제약 $-M z_j \le \beta_j \le M z_j$가 너무 느슨해집니다.
+* 그렇다고 $M$을 임의로 작게 잡을 수는 없습니다. 그러면 정식화가 타당하지 않게 되기 때문입니다.
+* 이 정식화를 개선하는 여러 기법이 개발되어 왔습니다.
+
+## 3. 정수 계획 정식화 (Integer Programming Formulation)
+
+이제 정수 계획 문제를 형식적으로 정의합니다(노트 3절).
+
+### 3.1 순수 정수 선형 계획 (Pure Integer Linear Program)
+
+**순수 정수 선형 계획(pure integer linear program)**은 다음 꼴의 최적화 문제입니다(슬라이드 22쪽).
+
+$$
+\begin{aligned}
+\max \quad & c^\top x \\
+\text{s.t.} \quad & Ax \le b, \\
+& x \in \mathbb{Z}^d.
+\end{aligned} \tag{25.1}
+$$
+
+* $c \in \mathbb{R}^d$이고, $A$는 행이 $a_1^\top, \dots, a_m^\top$인 $m \times d$ 행렬, $b \in \mathbb{R}^m$은 성분이 $b_1, \dots, b_m$인 벡터입니다. 곧 $Ax \le b$는 선형 부등식 $a_1^\top x \le b_1, \dots, a_m^\top x \le b_m$으로 이루어집니다.
+* $\mathbb{Z}^d$는 모든 성분이 정수인 $d$차원 벡터의 집합입니다.
+* $A, b, c$는 **유리수**라고 가정합니다. 즉 $A \in \mathbb{Q}^{m \times d}$, $b \in \mathbb{Q}^m$, $c \in \mathbb{Q}^d$입니다.
+
+슬라이드 23쪽은 용어를 정리합니다.
+
+* 모든 성분이 정수인 벡터 $x$를 **정수 벡터(integral)**라 하고, $x \in \mathbb{Z}^d$를 **정수 제약(integrality constraint)**이라 부릅니다.
+* 모든 변수가 정수로 제한되므로 (25.1)을 **순수(pure)** 정수 선형 계획이라 부릅니다.
+* 많은 응용에서 결정 변수가 비음(nonnegative)이어야 하는데, 이 경우 $x \ge 0$이 $Ax \le b$에 포함되어 있다고 둘 수 있습니다.
+
+### 3.2 혼합 정수 선형 계획 (Mixed Integer Linear Program)
+
+의사결정 문제에는 정수 값의 결정과 함께 분수 값(연속 값)의 결정이 섞여 있을 수도 있습니다(슬라이드 24쪽). 이런 문제를 모델링하기 위해 혼합 정수 선형 계획을 정의합니다.
+
+::: {.callout-note}
+## 혼합 정수 선형 계획 (MIP 또는 MILP)
+
+$$
+\begin{aligned}
+\max \quad & c^\top x + h^\top y \\
+\text{s.t.} \quad & Ax + Gy \le b, \\
+& x \in \mathbb{Z}^d, \ y \in \mathbb{R}^p,
+\end{aligned} \tag{25.2}
+$$
+
+여기서 $A, b, c, G, h$는 적절한 차원의 유리수 성분 벡터 · 행렬입니다. 슬라이드는 이 문제를 (MILP)라 부릅니다.
+:::
+
+* 제약 $y \in \mathbb{R}^p$는 흔히 생략합니다(슬라이드 25쪽).
+* 연속 변수가 없을 때, 즉 $p = 0$이면 (25.2)는 순수 정수 선형 계획 (25.1)이 됩니다.
+* 이 강의에서는 앞으로 혼합 정수 선형 계획을 단순히 **정수 계획(integer program)**이라 부릅니다.
+
+### 3.3 실현 가능 영역 (Feasible Region)
+
+(25.2)의 **실현 가능 영역(feasible region)** 또는 **해 집합(solution set)**은 선형 제약과 정수 제약을 함께 만족하는 해들의 집합입니다(슬라이드 26쪽).
+
+$$
+S = \left\{ (x, y) \in \mathbb{Z}^d \times \mathbb{R}^p : Ax + Gy \le b \right\}.
+$$
+
+이런 꼴의 집합 $S$를 **혼합 정수 선형 집합(mixed integer linear set)**이라 부릅니다.
+
+### 3.4 완화 (Relaxation)
+
+중요한 개념이 **완화(relaxation)**입니다(슬라이드 27쪽). (25.2)의 **선형 계획 완화(linear programming relaxation)**, 곧 **LP 완화**는 정수 제약을 풀어 버린 같은 최적화 문제입니다.
+
+$$
+\begin{aligned}
+\max \quad & c^\top x + h^\top y \\
+\text{s.t.} \quad & Ax + Gy \le b.
+\end{aligned} \tag{25.3}
+$$
+
+슬라이드 28쪽은 이 개념을 집합으로 넓힙니다.
+
+* LP 완화는 정의상 하나의 **선형 계획**입니다.
+* 완화라는 개념은 실현 가능 영역 자체에도 적용됩니다. 집합 $S_0$가 $S \subseteq S_0$를 만족하면, $S_0$를 실현 가능 영역 $S$의 **완화**라 부릅니다.
+* 따라서 LP 완화 (25.3)의 실현 가능 영역
+
+  $$
+  P = \left\{ (x, y) \in \mathbb{R}^d \times \mathbb{R}^p : Ax + Gy \le b \right\}
+  $$
+
+  는 $S$의 완화입니다.
+* $S \subseteq P'$이기만 하면, 다른 선형 부등식 체계로 정의한
+
+  $$
+  P' = \left\{ (x, y) \in \mathbb{R}^d \times \mathbb{R}^p : A'x + G'y \le b' \right\}
+  $$
+
+  를 완화로 삼을 수도 있습니다.
+
+**예제 25.1 (Example 25.1).** 1.1절의 장난감 예제를 다시 봅시다(슬라이드 29쪽). 정수 계획
+
+$$
+\begin{aligned}
+\max \quad & 4x + 5y \\
+\text{s.t.} \quad & x + 3y \le 10, \quad 3x + y \le 10, \\
+& x, y \ge 0, \quad (x, y) \in \mathbb{Z}^2
+\end{aligned}
+$$
+
+의 LP 완화는 정수 조건 $(x, y) \in \mathbb{Z}^2$만 뺀 1.1절의 첫 선형 계획입니다. 또한 집합 $\{ (x,y) \in \mathbb{R}^2_+ : x + 3y \le 10, \ 3x + y \le 10 \}$은 정수 집합 $\{ (x,y) \in \mathbb{Z}^2_+ : x + 3y \le 10, \ 3x + y \le 10 \}$의 완화입니다. 여기서 $\mathbb{R}_+$는 음이 아닌 실수의 집합, $\mathbb{Z}_+$는 음이 아닌 정수의 집합입니다. Figure 25.1로 말하면, 검은 사각형이 빨간 점 13개의 완화입니다.
+
+## 4. 볼록 껍질과 선형 계획으로의 환원 (Convex Hull and Reduction to Linear Programming)
+
+### 4.1 혼합 정수 선형 집합의 볼록 껍질 (Convex Hull of a Mixed Integer Linear Set)
+
+정수 계획 (25.2)의 실현 가능 영역 $S$를 잡고, 그 **볼록 껍질(convex hull)**을 생각합니다(슬라이드 30쪽).
+
+$$
+\operatorname{conv}(S) = \operatorname{conv} \left\{ (x, y) \in \mathbb{Z}^d \times \mathbb{R}^p : Ax + Gy \le b \right\}.
+$$
+
+볼록 껍질은 01 포스트의 정의 1.3대로 $S$의 점들의 볼록 결합 전체이며, $S$를 감싸는 가장 작은 볼록 집합으로 생각할 수 있습니다. 슬라이드 30쪽은 이 집합에 대해 다음 정리를 소개합니다.
+
+::: {.callout-note}
+## Meyer의 정리 (Meyer's Theorem)
+
+(자료 $A, G, b$가 유리수인 (25.2)에 대해) 다음을 만족하는 유리수 선형 부등식 체계 $A'x + G'y \le b'$이 **존재**한다.
+
+$$
+\operatorname{conv}(S) = \left\{ (x, y) \in \mathbb{R}^d \times \mathbb{R}^p : A'x + G'y \le b' \right\}.
+$$
+:::
+
+* 즉 $\operatorname{conv}(S)$는 유리수 선형 부등식으로 정확히 기술되는 **다면체(polyhedron)**입니다(다면체의 정의는 03 포스트).
+* 노트는 이 정리의 출처로 Meyer의 *On the existence of optimal solutions to integer and mixed-integer programming problems*(Mathematical Programming, 1974)를 인용하며, 슬라이드와 노트 모두 증명은 싣지 않습니다.
+
+### 4.2 선형 계획으로의 환원 (Reduction to Linear Programming)
+
+::: {.callout-note}
+## 보조정리 25.2 (Lemma 25.2)
+
+실현 가능 영역이 $S \subseteq \mathbb{Z}^d \times \mathbb{R}^p$로 주어진 정수 계획 (25.2)는 다음을 만족한다.
+
+$$
+\max \left\{ c^\top x + h^\top y : (x,y) \in S \right\} = \max \left\{ c^\top x + h^\top y : (x,y) \in \operatorname{conv}(S) \right\}.
+$$
+
+또한 $c^\top x + h^\top y$의 상한(supremum)이 $S$ 위에서 달성되는 것과 $\operatorname{conv}(S)$ 위에서 달성되는 것은 동치이다.
+:::
+
+여기서 $\max$는 달성 여부와 상관없는 상한의 뜻으로 쓰였습니다. 두 번째 문장이 달성 여부를 따로 묻기 때문입니다. 슬라이드 31쪽은 보조정리만 적고 32쪽을 비워 두었으며, 아래 증명은 노트 4절의 것입니다.
+
+**증명 (1) $\le$ 방향.** $S \subseteq \operatorname{conv}(S)$이므로 더 큰 집합 위에서 최대화한 값이 더 크거나 같습니다.
+
+$$
+\max \{ c^\top x + h^\top y : (x,y) \in S \} \le \max \{ c^\top x + h^\top y : (x,y) \in \operatorname{conv}(S) \}.
+$$
+
+**(2) $\ge$ 방향.** $z^\ast = \max \{ c^\top x + h^\top y : (x,y) \in S \}$라 하고, $z^\ast$가 유한하다고 둡니다(노트는 "그렇게 가정할 수 있다"고만 적습니다). 반공간
+
+$$
+H = \left\{ (x, y) \in \mathbb{R}^d \times \mathbb{R}^p : c^\top x + h^\top y \le z^\ast \right\}
+$$
+
+을 생각합니다.
+
+* $z^\ast$의 정의에 따라 $S \subseteq H$입니다.
+* $H$는 볼록이므로 $\operatorname{conv}(S) \subseteq H$입니다. (보충) $S$의 점들의 볼록 결합은 볼록 집합 $H$를 벗어나지 않기 때문입니다.
+* 따라서 $\operatorname{conv}(S)$ 위의 최댓값도 $z^\ast$를 넘지 않고, (1)과 합쳐 등식이 성립합니다.
+
+**(3) 달성 가능성의 동치.** 먼저 상한이 $(\bar{x}, \bar{y}) \in S$에서 달성된다고 합시다. 그러면 $S$ 위의 최댓값은 $c^\top \bar{x} + h^\top \bar{y}$이고, $(\bar{x}, \bar{y}) \in \operatorname{conv}(S)$이며 (1)–(2)에서 두 최댓값이 같으므로 $\operatorname{conv}(S)$ 위의 최댓값도 $(\bar{x}, \bar{y})$에서 달성됩니다.
+
+반대로 상한이 $(\bar{x}, \bar{y}) \in \operatorname{conv}(S)$에서 달성된다고 합시다. 볼록 껍질의 정의에 따라 이 점은 $S$의 점 $n$개 $(x^1, y^1), \dots, (x^n, y^n)$의 볼록 결합으로 쓸 수 있습니다. 이 점들도 $\operatorname{conv}(S)$에 속하므로 모든 $i$에 대해 $c^\top x^i + h^\top y^i \le c^\top \bar{x} + h^\top \bar{y}$입니다. 또한 어떤 $\lambda_1, \dots, \lambda_n > 0$, $\sum_{i \in [n]} \lambda_i = 1$에 대해 다음이 성립합니다(노트는 합의 첨자를 $i \in [d]$로 적었으나 $i \in [n]$의 오기입니다).
+
+$$
+\begin{aligned}
+c^\top \bar{x} + h^\top \bar{y}
+&= \sum_{i=1}^n \lambda_i \left( c^\top x^i + h^\top y^i \right) \\
+&\le \sum_{i=1}^n \lambda_i \left( c^\top \bar{x} + h^\top \bar{y} \right) = c^\top \bar{x} + h^\top \bar{y}.
+\end{aligned}
+$$
+
+양 끝이 같으므로 부등식은 모두 등식이고, 모든 $i \in [n]$에 대해 $c^\top x^i + h^\top y^i = c^\top \bar{x} + h^\top \bar{y}$입니다. 즉 볼록 결합에 참여한 $S$의 점들이 모두 최적해이므로, $S$ 위에서도 상한이 달성됩니다. $\blacksquare$
+
+> **보충:** (3)의 마지막 단계는 "양의 가중치로 가중 평균한 값이 각 항의 상한과 같으려면 모든 항이 그 상한과 같아야 한다"는 사실에 기대고 있습니다. $\lambda_i > 0$이 모두 양수라는 조건이 여기서 쓰입니다.
+
+### 4.3 NP-난해성과 모순되지 않는 이유 (Reduction to Linear Programming)
+
+보조정리 25.2에 따라 정수 계획 (25.2)를 푸는 것은 볼록 껍질 $\operatorname{conv}(S)$ 위에서 최적화하는 것과 같고, Meyer의 정리는 $\operatorname{conv}(S)$가 유리수 선형 부등식 체계로 기술된다고 말합니다. 따라서 (MILP)는 어떤 유리수 $A', G', b'$에 대한 선형 계획
+
+$$
+\max \left\{ c^\top x + h^\top y : A'x + G'y \le b' \right\}
+$$
+
+과 동치입니다(슬라이드 33쪽). 이런 의미에서 노트는 "정수 계획법은 선형 계획법으로 환원된다"고 말합니다.
+
+그렇다면 정수 계획법은 NP-난해하고 선형 계획법은 클래스 P에 속한다는 1.3절의 논의와 **모순되지 않을까요?**
+
+::: {.callout-important}
+## 답은 "아니오"입니다
+
+Meyer의 정리는 그러한 선형 체계의 **존재**를 보일 뿐입니다. 실제로 $S$의 볼록 껍질을 주는 선형 체계를 **계산하는 일은 일반적으로 어렵습니다**(슬라이드 33쪽, 노트 4절).
+:::
+
+## 5. 2차원 혼합 정수 선형 집합 (Two-dimensional Mixed Integer Linear Set)
+
+마지막으로, 볼록 껍질을 실제로 구할 수 있는 가장 단순한 예를 봅니다. 먼저 그 도구인 유효 부등식을 정의합니다.
+
+### 5.1 유효 부등식 (Valid Inequalities)
+
+::: {.callout-note}
+## 유효 부등식 (Valid Inequality)
+
+집합 $C \subseteq \mathbb{R}^d$가 주어졌을 때, $a \in \mathbb{R}^d$, $b \in \mathbb{R}$인 부등식 $a^\top x \le b$가
+
+$$
+C \subseteq \left\{ x \in \mathbb{R}^d : a^\top x \le b \right\}
+$$
+
+를 만족하면, 이 부등식이 $C$에 대해 **유효(valid)**하다, 또는 $C$에 대한 **유효 부등식(valid inequality)**이라고 한다.
+:::
+
+* 말로 풀면, $a^\top x \le b$가 $C$에 유효하다는 것은 $C$의 **모든** 점 $x$가 그 부등식을 만족한다는 뜻입니다(슬라이드 34쪽).
+* 집합 $\{ x \in \mathbb{R}^d : a^\top x \le b \}$를 **반공간(half-space)**, 집합 $\{ x \in \mathbb{R}^d : a^\top x = b \}$를 **초평면(hyperplane)**이라 부릅니다.
+
+![Figure 25.4: 반공간(왼쪽)과 초평면(오른쪽)입니다(슬라이드 35쪽, 노트 Figure 25.4). 두 그림 모두 회색 가로 · 세로선이 좌표축이고, 빨간색이 해당 집합입니다. 왼쪽의 오른쪽 아래로 내려가는 가는 빨간 직선이 $a^\top x = b$이고, 그 왼쪽 아래를 채운 빨간 빗금이 부등식 $a^\top x \le b$를 만족하는 점 전체, 곧 경계선 한쪽의 2차원 영역 전체인 반공간입니다. 오른쪽의 굵은 빨간 직선 하나는 등식 $a^\top x = b$를 만족하는 점들의 집합인 초평면으로, 반공간의 경계에 해당하는 한 차원 낮은 집합입니다.](./images/fig25_4_halfspace_hyperplane.png)
+
+### 5.2 2차원 혼합 정수 선형 집합 (Two-dimensional Mixed Integer Linear Set)
+
+다음 혼합 정수 선형 집합을 생각합니다(슬라이드 36쪽, 노트 5절).
+
+$$
+S = \{ (x, y) \in \mathbb{Z} \times \mathbb{R}_+ : x - y \le \beta \} \tag{25.4}
+$$
+
+여기서 $\beta \in \mathbb{R}$이고, $x$는 정수, $y$는 음이 아닌 실수입니다. 이 집합의 LP 완화는 두 부등식 $y \ge 0$과 $x - y \le \beta$로 정의되는
+
+$$
+P = \{ (x, y) \in \mathbb{R} \times \mathbb{R}_+ : x - y \le \beta \}
+$$
+
+입니다. 노트는 이 절의 목표를 "$S$의 볼록 껍질을 특징짓는 것"이라고 밝힙니다.
+
+![Figure 25.3: 2차원 혼합 정수 집합 $S$와 그 LP 완화 $P$입니다(슬라이드 36쪽, 노트 Figure 25.3). 가로축은 정수 변수 $x$, 세로축은 음이 아닌 실수 변수 $y$이며, 가로축 위의 빨간 눈금은 $\lfloor\beta\rfloor-1$, $\lfloor\beta\rfloor$, $\lfloor\beta\rfloor+1$, $\lfloor\beta\rfloor+2$의 위치입니다(그림 맨 오른쪽 눈금의 $\lfloor\beta\rfloor+1$은 $\lfloor\beta\rfloor+2$의 오기입니다). 검은 눈금 $\beta$는 $\lfloor\beta\rfloor$와 $\lfloor\beta\rfloor+1$ 사이에 있습니다. 빨간 세로 반직선들이 $S$로, $x \le \lfloor\beta\rfloor$인 정수에서는 가로축($y = 0$)부터 위로 뻗고, $x \ge \lfloor\beta\rfloor+1$인 정수에서는 대각선 위의 점 $y = x - \beta$에서 시작합니다. $\beta$에서 오른쪽 위로 올라가는 검은 대각선은 $x - y = \beta$이며, 가로축 위쪽이면서 이 대각선의 왼쪽 위인 영역 전체가 $P$입니다. 정수 조건 때문에 $S$가 이산적인 세로 반직선들의 합집합으로 쪼개진다는 것을 보여 줍니다.](./images/fig25_3_S_and_P.png)
+
+### 5.3 핵심 유효 부등식 (Lemma 25.3)
+
+::: {.callout-note}
+## 보조정리 25.3 (Lemma 25.3)
+
+$f = \beta - \lfloor \beta \rfloor$를 $\beta$의 **소수부(fractional part)**라 하자. 그러면 부등식
+
+$$
+x - \frac{1}{1 - f}\, y \le \lfloor \beta \rfloor \tag{25.5}
+$$
+
+은 모든 $(x, y) \in S$에 대해 성립한다. 즉 이 부등식은 $S$에 대한 유효 부등식이다.
+:::
+
+슬라이드 37쪽과 38쪽은 같은 보조정리를 보이며, 증명은 노트 5절에 있습니다.
+
+**증명.** $(x, y) \in S$라 합시다. $x$는 정수이므로 $x \le \lfloor \beta \rfloor$이거나 $x \ge \lfloor \beta \rfloor + 1$입니다.
+
+* **$x \le \lfloor \beta \rfloor$인 경우.** $y \ge 0$이므로 $x - \frac{1}{1-f} y \le x \le \lfloor \beta \rfloor$가 성립합니다.
+* **$x \ge \lfloor \beta \rfloor + 1$인 경우.** 어떤 정수 $k \ge 1$에 대해 $x = \lfloor \beta \rfloor + k$입니다. $\beta = \lfloor\beta\rfloor + f$이므로 $x - y \le \beta$에서 $y \ge k - f$가 나오고, 따라서
+
+  $$
+  x - \frac{1}{1-f}\, y \le \lfloor \beta \rfloor + k - \frac{k - f}{1 - f} = \lfloor \beta \rfloor - \frac{(k-1)f}{1 - f} \le \lfloor \beta \rfloor
+  $$
+
+  입니다. (보충) 가운데 등식은 $k - \frac{k-f}{1-f} = \frac{k(1-f) - (k-f)}{1-f} = \frac{-(k-1)f}{1-f}$이고, 마지막 부등식은 $k \ge 1$, $0 \le f < 1$이어서 $\frac{(k-1)f}{1-f} \ge 0$이기 때문입니다. $\blacksquare$
+
+(보충) 둘째 경우에 $y$의 하한 $k - f$를 대입한 이유는, $y$가 커질수록 좌변 $x - \frac{1}{1-f}y$가 작아지기 때문입니다. 좌변을 가장 크게 만드는 $y$에서도 $\lfloor\beta\rfloor$ 이하이면 충분합니다.
+
+**등호가 성립하는 점.** 부등식 (25.5)는 다음 두 점에서 등호로 성립합니다(노트 5절).
+
+$$
+(x, y) = (\lfloor \beta \rfloor, 0), \qquad (x, y) = (\lfloor \beta \rfloor + 1, 1 - f).
+$$
+
+(보충) 대입하면 첫 점은 $\lfloor\beta\rfloor - 0$, 둘째 점은 $\lfloor\beta\rfloor + 1 - \frac{1-f}{1-f} = \lfloor\beta\rfloor$입니다. 같은 말로, 직선 $x - \frac{1}{1 - f} y = \lfloor \beta \rfloor$는 두 점 $(\lfloor \beta \rfloor, 0)$과 $(\lfloor \beta \rfloor + 1, 1 - f)$를 지납니다. 두 점은 각각 정수 직선 $x = \lfloor\beta\rfloor$와 $x = \lfloor\beta\rfloor+1$ 위에 놓인 $S$의 반직선의 시작점입니다.
+
+![Figure 25.5: 혼합 정수 집합 $S$에 대한 유효 부등식 (25.5)입니다(슬라이드 37쪽, 노트 Figure 25.5). 축과 빨간 반직선 · 눈금은 Figure 25.3과 같습니다(맨 오른쪽 눈금은 역시 $\lfloor\beta\rfloor+2$의 오기). 검은 대각선은 LP 완화의 경계 $x - y = \beta$이고, $\lfloor\beta\rfloor$에서 시작하는 더 완만한 초록 직선이 새 유효 부등식 $x - \frac{1}{1-f}y \le \lfloor\beta\rfloor$의 경계입니다. 초록 직선은 $(\lfloor\beta\rfloor, 0)$과, $x = \lfloor\beta\rfloor+1$의 반직선이 시작하는 점 $(\lfloor\beta\rfloor+1, 1-f)$를 지나며, 그 오른쪽에서는 검은 대각선 아래에 놓입니다. 그래서 초록 부등식은 $P$ 가운데 세 점 $(\lfloor\beta\rfloor, 0)$, $(\beta, 0)$, $(\lfloor\beta\rfloor+1, 1-f)$를 꼭짓점으로 하는 삼각형, 곧 빨간 반직선이 하나도 지나지 않는 부분을 잘라 내어 더 조밀한 완화를 만듭니다.](./images/fig25_5_valid_inequality.png)
+
+**MIR 컷과의 관계.** 슬라이드 37쪽과 노트는 나중에 보게 될 Nemhauser와 Wolsey의 **혼합 정수 라운딩(mixed integer rounding, MIR) 컷**이 혼합 정수 선형 집합 (25.4)에 유효한 이 부등식 (25.5)를 바탕으로 얻어진다고 예고합니다. 슬라이드는 연도를 1993으로 적지만, 노트가 인용하는 문헌은 *A recursive procedure to generate all cuts for 0-1 mixed integer programs*(Mathematical Programming, 1990)입니다.
+
+### 5.4 볼록 껍질 (Convex Hull of $S$)
+
+사실 부등식 (25.5)에 $y \ge 0$과 $x - y \le \beta$를 더하면 $S = \{(x, y) \in \mathbb{Z} \times \mathbb{R}_+ : x - y \le \beta\}$의 볼록 껍질이 정확히 기술됩니다(슬라이드 39쪽).
+
+::: {.callout-note}
+## 명제 (Proposition)
+
+$$
+\operatorname{conv}(S) = \left\{ (x, y) \in \mathbb{R} \times \mathbb{R}_+ : x - y \le \beta, \ x - \frac{1}{1 - f}\, y \le \lfloor \beta \rfloor \right\}.
+$$
+:::
+
+이 명제는 노트에는 없고 슬라이드 39–42쪽에만 있으며, 슬라이드는 증명을 글로 적지 않고 우변 집합의 점 $(\bar{x}, \bar{y})$가 놓인 위치에 따른 세 경우의 그림(40–42쪽)만 보여 줍니다. 우변 집합을 $Q$라 쓰면, 그림들과 연결 단계는 다음과 같이 읽힙니다.
+
+* (보충) $S \subseteq Q$는 $S$의 정의와 보조정리 25.3에서 바로 나오고, $Q$는 반공간들의 교집합이라 볼록이므로 $\operatorname{conv}(S) \subseteq Q$입니다.
+* 반대 방향에 대해 세 그림은 $Q$의 점 $(\bar{x}, \bar{y})$를 지나는 파란 선분을 하나씩 그리는데, 그 두 끝점은 이웃한 두 정수 $x$ 위의 빨간 반직선, 곧 $S$ 위에 놓여 있습니다. 이렇게 그린 대로라면 $(\bar{x}, \bar{y})$는 $S$의 두 점의 볼록 결합이므로 $\operatorname{conv}(S)$에 속합니다. 슬라이드는 두 끝점이 일반적으로 $S$에 속한다는 것을 식으로 보이지 않으며, 이 포스트도 그 증명을 덧붙이지 않습니다.
+* (보충) 슬라이드의 세 경우는 부등호가 모두 엄격해서 $\bar{x} = \lfloor\beta\rfloor$, $\bar{x} = \lfloor\beta\rfloor + 1$은 빠져 있습니다. 이때 $\bar{x}$는 정수이고 $(\bar{x}, \bar{y}) \in Q \subseteq P$이므로 점 자체가 이미 $S$에 속합니다.
+
+세 그림 모두 축 · 빨간 반직선 · 눈금은 Figure 25.3과 같고(맨 오른쪽 눈금의 $\lfloor\beta\rfloor+1$은 $\lfloor\beta\rfloor+2$의 오기), 초록 직선은 (25.5)의 경계입니다. 다만 검은 직선 $x - y = \beta$는 $(\lfloor\beta\rfloor+1, 1-f)$부터 위쪽만 그려져 있어, 가로축($\lfloor\beta\rfloor$까지) → 초록 선분 → 검은 직선으로 이어지는 꺾은선이 $Q$의 아래 경계를 이룹니다.
+
+![Figure: 경우 1, $\bar{x} < \lfloor\beta\rfloor$입니다(슬라이드 40쪽). 점 $(\bar{x}, \bar{y})$가 정수 직선 $\lfloor\beta\rfloor-1$과 $\lfloor\beta\rfloor$ 사이에 그려져 있고, 이 점을 지나는 파란 수평 선분이 왼쪽 끝점 $(\lfloor\bar{x}\rfloor, \bar{y})$와 오른쪽 끝점 $(\lceil\bar{x}\rceil, \bar{y})$를 잇습니다. 두 끝점은 $x \le \lfloor\beta\rfloor$ 구간에서 가로축부터 위로 뻗는 빨간 반직선 위, 곧 $S$ 위에 놓여 있으므로, $(\bar{x}, \bar{y})$는 높이가 같은 $S$의 두 점의 볼록 결합으로 그려집니다.](./images/figure10_conv_case1.png)
+
+![Figure: 경우 2, $\lfloor\beta\rfloor < \bar{x} < \lfloor\beta\rfloor + 1$입니다(슬라이드 41쪽). 점 $(\bar{x}, \bar{y})$를 지나는 파란 선분이 초록 직선과 나란한 기울기로 그려져, 왼쪽 끝점은 $x = \lfloor\beta\rfloor$의 빨간 반직선 위(가로축보다 위)에, 오른쪽 끝점은 $x = \lfloor\beta\rfloor+1$의 빨간 반직선 위(그 반직선의 시작점 $(\lfloor\beta\rfloor+1, 1-f)$보다 위)에 닿습니다. 끝점에는 좌표 표시가 없습니다. 그림은 $(\bar{x}, \bar{y})$가 이웃한 두 정수 직선 위에 놓인 $S$의 두 점의 볼록 결합임을 보여 줍니다.](./images/figure11_conv_case2.png)
+
+![Figure: 경우 3, $\lfloor\beta\rfloor + 1 < \bar{x}$입니다(슬라이드 42쪽). 점 $(\bar{x}, \bar{y})$가 정수 직선 $\lfloor\beta\rfloor+1$과 그다음 정수 직선 사이에 그려져 있고, 이 점을 지나는 파란 선분이 검은 직선 $x - y = \beta$와 나란한 기울기로 두 정수 직선을 잇습니다. 왼쪽 끝점은 $x = \lfloor\beta\rfloor+1$의 빨간 반직선 위, 오른쪽 끝점은 그다음 정수의 빨간 반직선 위에 있으며 두 끝점 모두 검은 직선보다 위에 놓입니다. 끝점에는 좌표 표시가 없습니다. 그림은 이 경우에도 $(\bar{x}, \bar{y})$가 $S$의 두 점의 볼록 결합임을 보여 줍니다.](./images/figure12_conv_case3.png)
+
+## 정리하며 (Closing Remarks)
+
+이 포스트의 논리 사슬을 한 장으로 요약하면 다음과 같습니다.
+
+| 단계 | 내용 | 근거 |
+|:-----|:--------------------|:--------|
+| **① 동기** | 두 변수 예제의 LP 최적해 $(5/2, 5/2)$를 반올림하면 후보가 최대 $2^d$개이고 실현 가능성이 보장되지 않으며, 정수 최적해 $(1, 3)$은 어떤 반올림으로도 나오지 않는다 | 1.1–1.2절 |
+| **② 어려움** | 정수 계획은 NP-난해하고($\mathrm{P} = \mathrm{NP}$가 아닌 한 다항 시간 알고리즘이 없을 것이다) 해 집합은 이산적이라 비볼록이며, 분지 한정법 · 절단 평면 등 이산성을 다루는 방법론이 필요하다 | 1.3절 |
+| **③ 역사** | 1954년 외판원 문제의 정수 계획, 1965년 꽃 알고리즘, 1958 · 1963년 Gomory 컷, 1993년 Gomory 컷의 부활이 현대 정수 계획 소프트웨어로 이어졌다 | 1.4절 |
+| **④ 모형** | 이분 매칭은 LP 완화가 정수 계획을 푸는 예이고, 희소 회귀의 big-M 정식화는 $M$의 크기에 따라 계산 가능성이 크게 달라진다 | 2장 |
+| **⑤ 정의** | 혼합 정수 선형 계획 (25.2)의 실현 가능 영역 $S$는 혼합 정수 선형 집합이고, 정수 제약을 뺀 LP 완화의 영역 $P$를 비롯해 $S$를 포함하는 어떤 선형 체계든 완화가 된다 | 3장, (25.1)–(25.3) |
+| **⑥ 환원** | 선형 목적함수의 $S$ 위 최댓값은 $\operatorname{conv}(S)$ 위 최댓값과 같고 달성 여부도 같으며, Meyer의 정리로 $\operatorname{conv}(S)$는 유리수 선형 체계로 기술되므로 정수 계획은 선형 계획과 동치이다 | 4.1–4.2절, 보조정리 25.2 |
+| **⑦ 모순 아님** | Meyer의 정리는 그 체계의 존재만 보이며, 체계를 계산하는 일은 일반적으로 어렵다 | 4.3절 |
+| **⑧ 유효 부등식** | 2차원 집합 (25.4)에서 $x - \frac{1}{1-f}y \le \lfloor\beta\rfloor$는 유효하며, $(\lfloor\beta\rfloor, 0)$과 $(\lfloor\beta\rfloor+1, 1-f)$에서 등호가 성립하고, 나중에 MIR 컷의 바탕이 된다 | 5.1–5.3절, 보조정리 25.3 |
+| **⑨ 볼록 껍질** | 이 부등식에 $y \ge 0$, $x - y \le \beta$를 더하면 $\operatorname{conv}(S)$가 되며, 슬라이드는 이를 세 경우의 그림으로만 보인다 | 5.4절, 명제 |

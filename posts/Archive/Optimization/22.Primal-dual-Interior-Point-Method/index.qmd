@@ -1,0 +1,482 @@
+---
+title: "22\\. Primal-dual Interior Point Method"
+description: "실현 가능하지 않은 반복점에서도 KKT 시스템의 잔차를 줄여 가는 실현 불가능한 시작점의 뉴턴법에서 출발해, 장벽 방법을 그 위의 주 · 쌍대 방법으로 읽고, 교란된 KKT 조건의 세 블록 잔차에 뉴턴 단계를 적용하면서 최적성 오차의 대리값으로 t를 정하는 주 · 쌍대 내부점 방법을 정리합니다."
+author: "유성현"
+categories: [Optimization]
+aliases:
+  - "../24.Primal-dual-interior-method/24.1/index.html"
+  - "22.1/index.html"
+format:
+  html:
+    toc: true
+    number-sections: false
+    code-fold: show
+    math: true
+---
+
+> **출처** — 본 포스트는 서울대학교 수리과학부 **이대빈(Dabeen Lee)** 교수님의 *Mathematical and Numerical Optimization*(3341.454, 2026년 봄) 강의 자료 가운데 24강 *Primal-dual Interior Point Method* 슬라이드 1–23쪽(덱 전체)과 강의 노트 전체(1–3.3절)를 바탕으로, 강의를 처음 듣는 독자도 논리적 흐름을 따라갈 수 있도록 재구성한 것입니다. 표지(1쪽)는 본문에 쓰지 않았습니다. 3–4쪽(등식 제약 문제의 뉴턴 방향과 KKT 행렬)은 23강 슬라이드 3–6쪽의, 12–13쪽(장벽 방법 · 중심 경로 · 쌍대 변수 $\lambda^\star(t)$, $\mu^\star(t)$ · 교란된 KKT 조건)은 23강 슬라이드 7–11 · 15 · 21쪽의 복습이라, 그 내용은 21 포스트 2.2–2.3절과 3–5장 · 7장을 가리키고 이 덱에서 이어지는 데 필요한 식과 13쪽 끝의 목표 문장만 적었습니다. 식 번호는 24강 노트의 (24.1)–(24.9)를 따르며(슬라이드는 같은 식을 (1)–(9)로 적습니다), 복습 식은 (24.1) = (23.1), (24.2) = (23.2), (24.5) = (23.3), (24.6) = (23.6), (24.7) = (23.8)로 21 포스트의 번호와 대응합니다. 특히 23강에서 (8)이던 교란된 KKT 조건을 이 덱은 (7)로 다시 번호 매깁니다. 덱과 노트에는 그림이 없습니다. 7.1절의 라그랑주 쌍대성 부등식은 노트 3.3절에만 있습니다. 뉴턴법과 역추적 직선 탐색은 19 포스트에, 라그랑주 함수 · 쌍대 함수 · 약쌍대성은 13 포스트에, 볼록 함수의 그래디언트가 0인 점이 최소점이라는 사실은 07 포스트에 있으므로 여기서는 결과를 가져다 쓰기만 합니다. 원자료의 오탈자 — 10쪽 · 노트의 $\Delta y$, 11 · 23쪽의 반복 조건, 14쪽 · 노트의 합 기호, 16쪽 · 노트의 빠진 "$= 0$", 20쪽 · 노트의 증분 표기, 23쪽의 초기 조건과 $\delta_{k+1}$ 식, 23쪽 · 노트의 직선 탐색 조건과 보폭 표기 — 를 바로잡은 곳은 그 자리에서 밝히고, 원자료에 없는 연결 단계는 "(보충)"으로 표시했습니다.
+
+## 한 줄 요약 (TL;DR)
+
+> **"반복점이 $Ax = b$를 만족하지 않아도 KKT 시스템의 우변에 잔차 $Ax - b$를 넣으면 뉴턴 방향을 구할 수 있고, 이를 주변수와 쌍대 변수의 증분 $(\Delta x, \Delta\mu)$로 다시 쓰면 잔차 $r(x, \mu)$의 1차 근사를 0으로 만드는 주 · 쌍대 갱신이 된다. 장벽 방법은 이 실현 불가능한 시작점의 뉴턴법으로 부분문제를 풀 때 주 · 쌍대 방법으로 읽히고, $\lambda$를 소거하지 않은 교란된 KKT 조건의 세 블록 잔차 $r(x, \lambda, \mu)$에 같은 뉴턴 단계를 적용하면, 최적성 오차의 대리값 $\delta = -\sum_i \lambda_i g_i(x)$로 $t = \alpha m/\delta$를 정하고 $g_i(x) < 0$, $\lambda > 0$을 지키는 주 · 쌍대 내부점 방법을 얻는다."**
+>
+> 21 포스트의 등식 제약 뉴턴법은 실현 가능한 점에서 출발해 그 실현 가능성을 유지했습니다. 실현 불가능한 시작점의 뉴턴법은 그 조건을 버리고, 정상성과 등식 제약을 모은 잔차 $r(x, \mu)$를 줄이는 쪽으로 보폭을 고르는 역추적 직선 탐색을 씁니다. 장벽 방법에서는 쌍대 변수가 $\lambda_i = -1/(t\,g_i(x))$로 $x$에 묶여 있어, 이를 소거한 교란된 KKT 조건은 장벽 부분문제의 KKT 조건 그 자체입니다. $\lambda$를 독립 변수로 두면 쌍대 · 중심 · 주 잔차를 함께 줄이는 뉴턴 시스템이 나옵니다. 정상성과 실현 가능성이 성립하면 $-\sum_i \lambda_i g_i(x)$는 최적성 오차의 상한이지만, 중간 반복점은 실현 가능하다는 보장이 없어 이 값은 대리값일 뿐이며, 원자료는 알고리즘의 수렴을 증명하지 않습니다.
+
+## 1. 개요 (Outline)
+
+24강 슬라이드 2쪽이 예고하는 주제는 두 가지입니다.
+
+* **실현 불가능한 시작점의 뉴턴법(infeasible start Newton method)**: 2–3장
+* **주 · 쌍대 내부점 방법(primal-dual interior point method)**: 4–7장
+
+2장은 21 포스트 2장의 등식 제약 뉴턴법을 되짚고, 3장은 반복점이 실현 가능하지 않아도 진행하는 판으로 그것을 넓힙니다. 4장은 21 포스트의 장벽 방법과 교란된 KKT 조건을 되짚고, 5장은 장벽 방법을 3장의 방법으로 다시 읽으며, 6장은 교란된 KKT 조건에서 곧바로 주 · 쌍대 뉴턴 시스템을 세우고, 7장은 수렴을 가늠할 최적성 오차의 대리값과 그것을 쓰는 알고리즘을 다룹니다. 이 구성은 노트 2절과 3–3.3절과 같습니다.
+
+## 2. 등식 제약 최소화 (Equality Constrained Minimization)
+
+24강 슬라이드 3–4쪽(노트 2절 첫머리)은 23강의 등식 제약 뉴턴법을 되짚습니다. 내용은 21 포스트 2.2–2.3절과 같으므로, 여기서는 3장에 필요한 것만 대응시켜 적습니다.
+
+* 문제 (24.1)은 $Ax = b$ 아래에서 $f(x)$를 최소화하는 21 포스트의 (23.1)이고, 방향 $d$를 구하는 부분문제 (24.2)는 이차 근사 $f(x_t) + \nabla f(x_t)^\top d + \frac{1}{2}d^\top \nabla^2 f(x_t) d$를 $A(x_t + d) = b$ 아래에서 최소화하는 (23.2)입니다. 갱신은 $x_{t+1} = x_t + d$입니다.
+* KKT 조건에 의해 $d$가 (24.2)의 최적해일 필요충분조건은 다음을 만족하는 $\mu$가 존재하는 것이었습니다(21 포스트 2.3절).
+
+$$
+\nabla f(x_t) + \nabla^2 f(x_t)\, d + A^\top \mu = 0, \qquad A(x_t + d) = b.
+$$
+
+$Ax_t = b$이면 둘째 식이 $Ad = 0$이 되어, 두 조건은 KKT 행렬 $\begin{bmatrix} \nabla^2 f(x_t) & A^\top \\ A & 0 \end{bmatrix}$의 선형 시스템으로 쓸 수 있었고, 그 우변은 $(-\nabla f(x_t), 0)$이었습니다(21 포스트 2.3절). 이 장의 출발점은 바로 이 가정 $Ax_t = b$입니다.
+
+## 3. 실현 불가능한 시작점의 뉴턴법 (Infeasible Start Newton Method)
+
+### 3.1 실현 가능하지 않은 반복점 (Infeasible Start Newton Method)
+
+그렇다면 **현재 반복점 $x_t$가 실현 가능하지 않다면**, 곧 $Ax_t \ne b$이면 어떻게 될까요(24강 슬라이드 5쪽, 노트 2절)? 이 경우 $d$를 특성화하는 행렬 시스템은 다음과 같습니다.
+
+$$
+\begin{bmatrix} \nabla^2 f(x_t) & A^\top \\ A & 0 \end{bmatrix}
+\begin{bmatrix} d \\ \mu \end{bmatrix}
+=
+-\begin{bmatrix} \nabla f(x_t) \\ Ax_t - b \end{bmatrix}
+\tag{24.3}
+$$
+
+* (보충) 2장의 두 조건 가운데 첫 식은 그대로이고, 둘째 식 $A(x_t + d) = b$를 $Ad = -(Ax_t - b)$로 옮겨 적은 것입니다. 2장의 시스템과 비교하면 **우변 아래 블록만 $0$에서 $-(Ax_t - b)$로** 바뀌었습니다.
+* 여기서 **KKT 행렬이 가역이면** 원하는 방향 $d$를 구해 새 반복점 $x_{t+1} = x_t + d$를 얻을 수 있습니다. (보충) 이 $d$는 (24.2)의 제약을 그대로 만족하므로 $Ax_{t+1} = b$, 곧 한 걸음 만에 실현 가능해집니다. 원자료는 KKT 행렬이 가역일 조건을 다루지 않습니다.
+
+이는 **중간 단계에서 생기는 실현 불가능한 반복점도 다룰 수 있음**을 시사합니다.
+
+### 3.2 실현 불가능한 반복점의 열 (Infeasible Start Newton Method)
+
+그러면 한 걸음 더 나아가, **실현 불가능한 반복점이 계속 이어지는 것**도 허용할 수 있을까요(24강 슬라이드 6쪽, 노트 2절)? $x_t$가 실현 불가능하고 $d$가 $x_t + d$를 실현 가능하게 만드는 방향일 때, $x_t + d$를 그대로 취하는 대신 어떤 보폭 $\eta$로
+
+$$
+x_{t+1} = x_t + \eta d
+$$
+
+를 취해 봅시다.
+
+* $Ad \ne 0$이고 $\eta \ne 1$이면 $x_t + \eta d$는 실현 가능하지 않습니다. (보충) $Ad = -(Ax_t - b)$이므로 $A(x_t + \eta d) - b = (1 - \eta)(Ax_t - b)$이고, $Ad \ne 0$은 곧 $Ax_t \ne b$이기 때문입니다.
+* 그럼에도 앞에서 말했듯, **$x_{t+1}$의 실현 가능성과 관계없이** 알고리즘을 진행할 수 있습니다.
+
+### 3.3 증분 표기와 주 · 쌍대 갱신 (Infeasible Start Newton Method)
+
+이제 표기를 바꿉니다(24강 슬라이드 7–8쪽, 노트 2절). 방향이 현재 점에서 **얼마나 바꾸는지(change)**를 강조하기 위해 $d$ 대신 **$\Delta x$**를 씁니다. 또 (24.3)을 풀 때마다 새 쌍대 변수 $\mu$를 얻으므로, 현재 쌍대 변수와 새 쌍대 변수의 차이를 기록할 수 있습니다. 쌍대 변수의 증분을 **$\Delta\mu$**라 하면, KKT 조건은 다음과 같이 다시 쓸 수 있습니다.
+
+$$
+\nabla f(x) + \nabla^2 f(x)\, \Delta x + A^\top (\mu + \Delta\mu) = 0, \qquad A(x + \Delta x) = b.
+$$
+
+* (보충) 여기서 $x$는 현재 반복점, $\mu$는 현재 쌍대 변수이고, (24.3)이 주는 새 승수가 $\mu + \Delta\mu$입니다.
+
+따라서 $\Delta x$와 $\Delta\mu$는 다음 시스템을 풀어 구할 수 있습니다.
+
+$$
+\begin{bmatrix} \nabla^2 f(x) & A^\top \\ A & 0 \end{bmatrix}
+\begin{bmatrix} \Delta x \\ \Delta\mu \end{bmatrix}
+=
+-\begin{bmatrix} \nabla f(x) + A^\top \mu \\ Ax - b \end{bmatrix}
+\tag{24.4}
+$$
+
+* (보충) 첫 식에서 $A^\top\mu$를 우변으로 넘기고, 둘째 식을 $A\Delta x = -(Ax - b)$로 옮겨 적은 것입니다. (24.3)과 비교하면 미지수가 새 승수 자체가 아니라 그 증분 $\Delta\mu$이므로, 우변 위 블록이 $\nabla f(x)$에서 $\nabla f(x) + A^\top\mu$로 바뀌었습니다.
+
+이 관점은 **주 · 쌍대 알고리즘(primal-dual algorithm)**을 시사합니다. 점 $x$가 주어지면 다음 점은 $x + \eta\Delta x$이고, $x$의 갱신 규칙을 따라 쌍대 변수도
+
+$$
+x \to x + \eta\,\Delta x, \qquad \mu \to \mu + \eta\,\Delta\mu
+$$
+
+로 갱신합니다. 여기서 $\mu$는 현재 쌍대 변수입니다. 매 반복에서 **원래 변수(주변수) $x$와 쌍대 변수 $\mu$를 함께** 갱신하므로 이를 **주 · 쌍대 방법(primal-dual method)**이라 부릅니다.
+
+### 3.4 잔차와 정지 조건 (Infeasible Start Newton Method)
+
+알고리즘은 $\Delta x$와 $\Delta\mu$가 충분히 작아지면 멈춥니다(24강 슬라이드 9쪽, 노트 2절). 이는 다음의 **잔차(residual)** $r(x, \mu)$가 충분히 작은 것과 같습니다.
+
+$$
+r(x, \mu) =
+\begin{bmatrix} \nabla f(x) + A^\top \mu \\ Ax - b \end{bmatrix}
+=
+-\begin{bmatrix} \nabla^2 f(x) & A^\top \\ A & 0 \end{bmatrix}
+\begin{bmatrix} \Delta x \\ \Delta\mu \end{bmatrix}
+$$
+
+* (보충) 둘째 등호는 (24.4) 그 자체입니다. 그래서 $(\Delta x, \Delta\mu) = 0$이면 $r(x, \mu) = 0$이고, KKT 행렬이 가역이면 그 역도 성립합니다.
+* (보충) 위 블록 $\nabla f(x) + A^\top\mu$는 라그랑주 함수 $f(x) + \mu^\top(Ax - b)$의 $x$에 대한 그래디언트, 곧 정상성 조건의 위반량이고, 아래 블록 $Ax - b$는 등식 제약의 위반량입니다. 따라서 $r(x, \mu) = 0$은 (24.1)의 KKT 조건입니다. 두 블록은 6장에서 각각 $r_{\text{dual}}$, $r_{\text{primal}}$이라는 이름으로 다시 나옵니다.
+
+잔차는 증분을 구하는 이유도 설명합니다(24강 슬라이드 10쪽, 노트 2절). $r(x + \Delta x, \mu + \Delta\mu)$는 다음과 같이 쓸 수 있습니다.
+
+$$
+\begin{aligned}
+r(x + \Delta x, \mu + \Delta\mu)
+&= \begin{bmatrix} \nabla f(x + \Delta x) + A^\top(\mu + \Delta\mu) \\ A(x + \Delta x) - b \end{bmatrix} \\
+&\approx r(x, \mu) + \begin{bmatrix} \nabla^2 f(x) & A^\top \\ A & 0 \end{bmatrix}
+\begin{bmatrix} \Delta x \\ \Delta\mu \end{bmatrix}
+\end{aligned}
+$$
+
+* (보충) 비선형인 곳은 $\nabla f(x + \Delta x) \approx \nabla f(x) + \nabla^2 f(x)\Delta x$라는 1차 근사 하나뿐이고, 나머지 항은 $(\Delta x, \Delta\mu)$에 대해 선형이라 정확히 성립합니다.
+
+(24.4)에서 오른쪽 행렬-벡터 곱이 정확히 $-r(x, \mu)$이므로, **$\Delta x$와 $\Delta\mu$를 계산하는 것은 $r(x + \Delta x, \mu + \Delta\mu) \approx 0$이 되도록 하려는 시도**로 해석할 수 있습니다. 슬라이드 10쪽과 노트는 이 문장의 증분을 "$\Delta x$와 $\Delta y$"로 적었지만, 이 강의에 $y$라는 변수는 없으므로 $\Delta\mu$로 바로잡았습니다. (보충) 곧 (24.4)는 방정식 $r(x, \mu) = 0$을 풀기 위한 뉴턴 단계입니다.
+
+### 3.5 알고리즘 (Infeasible Start Newton Method)
+
+이를 정리한 알고리즘은 다음과 같습니다(24강 슬라이드 11쪽, 노트 2절).
+
+> **Algorithm 1. 실현 불가능한 시작점의 뉴턴법 (Infeasible Start Newton Method)**
+>
+> 1. $t = 1$, 초기점 $x_1$, $\mu_1$, 정확도 $\epsilon$, 모수 $0 < \alpha < \frac{1}{2}$, $0 < \beta < 1$을 정합니다.
+> 2. $Ax_t \ne b$이거나 $\|r(x_t, \mu_t)\|_2 > \epsilon$인 동안 다음을 반복합니다.
+>    * $\Delta x_t$와 $\Delta\mu_t$를 구합니다.
+>    * 모수 $\alpha$, $\beta$로 $\|r\|_2$에 대한 역추적 직선 탐색을 다음과 같이 수행합니다. $k = 1$로 두고, $\|r(x_t + k\Delta x_t,\ \mu_t + k\Delta\mu_t)\|_2 > (1 - k\alpha)\|r(x_t, \mu_t)\|_2$인 동안 $k \leftarrow \beta k$로 줄입니다.
+>    * $x_{t+1} = x_t + k\Delta x_t$, $\mu_{t+1} = \mu_t + k\Delta\mu_t$로 갱신합니다.
+>    * $t \leftarrow t + 1$로 둡니다.
+
+* **반복 조건**: 슬라이드 11쪽은 반복 조건을 "$Ax_t \ne b$ **그리고** $\|r(x_t, \mu_t)\|_2 > \epsilon$"으로, 노트는 "**또는**"으로 적었습니다. "그리고"로 읽으면 두 조건 중 하나만 풀려도 멈추어, 예컨대 실현 가능해졌지만 잔차가 큰 점에서 끝날 수 있습니다. 실현 가능성과 작은 잔차를 둘 다 얻을 때까지 반복하려면 "또는"이어야 하므로 노트를 따랐습니다.
+* (보충) $\Delta x_t$, $\Delta\mu_t$는 $(x, \mu) = (x_t, \mu_t)$에서 (24.4)를 풀어 얻습니다.
+* 아래첨자 $t$는 반복 번호이고, 4장 이후의 장벽 모수 $t$와는 다른 것입니다. 보폭을 $\eta$ 대신 $k$로 적는 것까지 원자료의 표기를 따랐습니다.
+* **역추적 직선 탐색**은 19 포스트 3.1절과 같은 틀(초기 보폭 1에서 $\beta$배씩 줄이고 $0 < \alpha < \frac{1}{2}$)이지만, 충분 감소 조건을 목적함숫값 $f$가 아니라 **잔차 노름 $\|r\|_2$**에 겁니다. (보충) 3.4절의 1차 근사와 (24.4)에 따르면 $r(x_t + k\Delta x_t, \mu_t + k\Delta\mu_t) \approx (1 - k)\,r(x_t, \mu_t)$이므로, 보폭 $k$가 예측하는 잔차 노름의 감소량은 $k\|r(x_t, \mu_t)\|_2$입니다. 조건 $(1 - k\alpha)\|r(x_t, \mu_t)\|_2$는 그 예측 감소량의 $\alpha$배만큼은 실제로 줄라는 요구로, 19 포스트의 충분 감소 조건과 같은 꼴입니다. 원자료는 이 조건의 근거나 알고리즘의 수렴은 다루지 않습니다.
+
+## 4. 장벽 방법 (Barrier Method)
+
+24강 슬라이드 12–13쪽(노트 3절 첫머리)은 23강의 장벽 방법을 되짚습니다. 모두 21 포스트에 있으므로 대응만 적습니다.
+
+* 문제 (24.5)는 부등식 제약 $g_i(x) \le 0$($i = 1, \dots, m$)과 $Ax = b$ 아래에서 $f(x)$를 최소화하는 21 포스트의 (23.3)입니다(3.1절).
+* 로그 장벽 함수 $\psi(x) = -\sum_{i=1}^m \log(-g_i(x))$(3.2절)로 만든 장벽 부분문제 (24.6) — $Ax = b$ 아래에서 $f(x) + \frac{1}{t}\psi(x)$를 최소화 — 는 (23.6)이고(3.3절), $t > 0$마다 그 최적해 $x^\star(t)$를 구해 중심 경로 $\{x^\star(t) : t > 0\}$를 만듭니다(4장).
+* 쌍대 변수는 $\lambda_i^\star(t) = -\frac{1}{t \cdot g_i(x^\star(t))}$($i = 1, \dots, m$), $\mu^\star(t) = \frac{\mu^\star}{t}$였습니다(5.1절).
+* $(x, \lambda, \mu) = (x^\star(t), \lambda^\star(t), \mu^\star(t))$는 **교란된 KKT 조건 (24.7)**을 만족합니다. (24.7)은 21 포스트 7장의 (23.8)과 같은 조건계로, 정상성 $\nabla f(x) + \sum_{i=1}^m \lambda_i \nabla g_i(x) + A^\top\mu = 0$, 교란된 상보 여유 $\lambda_i g_i(x) = -\frac{1}{t}$, 원문제 실현 가능성 $g_i(x) \le 0$, $Ax = b$, 쌍대 실현 가능성 $\lambda_i \ge 0$($i = 1, \dots, m$)으로 이루어집니다.
+
+13쪽 끝의 한 문장이 이 덱 후반부의 목표입니다. **교란된 KKT 조건 (24.7)을 바탕으로 (24.5)를 푸는 주 · 쌍대 방법들을 만드는 것**입니다.
+
+## 5. 장벽 방법의 주 · 쌍대 해석 (Primal-dual Interpretation for the Barrier Method)
+
+### 5.1 $\lambda$를 소거한 교란된 KKT 조건 (Primal-dual Interpretation for the Barrier Method)
+
+장벽 방법에서는 쌍대 변수에 대해 다음 조건이 있습니다(24강 슬라이드 14쪽, 노트 3.1절).
+
+$$
+\lambda_i = -\frac{1}{t\, g_i(x)}, \quad i = 1, \dots, m.
+$$
+
+(보충) 교란된 상보 여유 $\lambda_i g_i(x) = -\frac{1}{t}$를 $\lambda_i$에 대해 푼 것이고, 21 포스트 5.1절의 $\lambda_i^\star(t)$ 정의와 같은 식입니다. 이를 (24.7)에 대입하면 다음을 얻습니다.
+
+$$
+\nabla f(x) - \frac{1}{t}\sum_{i=1}^m \frac{1}{g_i(x)} \nabla g_i(x) + A^\top \mu = 0, \qquad Ax - b = 0.
+$$
+
+* (보충) 첫 식은 (24.7)의 정상성 조건에 $\lambda_i$를 넣은 것이고, 둘째 식은 등식 제약입니다. 이렇게 $\lambda$를 소거하면 변수는 $x$와 $\mu$만 남습니다. 남은 부등식 줄은 원자료가 따로 적지 않는데, (보충) $g_i(x) < 0$인 점에서는 $\lambda_i = -1/(t\,g_i(x)) > 0$이 저절로 성립합니다.
+
+장벽 방법은 다음 목적함수로 (24.6)을 풉니다.
+
+$$
+h(x) = f(x) - \frac{1}{t}\sum_{i=1}^m \log\big(-g_i(x)\big)
+$$
+
+슬라이드 14쪽과 노트는 이 합의 위 끝 $m$을 빠뜨렸는데, $\psi$의 정의대로 $i = 1, \dots, m$의 합입니다. 그런데
+
+$$
+\nabla h(x) = \nabla f(x) - \frac{1}{t}\sum_{i=1}^m \frac{1}{g_i(x)} \nabla g_i(x)
+$$
+
+이므로, 위에서 $\lambda$를 소거한 교란된 KKT 조건은 바로
+
+$$
+\nabla h(x) + A^\top \mu = 0, \qquad Ax - b = 0
+$$
+
+입니다.
+
+* (보충) $\nabla h$는 21 포스트 4.3절의 $\nabla\psi(x) = -\sum_i \frac{1}{g_i(x)}\nabla g_i(x)$에 $\frac{1}{t}$을 곱해 $\nabla f$에 더한 것입니다.
+* (보충) 곧 $\lambda$를 소거한 교란된 KKT 조건은 **장벽 부분문제 (24.6)의 KKT 조건**입니다. 21 포스트 4.3절의 조건 $t\nabla f - \sum_i \frac{1}{g_i}\nabla g_i + A^\top\mu^\star = 0$을 $t$로 나눈 것과 같고, 이때 여기의 $\mu$는 $\mu^\star/t = \mu^\star(t)$에 해당합니다.
+
+### 5.2 실현 불가능한 시작점의 뉴턴법과의 연결 (Primal-dual Interpretation for the Barrier Method)
+
+사실 이 시스템
+
+$$
+\nabla h(x) + A^\top \mu = 0, \qquad Ax - b = 0
+$$
+
+은 실현 불가능한 시작점의 뉴턴법에서 나오는 것입니다(24강 슬라이드 15쪽, 노트 3.1절). 실현 불가능한 시작점의 뉴턴법을 (24.6)에 적용하면 다음 시스템으로 진행합니다.
+
+$$
+\begin{bmatrix} \nabla^2 h(x) & A^\top \\ A & 0 \end{bmatrix}
+\begin{bmatrix} \Delta x \\ \Delta\mu \end{bmatrix}
+=
+-\begin{bmatrix} \nabla h(x) + A^\top \mu \\ Ax - b \end{bmatrix}
+$$
+
+(보충) (24.4)에서 목적함수 $f$를 $h$로 바꾼 것입니다. 여기서 $\nabla^2 h(x)$는 다음과 같습니다.
+
+$$
+\nabla^2 h(x) = \nabla^2 f(x) + \frac{1}{t}\sum_{i=1}^m \frac{1}{g_i(x)^2}\nabla g_i(x)\nabla g_i(x)^\top - \frac{1}{t}\sum_{i=1}^m \frac{1}{g_i(x)}\nabla^2 g_i(x)
+$$
+
+* (보충) $\nabla h(x)$의 합 안의 항 $\frac{1}{g_i(x)}\nabla g_i(x)$를 곱의 미분으로 $x$에 대해 미분하면 $-\frac{1}{g_i(x)^2}\nabla g_i(x)\nabla g_i(x)^\top + \frac{1}{g_i(x)}\nabla^2 g_i(x)$이고, 여기에 앞의 $-\frac{1}{t}$을 곱하면 위의 두 합이 나옵니다.
+
+결국 교란된 KKT 조건은 다음을 만족하는 $(x, \mu)$를 특성화합니다(24강 슬라이드 16쪽, 노트 3.1절).
+
+$$
+r(x, \mu) = \begin{bmatrix} \nabla h(x) + A^\top \mu \\ Ax - b \end{bmatrix} = 0
+$$
+
+* 실현 불가능한 시작점의 뉴턴법은 $r(x, \mu) = 0$인 쌍 $(x, \mu)$를 찾으려 합니다. 슬라이드 16쪽과 노트는 이 문장의 "$= 0$"을 빠뜨렸는데, 바로 위 식과 3.4절의 뜻대로 채웠습니다.
+* 3.3절에서 말했듯 실현 불가능한 시작점의 뉴턴법은 주 · 쌍대 알고리즘입니다.
+
+::: {.callout-important}
+## 장벽 방법의 주 · 쌍대 해석
+
+실현 불가능한 시작점의 뉴턴법으로 부분문제 (24.6)을 푸는 장벽 방법은 **주 · 쌍대 방법**으로 해석할 수 있다.
+:::
+
+(보충) 이 해석에서 $\lambda$는 독립된 변수가 아니라 $\lambda_i = -1/(t\,g_i(x))$로 $x$에 묶인 양이고, 뉴턴 단계가 직접 갱신하는 것은 $x$와 $\mu$뿐입니다. 6장은 바로 이 점을 바꿉니다.
+
+## 6. 교란된 KKT 조건에 의한 주 · 쌍대 방법 (Primal-dual Method by the Perturbed KKT Conditions)
+
+### 6.1 벡터 표기와 세 블록 잔차 (Primal-dual Method by the Perturbed KKT Conditions)
+
+5장에서는 장벽 방법을 따라 $\lambda$를 소거한 교란된 KKT 조건이 주 · 쌍대 알고리즘으로 이어짐을 보았습니다. 사실 **$\lambda$ 변수를 소거하지 않고** 교란된 KKT 조건 (24.7)을 바탕으로 또 다른 주 · 쌍대 알고리즘을 설계할 수 있습니다(24강 슬라이드 17쪽, 노트 3.2절). 이를 위해 다음 표기를 씁니다.
+
+$$
+g(x) = \begin{bmatrix} g_1(x) \\ \vdots \\ g_m(x) \end{bmatrix}, \qquad
+Dg(x) = \begin{bmatrix} \nabla g_1(x)^\top \\ \vdots \\ \nabla g_m(x)^\top \end{bmatrix}
+$$
+
+(보충) $g(x)$는 제약 함수값을 모은 $m$차원 벡터이고, $Dg(x)$는 $i$번째 행이 $\nabla g_i(x)^\top$인 $g$의 **야코비 행렬(Jacobian)**입니다. 그러면 (24.7)의 등식 조건들은 다음과 같이 쓸 수 있습니다.
+
+$$
+\begin{aligned}
+& \nabla f(x) + Dg(x)^\top \lambda + A^\top \mu = 0, \\
+& -\mathrm{Diag}(\lambda)\, g(x) - \frac{1}{t}\mathbf{1} = 0, \\
+& Ax - b = 0
+\end{aligned}
+\tag{24.8}
+$$
+
+여기서 $\mathbf{1}$은 모든 성분이 1인 벡터이고, $\mathrm{Diag}(v)$는 대각 성분이 벡터 $v$의 성분들인 대각행렬입니다.
+
+* (보충) 첫 줄은 $Dg(x)^\top\lambda = \sum_{i=1}^m \lambda_i \nabla g_i(x)$이므로 (24.7)의 정상성 조건이고, 둘째 줄의 $i$번째 성분 $-\lambda_i g_i(x) - \frac{1}{t} = 0$은 교란된 상보 여유 $\lambda_i g_i(x) = -\frac{1}{t}$입니다.
+* (보충) (24.7)의 부등식 $g_i(x) \le 0$, $\lambda_i \ge 0$은 (24.8)에 들어가지 않습니다. 7.3절의 알고리즘은 이것을 직선 탐색으로 지킵니다.
+
+(24.8)의 좌변을 모아 잔차를 정의합니다(24강 슬라이드 18쪽, 노트 3.2절).
+
+::: {.callout-note}
+## 잔차 $r(x, \lambda, \mu)$
+
+$$
+r(x, \lambda, \mu) =
+\begin{bmatrix} r_{\text{dual}}(x, \lambda, \mu) \\ r_{\text{central}}(x, \lambda, \mu) \\ r_{\text{primal}}(x, \lambda, \mu) \end{bmatrix}
+=
+\begin{bmatrix} \nabla f(x) + Dg(x)^\top \lambda + A^\top \mu \\ -\mathrm{Diag}(\lambda)\, g(x) - \frac{1}{t}\mathbf{1} \\ Ax - b \end{bmatrix}
+$$
+:::
+
+원자료는 세 블록에 dual · central · primal이라는 아래첨자만 붙입니다. 이 포스트는 차례로 **쌍대 잔차 · 중심 잔차 · 주 잔차**라 부르겠습니다.
+
+* (보충) $r_{\text{dual}}$은 라그랑주 함수 $L(x, \lambda, \mu) = f(x) + \sum_i \lambda_i g_i(x) + \mu^\top(Ax - b)$의 $x$에 대한 그래디언트, 곧 정상성 조건의 위반량입니다. 3.4절의 위 블록에 $Dg(x)^\top\lambda$가 더해진 것입니다.
+* (보충) $r_{\text{central}}$은 교란된 상보 여유의 위반량입니다. 21 포스트 7장에서 본 대로 중심 경로의 점 $(x^\star(t), \lambda^\star(t), \mu^\star(t))$는 교란된 KKT 조건을 만족하므로, 그 점에서는 세 잔차가 모두 $0$입니다.
+* (보충) $r_{\text{primal}}$은 등식 제약의 위반량으로, 3.4절의 아래 블록과 같습니다.
+
+주 · 쌍대 방법은 $(x, \lambda, \mu)$를 다음과 같이 갱신하려 합니다.
+
+$$
+x \to x + \eta\,\Delta x, \qquad \lambda \to \lambda + \eta\,\Delta\lambda, \qquad \mu \to \mu + \eta\,\Delta\mu
+$$
+
+### 6.2 잔차의 선형화 (Primal-dual Method by the Perturbed KKT Conditions)
+
+증분 $\Delta x$, $\Delta\lambda$, $\Delta\mu$는 어떻게 구할까요(24강 슬라이드 19쪽, 노트 3.2절)? 3.4절과 같이 다음 점의 잔차를 적어 봅니다.
+
+$$
+\begin{aligned}
+& r(x + \Delta x, \lambda + \Delta\lambda, \mu + \Delta\mu) \\
+&\qquad = \begin{bmatrix}
+\nabla f(x + \Delta x) + Dg(x + \Delta x)^\top (\lambda + \Delta\lambda) + A^\top(\mu + \Delta\mu) \\
+-\mathrm{Diag}(\lambda + \Delta\lambda)\, g(x + \Delta x) - \frac{1}{t}\mathbf{1} \\
+A(x + \Delta x) - b
+\end{bmatrix}
+\end{aligned}
+$$
+
+이것을 1차 근사하면 다음과 같습니다.
+
+$$
+\begin{aligned}
+& r(x + \Delta x, \lambda + \Delta\lambda, \mu + \Delta\mu) \\
+&\qquad \approx r(x, \lambda, \mu) +
+\begin{bmatrix}
+\nabla^2 f(x) + \sum_{i=1}^m \lambda_i \nabla^2 g_i(x) & Dg(x)^\top & A^\top \\
+-\mathrm{Diag}(\lambda)\, Dg(x) & -\mathrm{Diag}(g(x)) & 0 \\
+A & 0 & 0
+\end{bmatrix}
+\begin{bmatrix} \Delta x \\ \Delta\lambda \\ \Delta\mu \end{bmatrix}
+\end{aligned}
+$$
+
+오른쪽의 큰 행렬은 $r$을 $(x, \lambda, \mu)$에 대해 미분한 야코비 행렬입니다. 각 블록이 어디서 나오는지 보충하면 다음과 같습니다.
+
+* (보충) **첫째 행**: $r_{\text{dual}}$을 $x$로 미분하면 $\nabla f$에서 $\nabla^2 f(x)$, $Dg(x)^\top\lambda = \sum_i \lambda_i \nabla g_i(x)$에서 $\sum_i \lambda_i \nabla^2 g_i(x)$가 나옵니다. $\lambda$로 미분하면 $Dg(x)^\top$, $\mu$로 미분하면 $A^\top$입니다.
+* (보충) **둘째 행**: $r_{\text{central}}$의 $i$번째 성분 $-\lambda_i g_i(x) - \frac{1}{t}$을 $x$로 미분하면 $-\lambda_i \nabla g_i(x)^\top$이므로 행렬로는 $-\mathrm{Diag}(\lambda)Dg(x)$이고, $\lambda_i$로 미분하면 $-g_i(x)$이므로 행렬로는 $-\mathrm{Diag}(g(x))$입니다. $\mu$와는 무관합니다.
+* (보충) **셋째 행**: $r_{\text{primal}} = Ax - b$는 $x$에만 의존하는 선형식이므로 $A$, $0$, $0$입니다.
+* (보충) 근사에서 버린 것은 $\nabla f$, $Dg$, $g$를 $x$ 주위에서 1차로 전개한 나머지, 그리고 $\Delta\lambda$와 $\Delta x$가 곱해진 2차 항(예: $\mathrm{Diag}(\Delta\lambda)Dg(x)\Delta x$)입니다.
+
+결국 우리가 찾는 것은 $r(x + \Delta x, \lambda + \Delta\lambda, \mu + \Delta\mu) \approx 0$이 되게 하는 $(\Delta x, \Delta\lambda, \Delta\mu)$입니다.
+
+### 6.3 주 · 쌍대 뉴턴 시스템 (Primal-dual Method by the Perturbed KKT Conditions)
+
+위 1차 근사를 0으로 두면, 증분은 다음 시스템을 풀어 얻을 수 있습니다(24강 슬라이드 20쪽, 노트 3.2절).
+
+$$
+\begin{aligned}
+&\begin{bmatrix}
+\nabla^2 f(x) + \sum_{i=1}^m \lambda_i \nabla^2 g_i(x) & Dg(x)^\top & A^\top \\
+-\mathrm{Diag}(\lambda)\, Dg(x) & -\mathrm{Diag}(g(x)) & 0 \\
+A & 0 & 0
+\end{bmatrix}
+\begin{bmatrix} \Delta x \\ \Delta\lambda \\ \Delta\mu \end{bmatrix} \\
+&\qquad\qquad = -\begin{bmatrix} \nabla f(x) + Dg(x)^\top \lambda + A^\top \mu \\ -\mathrm{Diag}(\lambda)\, g(x) - \frac{1}{t}\mathbf{1} \\ Ax - b \end{bmatrix}
+\end{aligned}
+$$
+
+이를 바탕으로 주 · 쌍대 알고리즘을 만들 수 있습니다. $(x_t, \lambda_t, \mu_t)$가 주어지면 어떤 보폭 $\eta > 0$에 대해
+
+$$
+(x_{t+1}, \lambda_{t+1}, \mu_{t+1}) = (x_t + \eta\,\Delta x_t,\ \lambda_t + \eta\,\Delta\lambda_t,\ \mu_t + \eta\,\Delta\mu_t)
+$$
+
+로 갱신합니다.
+
+* 슬라이드 20쪽과 노트는 둘째와 셋째 성분의 증분을 모두 $\Delta\eta_t$로 적었지만, 6.1절의 갱신 규칙대로 $\Delta\lambda_t$, $\Delta\mu_t$로 바로잡았습니다.
+* (보충) 5.2절의 시스템과 비교하면, 5장은 $\lambda$를 $x$의 함수로 두고 $(x, \mu)$에 대한 $2 \times 2$ 블록 시스템을 푸는 반면, 여기서는 $\lambda$도 미지수로 남겨 $(x, \lambda, \mu)$에 대한 $3 \times 3$ 블록 시스템을 풉니다. (24.4)처럼 우변이 현재 점의 잔차의 음수이므로, 이 시스템도 방정식 $r(x, \lambda, \mu) = 0$에 대한 뉴턴 단계입니다.
+* 아래첨자 $t$는 여기서도 반복 번호이고, 시스템 안의 장벽 모수 $t$와 다른 것입니다. 원자료의 표기를 따랐습니다.
+
+## 7. 주 · 쌍대 내부점 방법 (Primal-dual Interior Point Method)
+
+### 7.1 실현 가능할 때의 최적성 오차 (Primal-dual Interior Point Method)
+
+주 · 쌍대 알고리즘의 수렴은 어떻게 보장할까요(24강 슬라이드 21쪽, 노트 3.3절)? 다음이 성립하고,
+
+$$
+\nabla f(x) + Dg(x)^\top \lambda + A^\top \mu = 0, \qquad Ax - b = 0
+\tag{24.9}
+$$
+
+$i = 1, \dots, m$에 대해 $g_i(x) \le 0$, $\lambda_i \ge 0$이라고 해 봅시다. 이는 **$x$가 (24.5)의 실현 가능해**이고
+
+$$
+L(x, \lambda, \mu) = \min_{x} L(x, \lambda, \mu) = q(\lambda, \mu)
+$$
+
+라는 뜻입니다. 여기서 $L$은 (24.5)의 라그랑주 함수 $L(x, \lambda, \mu) = f(x) + \sum_{i=1}^m \lambda_i g_i(x) + \mu^\top(Ax - b)$이고, $q(\lambda, \mu) = \inf_x L(x, \lambda, \mu)$는 쌍대 함수입니다(13 포스트 2.2–2.3절).
+
+* (보충) 실현 가능성은 (24.9)의 $Ax = b$와 가정 $g_i(x) \le 0$에서 나옵니다.
+* (보충) 첫 등호는 21 포스트 5.2절과 같은 논리입니다. (24.9)의 첫 식은 $\nabla_x L(x, \lambda, \mu) = 0$이고, $\lambda \ge 0$이면 $L(\cdot, \lambda, \mu)$가 $x$에 대해 볼록이므로(13 포스트 2.2절) 07 포스트 정리 7.13에 의해 이 $x$가 최소점입니다.
+
+이때
+
+$$
+f(x) - q(\lambda, \mu) = -\sum_{i=1}^m \lambda_i g_i(x) - \mu^\top(Ax - b) = -\sum_{i=1}^m \lambda_i g_i(x)
+$$
+
+입니다. (보충) 첫 등호는 $q(\lambda, \mu) = L(x, \lambda, \mu)$를 $L$의 정의로 풀어 $f(x)$를 뺀 것이고, 둘째 등호는 $Ax = b$에서 나옵니다.
+
+노트는 여기에 한 단계를 더 적습니다(슬라이드 21쪽에는 없는 단계입니다). 라그랑주 쌍대성에 의해
+
+$$
+f(x) - \min\left\{ f(x) : g_i(x) \le 0,\ i = 1, \dots, m,\ Ax = b \right\} \le f(x) - q(\lambda, \mu)
+$$
+
+이므로(보충: $\lambda \ge 0$이면 $q(\lambda, \mu)$가 최적값의 하한이라는 13 포스트 명제 15.6 · 정리 15.7), 다음을 얻습니다.
+
+::: {.callout-important}
+## 실현 가능할 때의 최적성 오차
+
+(24.9)와 $g_i(x) \le 0$, $\lambda_i \ge 0$($i = 1, \dots, m$)이 성립하면 $-\sum_{i=1}^m \lambda_i g_i(x)$는 최적성 오차(optimality gap)의 상한이다.
+
+$$
+f(x) - \min\left\{ f(x) : g_i(x) \le 0,\ i = 1, \dots, m,\ Ax = b \right\} \le -\sum_{i=1}^m \lambda_i g_i(x)
+$$
+:::
+
+* 슬라이드 21쪽은 이 결론을 "$-\sum_i \lambda_i g_i(x)$가 최적성 오차를 준다"라고 적는데, 22쪽과 노트의 문맥대로 최적성 오차의 상한이라는 뜻입니다.
+* (보충) 중심 경로의 점 $(x^\star(t), \lambda^\star(t), \mu^\star(t))$에서는 이 값이 정확히 21 포스트 5.2절의 쌍대 간극 $m/t$입니다.
+
+### 7.2 최적성 오차의 대리값 (Primal-dual Interior Point Method)
+
+::: {.callout-warning}
+## 중간 반복점에서는 상한이 아니다
+
+실현 불가능한 시작점의 뉴턴법은 **중간 반복점의 실현 가능성을 보장하지 않는다.** 따라서 (24.9)가 성립하지 않으면 $-\sum_{i=1}^m \lambda_i g_i(x)$가 최적성 오차의 상한이라는 보장이 없다.
+:::
+
+그럼에도 $-\sum_{i=1}^m \lambda_i g_i(x)$는 **최적성 오차의 대리값(proxy)**을 줍니다(24강 슬라이드 22쪽, 노트 3.3절). 이 관찰을 바탕으로 7.3절의 알고리즘을 세웁니다.
+
+* (보충) 7.3절의 직선 탐색은 매 반복 $g_i(x) < 0$, $\lambda > 0$을 지키므로, 중간 반복점에서 깨질 수 있는 것은 7.1절의 가정 가운데 바로 (24.9), 곧 정상성과 등식 제약입니다.
+
+### 7.3 알고리즘 (Primal-dual Interior Point Method)
+
+알고리즘은 다음과 같습니다(24강 슬라이드 23쪽, 노트 3.3절).
+
+> **Algorithm 2. 주 · 쌍대 내부점 방법 (Primal-dual Interior Point Method)**
+>
+> 1. 모든 $i = 1, \dots, m$에 대해 $g_i(x_1) < 0$인 $x_1$, $\lambda^1 > 0$, $\alpha > 1$, 정확도 $\epsilon$을 정합니다.
+> 2. $\delta_1 = -\sum_{i=1}^m \lambda_i^1\, g_i(x_1)$로 둡니다.
+> 3. $\delta_k > \epsilon$이거나 $\big(\|r_{\text{primal}}(x_k, \lambda^k, \mu_k)\|_2^2 + \|r_{\text{dual}}(x_k, \lambda^k, \mu_k)\|_2^2\big)^{1/2} > \epsilon$인 동안 다음을 반복합니다.
+>    * $t = \alpha m / \delta_k$로 둡니다.
+>    * $\Delta x_k$, $\Delta\lambda^k$, $\Delta\mu_k$를 구합니다.
+>    * 역추적 직선 탐색으로 보폭 $\eta_k$를 정합니다.
+>    * $(x_{k+1}, \lambda^{k+1}, \mu_{k+1}) = (x_k + \eta_k\Delta x_k,\ \lambda^k + \eta_k\Delta\lambda^k,\ \mu_k + \eta_k\Delta\mu_k)$로 갱신합니다.
+>    * $\delta_{k+1} = -\sum_{i=1}^m \lambda_i^{k+1}\, g_i(x_{k+1})$로 둡니다.
+>    * $k \leftarrow k + 1$로 둡니다.
+>
+> 여기서 역추적 직선 탐색은 모든 $i = 1, \dots, m$에 대해 $g_i(x_{k+1}) < 0$이고 $\lambda_i^{k+1} > 0$인 $\eta$를 찾아야 합니다.
+
+원자료와 다르게 적은 곳은 다음과 같습니다.
+
+* 슬라이드 23쪽은 초기 조건을 $g_i(x) < 0$으로 적었지만, 노트대로 $g_i(x_1) < 0$입니다.
+* 반복 조건은 슬라이드 23쪽이 "그리고", 노트가 "또는"입니다. 3.5절과 같은 이유로 노트를 따랐습니다.
+* 슬라이드 23쪽은 대리값의 갱신을 $\delta^{k+1} = -\sum_i \lambda_i^k g_i(x_k)$로 적었는데, 이는 갱신 전 점의 값을 다시 계산하는 것이므로 노트의 $-\sum_i \lambda_i^{k+1} g_i(x_{k+1})$를 따랐고, 위첨자 $\delta^{k+1}$도 첫 줄과 반복 조건의 $\delta_k$에 맞춰 아래첨자로 적었습니다.
+* 원자료는 갱신식의 보폭을 $\eta$로 적었지만, 바로 앞 줄에서 직선 탐색이 정한 $\eta_k$입니다.
+* 원자료(슬라이드 · 노트 모두)는 직선 탐색 조건을 $\lambda_i^k > 0$으로 적었습니다. 그러나 $\lambda^k$는 $\eta$와 무관하고 앞 반복에서 이미 양수이므로, $\eta$를 고르는 조건이 되려면 갱신 뒤의 $\lambda^{k+1} = \lambda^k + \eta\Delta\lambda^k$에 대한 것이어야 해 $\lambda_i^{k+1}$로 적었습니다.
+* $\lambda$에 위첨자 $k$를 쓰는 것은 아래첨자 $i$가 성분 번호이기 때문이며, 원자료의 표기입니다. 원자료는 $\mu_1$의 초기화는 적지 않습니다.
+
+알고리즘의 설계를 하나씩 보겠습니다.
+
+* (보충) **증분**은 현재 점 $(x_k, \lambda^k, \mu_k)$와 방금 정한 $t$로 6.3절의 시스템을 풀어 얻습니다.
+* **$t$의 선택** $t = \alpha m/\delta_k$: 원자료는 이 선택의 근거를 적지 않습니다. (보충) 중심 경로의 점에서는 대리값이 $-\sum_i \lambda_i^\star(t) g_i(x^\star(t)) = m/t$이므로(21 포스트 5.2절), $m/\delta_k$는 대리값이 $\delta_k$인 중심 경로의 점에 해당하는 모수입니다. 여기에 $\alpha > 1$을 곱하는 것은 장벽 방법이 $t^k = \alpha t^{k-1}$로 모수를 키운 것(21 포스트 6.2절)과 같은 비율로, 대리값이 $\delta_k/\alpha$인 중심 경로의 점을 겨냥하는 셈입니다.
+* **정지 조건**: 대리값 $\delta_k \le \epsilon$과, 주 잔차와 쌍대 잔차를 합친 노름 $\le \epsilon$이 모두 성립하면 멈춥니다. 정지 판정에는 중심 잔차 $r_{\text{central}}$이 들어가지 않고, 그 자리에 대리값 $\delta_k$가 들어갑니다. (보충) 7.1절의 결과는 직선 탐색이 지키는 $g_i(x) < 0$, $\lambda > 0$ 아래에서 $r_{\text{primal}} = 0$, $r_{\text{dual}} = 0$이면 $\delta$가 최적성 오차의 상한이라는 것이므로, 두 잔차가 작고 $\delta$가 작으면 최적에 가깝다고 보는 판정입니다. 원자료는 이 판정의 오차를 정량화하지 않습니다.
+* **내부점 유지**: 직선 탐색은 매 반복 $g_i(x_{k+1}) < 0$과 $\lambda^{k+1} > 0$을 지키는 보폭을 고릅니다. (보충) 그래서 반복점은 부등식 제약에 대해 늘 엄격한 내부에 머물고, 이것이 내부점 방법이라는 이름에 맞습니다. 반면 $Ax = b$는 중간 반복점에서 성립하지 않을 수 있습니다. 원자료는 이 조건 말고 직선 탐색이 무엇을 줄이는지(예컨대 3.5절처럼 잔차 노름)는 적지 않습니다.
+* 원자료는 이 알고리즘의 **수렴을 증명하지 않습니다.** 7.1–7.2절의 대리값은 수렴을 가늠하는 도구로 제시될 뿐입니다.
+
+## 정리하며 (Closing Remarks)
+
+이 포스트의 논리 사슬을 한 장으로 요약하면 다음과 같습니다.
+
+| 단계 | 내용 | 근거 |
+|:-----|:--------------------|:--------|
+| **① 출발점** | 21 포스트의 등식 제약 뉴턴법은 $Ax_t = b$일 때 KKT 행렬의 선형 시스템으로 방향을 구했다 | 2장, (24.1)–(24.2) |
+| **② 실현 불가능한 반복점** | $Ax_t \ne b$이면 우변 아래 블록에 $-(Ax_t - b)$를 넣은 시스템 (24.3)으로 방향을 구하고, 보폭 $\eta \ne 1$이면 실현 불가능한 반복점이 이어지는 것도 허용한다 | 3.1–3.2절 |
+| **③ 주 · 쌍대 갱신** | 방향을 증분 $(\Delta x, \Delta\mu)$로 다시 쓴 (24.4)는 잔차 $r(x, \mu)$의 1차 근사를 0으로 만드는 뉴턴 단계이고, $x$와 $\mu$를 함께 갱신하므로 주 · 쌍대 방법이다 | 3.3–3.4절 |
+| **④ Algorithm 1** | 잔차 노름에 대한 역추적 직선 탐색으로 보폭을 고르고, 실현 가능하고 잔차 노름이 $\epsilon$ 이하일 때 멈춘다. 원자료는 수렴을 다루지 않는다 | 3.5절 |
+| **⑤ 장벽 방법의 해석** | $\lambda_i = -1/(t\,g_i(x))$로 $\lambda$를 소거한 교란된 KKT 조건은 장벽 부분문제의 조건 $\nabla h + A^\top\mu = 0$, $Ax = b$이므로, 실현 불가능한 시작점의 뉴턴법을 쓰는 장벽 방법은 주 · 쌍대 방법이다 | 4–5장, (24.7) |
+| **⑥ 세 블록 잔차** | $\lambda$를 남긴 교란된 KKT 조건 (24.8)의 좌변을 쌍대 · 중심 · 주 잔차 $r(x, \lambda, \mu)$로 모은다 | 6.1절 |
+| **⑦ 주 · 쌍대 뉴턴 시스템** | $r$의 1차 근사를 0으로 두면 $(\Delta x, \Delta\lambda, \Delta\mu)$에 대한 $3 \times 3$ 블록 시스템이 나온다 | 6.2–6.3절 |
+| **⑧ 최적성 오차와 대리값** | (24.9)와 $g_i(x) \le 0$, $\lambda_i \ge 0$이 성립하면 $-\sum_i \lambda_i g_i(x)$는 최적성 오차의 상한이고, 중간 반복점에서는 상한이 아닐 수 있지만 대리값으로 쓴다 | 7.1–7.2절, (24.9) |
+| **⑨ Algorithm 2** | $t = \alpha m/\delta_k$로 두고 ⑦의 시스템을 풀어 $g_i(x) < 0$, $\lambda > 0$을 지키는 보폭으로 갱신하며, 대리값과 주 · 쌍대 잔차가 모두 $\epsilon$ 이하이면 멈춘다. 원자료는 수렴을 증명하지 않는다 | 7.3절 |

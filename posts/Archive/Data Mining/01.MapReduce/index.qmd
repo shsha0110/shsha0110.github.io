@@ -1,0 +1,494 @@
+---
+title: "01\\. MapReduce"
+description: "값싼 머신 수천 대를 묶은 분산 파일 시스템 위에서 Map · 키 기준 그룹화 · Reduce로 계산을 나누는 MapReduce의 원리, 실행 · 장애 복구, 행렬-벡터 곱 응용을 정리합니다."
+author: "유성현"
+categories: [Data Mining]
+aliases:
+  - "../02.MapReduce/2.1/index.html"
+  - "../02.MapReduce/2.2/index.html"
+  - "../02.MapReduce/2.3/index.html"
+  - "1.1/index.html"
+format:
+  html:
+    toc: true
+    number-sections: false
+    code-fold: show
+    math: true
+---
+
+> 본 포스트는 서울대학교 **Jaemin Yoo** 교수님의 *Introduction to Data Mining* 강의(2026년 봄학기) 자료 중 *MapReduce* 편(`2-mapreduce.pdf`, 35쪽)을 바탕으로, 강의를 처음 듣는 독자도 논리적 흐름을 따라갈 수 있도록 재구성한 것입니다. 슬라이드의 그림 일부는 강의 교재와 교재 슬라이드(Source: Textbook / Textbook Slides)에서, 나머지는 UMBC · Corredor and Rodriguez (2021) · Velickovic et al. (2018) 등에서 가져온 것으로 표시되어 있습니다. 예전에 세 편(Part 1–3)으로 나뉘어 있던 글을 강의 자료 한 편에 포스트 한 편이 대응하도록 하나로 합쳤습니다.
+
+## 한 줄 요약 (TL;DR)
+
+> **"MapReduce는 데이터를 옮기는 대신 계산을 데이터가 있는 곳으로 보내고, 프로그래머에게는 Map과 Reduce 두 함수만 쓰게 하는 분산 프로그래밍 방식입니다."**
+>
+> 수십억 차원의 행렬-벡터 곱이나 수십억 개 엣지의 그래프는 한 대의 머신으로 다룰 수 없어, 값싼 범용 하드웨어 수천 대를 묶어야 합니다. 그러면 장애가 일상이 되므로, 분산 파일 시스템(DFS)이 파일을 청크로 쪼개 서로 다른 랙에 복제해 둡니다. MapReduce는 그 위에서 계산을 Map → 키 기준 그룹화 → Reduce의 세 단계로 나누고, 그룹화 · 스케줄링 · 장애 복구는 시스템이 맡습니다. Combiner로 네트워크 전송량을 줄이고, Reduce 태스크 수는 노드 수와 키 수 사이에서 고르며, PageRank의 핵심인 행렬-벡터 곱은 벡터가 메모리에 들어가지 않을 때에도 스트라이프로 나누어 같은 방식으로 계산합니다.
+
+## 1. 데이터 마이닝을 위한 분산 컴퓨팅 (Distributed Computing for Data Mining)
+
+### 1.1 대규모 데이터 관리 (Managing Large Amounts of Data)
+
+* 현대 데이터 마이닝과 머신러닝에서 다루는 데이터의 규모는 단일 머신(Single Machine)의 처리 능력을 넘어선 지 오래입니다. 우리가 다루는 문제는 더 이상 단순한 스프레드시트 수준이 아니며, 거대한 그래프와 행렬 연산을 포함합니다.
+
+* 강의에서는 대규모 연산이 필요한 대표적인 두 가지 예시를 제시합니다.
+
+#### 1.1.1 웹 페이지 순위 매기기 (Web Ranking, PageRank)
+
+* 웹 페이지의 중요도를 산정하는 **PageRank** 알고리즘은 웹을 거대한 그래프로, 링크를 행렬로 표현합니다.
+  * **규모:** 수십억(Billions) 개의 웹 페이지(차원).
+  * **연산:** $M \times v$ 형태의 **반복적인 행렬-벡터 곱(Iterated matrix-vector multiplication)** 수행.
+* 단일 메모리에 적재조차 불가능한 희소 행렬(Sparse Matrix)을 반복적으로 연산해야 합니다. 이 연산을 MapReduce로 어떻게 계산하는지는 3.8절에서 다룹니다.
+
+#### 1.1.2 소셜 네트워크에서 친구 찾기 (Searching Friends in a Social Network)
+
+* 소셜 네트워크에서 친구를 추천하거나 특정 패턴을 탐색하는 문제 역시 거대한 그래프를 다룹니다.
+  * **규모:** 수억(Hundreds of millions) 명의 노드(사용자)와 수십억 개의 엣지(친구 관계).
+  * **복잡성:** 단순 저장이 아니라 그래프 상에서의 탐색과 연산이 필요합니다.
+
+![Figure: 대규모 연산이 필요한 두 종류의 그래프 데이터입니다. 왼쪽은 웹 페이지(원)와 링크(화살표)로 이루어진 작은 PageRank 예시로, 원의 크기와 그 안의 숫자(B 38.4, C 34.3, E 8.1 등)가 각 페이지의 중요도 점수이며, 다른 페이지의 링크를 가장 많이 받는 B가 가장 크게 그려져 있습니다(Source: Spatial). 오른쪽은 수천 개의 노드를 색깔별 무리로 2차원에 펼친 대규모 네트워크 시각화입니다(Velickovic et al., 2018). 실제 웹 그래프와 소셜 그래프는 이런 그림보다 수백만 배 크므로 한 대의 머신에 올려 반복 연산하기 어렵다는 것이 이 강의의 출발점입니다.](./images/graph_examples.png)
+
+### 1.2 대규모 컴퓨팅 (Large-Scale Computing)
+
+* 결국, 슈퍼컴퓨터(Supercomputer) 한 대의 성능을 높이는 것(Scale-up)은 비용과 물리적 한계에 부딪히게 됩니다. 슈퍼컴퓨터는 비싸고, 무한히 키울 수도 없습니다.
+* 따라서 우리는 **저렴한 일반 하드웨어(Commodity Hardware)를 수천, 수만 대 연결하여(Scale-out)** 이 문제를 해결해야 합니다. 이 머신들은 이더넷(Ethernet) 케이블이나 스위치(Switch)로 서로 연결됩니다. 이것이 분산 컴퓨팅(Distributed Computing)의 시작입니다.
+
+![Figure: 범용 하드웨어(commodity hardware) 서버를 빽빽하게 쌓은 랙이 통로 양쪽으로 길게 늘어선 데이터 센터 사진입니다(Source: UMBC). 한 대 한 대는 평범한 서버지만, 이런 랙 수천 개를 이더넷과 스위치로 묶어 하나의 거대한 계산 자원처럼 쓰는 것이 슈퍼컴퓨터 한 대를 키우는 방식의 대안입니다. 이 사진은 이어지는 노드 · 랙 · 스위치 구조와 장애 문제가 어떤 물리적 환경에서 생기는지를 보여 줍니다.](./images/figure02_commodity_hardware_datacenter.png)
+
+### 1.3 노드의 물리적 구성 (Physical Organization of Nodes)
+
+* 대규모 연산을 위한 물리적 인프라는 어떻게 구성될까요? 핵심은 "고가의 장비"가 아닌 "다수의 저렴한 장비"를 묶는 것입니다.
+
+* 일반적인 데이터 센터의 계층 구조는 다음과 같습니다.
+  * 1.  **Compute Node**: CPU, 메모리, 디스크를 가진 개별 서버입니다. (일반적인 데스크탑 수준의 사양일 수 있음)
+  * 2.  **Rack**: 여러 개의 노드(보통 8~64개)를 물리적으로 묶은 단위입니다. 같은 랙에 있는 노드들은 **Gigabit Ethernet**으로 연결되어 있어 통신 속도가 비교적 빠릅니다.
+  * 3.  **Switch**: 랙과 랙 사이를 연결하는 네트워크 장비입니다. 랙 간 통신(Inter-rack communication)은 랙 내부 통신(Intra-rack communication)보다 대역폭(Bandwidth) 제약이 더 큽니다.
+
+![Figure: 병렬 컴퓨팅 구조(parallel-computing architecture)의 물리적 구성입니다. 아래의 네 직사각형 기둥이 각각 하나의 랙(rack)이고, 그 안의 가로 칸 하나하나가 컴퓨트 노드입니다(그림에서는 랙마다 8개). 같은 랙 안의 노드는 기가비트 이더넷으로 묶이고, 위쪽 Switch 상자에서 뻗은 네 선이 랙들을 서로 연결합니다. 랙을 넘나드는 통신은 모두 이 스위치를 거쳐야 하므로, 뒤에서 DFS가 복제본을 서로 다른 랙에 두는 이유(랙 단위 장애 대비)와 MapReduce가 데이터 이동을 줄이려는 이유가 이 계층 구조에서 나옵니다.](./images/figure03_racks_connected_by_switch.png)
+
+### 1.4 머신 장애 (Machine Failures)
+
+* 수천 대의 머신을 사용하면 필연적으로 **"장애(Failure)"** 문제가 발생합니다. 분산 시스템 설계에서 장애는 예외적인 상황이 아니라 **일상적인(Norm)** 상황으로 간주해야 합니다.
+
+#### 1.4.1 장애의 통계적 관점 (Statistical View on Failures)
+
+* 서버의 신뢰성을 확률적으로 접근해 봅시다.
+  * 가정: 서버 한 대의 평균 수명(Mean Time To Failure)은 약 3년이라고 가정합니다.
+
+    $$3 \text{ years} \approx 1{,}000 \text{ days}$$
+
+  * 이는 하루에 서버가 고장 날 확률이 약 $1/1000$임을 의미합니다.
+
+* 만약 우리가 **1,000대의 서버**를 운영한다면?
+
+$$\text{Expected Failures per Day} = 1{,}000 \text{ servers} \times \frac{1}{1000} = 1$$
+
+* 즉, 매일 1대의 서버가 고장 납니다.
+
+* 만약 **100만 대(1M)의 서버**를 운영한다면?
+
+$$\text{Expected Failures per Day} = 1{,}000{,}000 \times \frac{1}{1000} = 1{,}000$$
+
+* **매일 1,000대의 머신이 고장** 나는 상황이 벌어집니다.
+
+#### 1.4.2 장애의 유형 (Types of Failures)
+
+* 장애의 유형은 크게 두 가지로 나뉩니다.
+  * 1.  **Single Node Failure**: 디스크 고장, 메인보드 불량 등 개별 서버의 문제.
+  * 2.  **Rack Failure**: 랙 전체의 전원 공급 장치나 랙 스위치(Switch) 고장, 네트워크 장애로 인해, 해당 랙에 속한 수십 대의 노드가 동시에 오프라인 되는 경우.
+
+* **핵심 질문:** 노드가 수시로 죽고 랙 통신이 끊기는 상황에서, 데이터를 어떻게 **영구적으로(Persistently)** 저장하고 유실을 막을 것인가?
+
+### 1.5 저장 인프라 (Storage Infrastructure)
+
+* 위의 장애 문제를 해결하고 대용량 데이터를 처리하기 위해 등장한 것이 **분산 파일 시스템(Distributed File System, DFS)**입니다. 대표적으로 Google File System (GFS)와 이를 오픈소스로 구현한 **Hadoop Distributed File System (HDFS)**가 있습니다.
+
+* DFS는 일반적인 PC의 파일 시스템과는 다른 사용 패턴을 가정합니다.
+  * **Huge Files**: 수백 GB에서 TB 단위의 거대한 파일들을 다룹니다.
+  * **Access Pattern**: 데이터는 주로 **읽기(Reads)**와 **추가(Appends)**가 빈번하며, 기존 내용을 수정(Update in place)하는 경우는 드뭅니다.
+
+### 1.6 분산 파일 시스템 (Distributed File System)
+
+* DFS는 데이터를 안정적으로 저장하기 위해 파일을 잘게 쪼개고 복제합니다.
+  * 1.  **Chunk Nodes (Data Nodes)**
+      * 거대한 파일을 **Chunk**라는 단위(일반적으로 16MB ~ 64MB)로 분할하여 저장합니다.
+      * **Replication (복제):** 각 청크는 서버 고장에 대비해 보통 **2번 또는 3번 복제(2x or 3x Replication)**되어 서로 다른 노드에 저장됩니다.
+      * **Placement Strategy:** 만약 랙 하나가 통째로 고장 나더라도 데이터가 살아남을 수 있도록, 복제본들은 가능하면 **서로 다른 랙(Different Racks)**에 위치하도록 배치합니다.
+  * 2.  **Master Node (Head Node / Name Node)**
+      * 마스터 프로세스를 실행해 파일 시스템 전체를 관리하는 관리자 역할을 합니다.
+      * **Metadata 저장:** 실제 데이터가 아닌, "어떤 파일의 몇 번째 청크가 어떤 노드에 저장되어 있는지"에 대한 위치 정보(메타데이터, 강의에서는 master file이라고 부릅니다)를 관리합니다.
+      * **Single Point of Failure:** 마스터 노드가 죽으면 파일 시스템 전체가 마비되므로, 보통 별도의 백업 노드를 두어 장애 발생 시 그 노드가 역할을 넘겨받게 합니다.
+
+::: {.callout-tip}
+## 왜 복제본을 다른 랙에 두는가
+
+1.4.2절의 두 장애 유형에 각각 대응합니다. 청크를 여러 노드에 복제하면 **단일 노드 장애**에도 데이터가 남고, 그 복제본들을 **서로 다른 랙**에 흩어 두면 랙 하나가 통째로 끊기는 **랙 장애**에도 다른 랙의 복제본으로 읽을 수 있습니다.
+:::
+
+### 1.7 분산 계산 (Distributed Computation)
+
+* 데이터를 분산 저장(DFS)했다면, 이제 그 데이터를 가지고 연산을 수행해야 합니다. 계산은 어떻게 나누어야 할까요?
+
+#### 1.7.1 병목: 네트워크 (The Bottleneck: Network)
+
+* 전통적인 방식처럼 데이터를 연산 장치로 가져오는 것은 불가능합니다. 수 페타바이트(PB)의 데이터를 네트워크를 통해 이동시키는 것은 시간이 너무 오래 걸리기 때문입니다.
+* 강의는 이 문제의 해법으로 **MapReduce**와 **Spark**를 다룹니다. 이 포스트는 그중 MapReduce를 다룹니다.
+
+#### 1.7.2 해법: 계산을 데이터로 (Bring Computation to Data)
+
+* MapReduce와 같은 프레임워크의 핵심 아이디어는 발상의 전환입니다.
+
+> **"데이터를 이동시키지 말고, 코드를 데이터가 있는 곳으로 이동시키자."**
+
+* **Locality (지역성):** 데이터가 저장된 **Chunk Server**가 곧 **Compute Server** 역할을 수행합니다.
+* 각 노드는 자신이 로컬 디스크에 가지고 있는 데이터 청크(Chunk)마다 (분산) 알고리즘을 실행합니다.
+* 연산 결과(중간 산출물)는 보통 원본 데이터보다 훨씬 작으므로, 결과를 취합할 때 발생하는 네트워크 비용은 감당할 수 있습니다.
+
+### 1.8 컴퓨팅 클러스터 (Computing Cluster)
+
+* 그렇다면 분산 클러스터는 정확히 어떻게 동작할까요? 실제 클러스터 환경에서 작업(Job)이 처리되는 과정은 다음과 같습니다.
+
+![Figure: 컴퓨팅 클러스터의 작업 흐름도입니다(Source: Corredor and Rodriguez, 2021). 초록 선은 Client Machine, Head Node, 데이터 저장 랙(Data storage rack), 세 Compute Node를 잇는 고속 네트워크(Fast interconnect)이고, 파란 번호는 작업 순서입니다. 1번에서 사용자가 SSH로 Head Node에 작업을 제출하고, 2번에서 데이터를 저장 랙에서 DFS로 적재하며(짙은 빨간 화살표), 3번에서 Compute Node들이 일을 하고, 4번에서 결과를 받습니다. 오른쪽 빨간 글씨는 Compute Node가 실제 컴퓨터로서 Worker를 실행하며 청크 서버이자 계산 서버이고, Worker는 작업(태스크)을 수행하는 가상 프로세스이며, 각 노드가 자기 CPU · 메모리 · 디스크를 가진다는 점을 짚습니다.](./images/cluster_workflow.png)
+
+* 1.  **Submit a Job**: 사용자가 클라이언트 머신(Client Machine)에서 SSH 등을 통해 **Head Node**에 작업을 제출합니다.
+* 2.  **Load Data**: 대용량 데이터를 DFS에 적재합니다. 데이터는 여러 노드에 청크 단위로 분산 저장됩니다.
+* 3.  **Do the Job (Workers)**:
+    * Head Node는 메타데이터를 확인하여, 데이터가 저장된 위치를 파악하고 해당 노드들에게 작업(Task)을 할당합니다.
+    * **Compute Nodes**는 실제 컴퓨터(하드웨어)를 의미하고, 그 위에서 실행되는 가상 프로세스를 **Workers**라고 부릅니다. Compute Node는 곧 청크 서버이자 계산 서버입니다.
+    * 각 Worker는 자신의 CPU, 메모리, 디스크를 사용하여 할당받은 데이터 청크를 처리합니다.
+* 4.  **Receive Result**: 각 노드의 처리 결과가 취합되어 최종 결과로 반환됩니다.
+
+## 2. MapReduce 기초 (MapReduce: Basics)
+
+### 2.1 MapReduce란 (MapReduce)
+
+* 개발자 입장에서 수천 대의 서버에 일일이 데이터를 보내고, 장애를 처리하고, 통신을 제어하는 코드를 짜는 것은 불가능에 가깝습니다. **MapReduce**는 이러한 복잡한 하부 구조(Hardware failure, Data management)를 **추상화(Abstraction)**하여, 개발자가 오직 **"계산 로직(Computation Logic)"**에만 집중할 수 있게 해주는 프로그래밍 방식(style of programming)입니다.
+* 강의는 MapReduce의 설계 목표를 세 가지로 정리합니다.
+  1. **쉬운 병렬 프로그래밍** (Easy parallel programming)
+  2. **하드웨어 · 소프트웨어 장애의 보이지 않는 관리** (Invisible management of hardware and software failures) — 장애 복구를 시스템이 맡아 프로그래머에게 드러나지 않습니다.
+  3. **초대규모 데이터의 쉬운 관리** (Easy management of very-large-scale data)
+* MapReduce에는 Hadoop, Flink 등 여러 구현체가 있으며, Google의 최초 구현체 이름이 바로 "MapReduce"입니다.
+
+### 2.2 예제: 단어 세기 (Example: Word Counting)
+
+* 가장 고전적이지만 MapReduce를 이해하기 가장 좋은 예제가 **"단어 세기(Word Counting)"**입니다. 이 예제를 먼저 정의해 두고, 구성 요소를 살펴본 뒤 2.8절에서 실제 코드가 어떻게 동작하는지 봅시다.
+* **Input**: 거대한 텍스트 문서(huge text document).
+* **Goal**: 문서 전체에서 서로 다른 각 단어(Word)가 몇 번 등장했는지 카운트.
+* **Output**: (ball, 30), (basket, 10), (great, 5), ...
+* **응용**: 같은 패턴이 그대로 쓰이는 곳이 많습니다.
+  * 웹 서버 로그를 분석해 인기 있는 URL 찾기
+  * 시장 데이터를 분석해 인기 있는 상품 찾기
+
+### 2.3 MapReduce 구성 요소 (MapReduce Components)
+
+* MapReduce는 거대한 데이터를 처리하는 과정을 크게 **Map**, **Group by Key**, **Reduce**의 세 단계로 나눕니다. 개발자는 이 중 **Map**과 **Reduce** 두 가지 함수만 작성하면 됩니다. 나머지 복잡한 데이터 이동(Shuffle)은 시스템이 알아서 처리합니다.
+
+::: {.callout-note}
+## MapReduce의 세 단계
+
+* **Map**: 사용자가 작성한 Map 함수를 각 입력 요소에 적용합니다. Map 함수의 출력은 key-value 쌍의 집합입니다.
+* **Group by Key**: 시스템이 모든 key-value 쌍을 key 기준으로 정리해, key-"value list" 쌍을 돌려줍니다.
+* **Reduce**: 사용자가 작성한 Reduce 함수를 각 key-"value list" 쌍에 적용합니다. Reduce 함수의 출력은 key-value 쌍입니다.
+:::
+
+### 2.4 MapReduce 패턴 (MapReduce Pattern)
+
+![Figure: MapReduce의 전체 데이터 흐름입니다(Source: Textbook). 왼쪽의 입력 청크(Input chunks)가 세 개의 Map 태스크 상자로 들어가 key-value 쌍 (k, v)가 되고, 가운데의 긴 Group by keys 상자가 이 쌍들을 key별로 모아 "key와 그 모든 값의 목록"으로 만든 뒤 네 개의 Reduce 태스크 상자에 나누어 보내며, 각 Reduce 태스크의 출력이 오른쪽에서 하나의 결과(Combined output)로 합쳐집니다. 화살표는 데이터의 이동 방향이며, Map 태스크 수와 Reduce 태스크 수가 서로 다를 수 있다는 점도 보여 줍니다.](./images/mapreduce_flow.png)
+
+### 2.5 Map 태스크 (Map Task)
+
+* **Input**: 요소(Element)들로 이루어진 데이터 청크(Chunk). 각 요소는 Key-Value 쌍입니다.
+    * **왜 쌍인가?** 한 MapReduce의 출력(key-value 쌍)을 다음 MapReduce의 입력으로 그대로 넘길 수 있게, 즉 여러 MapReduce 과정을 **합성(Composition)**할 수 있게 하기 위해서입니다.
+    * 다만 초기 입력 요소의 Key는 무시하는 경우가 많습니다 (예: 텍스트 라인의 줄 번호).
+* **Function**: 사용자가 정의한 `Map` 함수를 각 입력 요소에 적용합니다.
+* **Output**: 0개 이상의 새로운 **Key-Value 쌍 ($(k, v)$)**을 생성합니다.
+    * 이 단계의 출력은 DFS가 아니라 Map Worker의 **로컬 디스크**에 파일로 기록됩니다(3.3절).
+
+### 2.6 키 기준 그룹화 (Group by Key)
+
+* 이 단계는 프로그래머가 아닌 **MapReduce 시스템(Master Controller)**이 수행하는 "마법"과 같은 단계입니다.
+  * **Role**: Map 단계에서 쏟아져 나온 수많은 $(k, v)$ 쌍들을 **Key를 기준으로 모으는(Collect)** 작업입니다.
+  * **Mechanism**:
+      1.  마스터 컨트롤러는 Reduce 태스크(Reducer)의 개수 $r$을 미리 알고 있습니다.
+      2.  Map 출력의 Key에 해시 함수(Hash function) $h$를 적용하여 버킷 번호 $h(k) \in \{0, 1, \dots, r-1\}$을 계산합니다.
+      3.  각 Map 태스크의 key-value 쌍은 버킷 번호에 따라 **$r$개의 로컬 파일**로 나뉘어 저장되며, 각 파일은 특정 Reduce 태스크로 갈 몫입니다.
+      4.  여러 Map 태스크에서 온 같은 번호의 파일들이 네트워크를 통해 동일한 Reducer로 모여 병합(Merge)됩니다.
+  * **Output**: $(k, [v_1, v_2, \dots, v_n])$ 형태의 **Key-Value List**가 생성됩니다.
+
+* 같은 key는 언제나 같은 해시 값을 가지므로, 어느 Map 태스크에서 나왔든 한 key의 모든 값은 반드시 한 Reducer에 모입니다. 이것이 Reduce 함수가 "그 key의 값 전부"를 본다고 가정할 수 있는 근거입니다.
+
+### 2.7 Reduce 태스크 (Reduce Task)
+
+* **Input**: 하나 이상의 Key와 그에 해당하는 값 리스트 $(k, [v_1, v_2, \dots])$. 즉 **Reducer 하나가 여러 Key를 맡을 수 있습니다.**
+* **Function**: 사용자가 정의한 `Reduce` 함수를 각 key-"value list" 쌍에 적용하여, 리스트에 있는 값들을 집계하거나 처리합니다.
+* **Output**: 최종 결과물인 Key-Value 쌍입니다. 모든 Reduce 태스크의 결과가 합쳐져 하나의 최종 파일이 됩니다.
+
+### 2.8 단어 세기를 위한 MapReduce (MapReduce for Word Counting)
+
+#### 2.8.1 의사 코드 (Pseudo-code)
+
+```python
+# Map Function
+# key: line index (ignored), value: each line of the document
+def map(key, value):
+    for word in value.split():
+        emit(word, 1)
+        # (word, 1) 쌍을 계속 내보냄
+
+# Reduce Function
+# key: word, values: an iterator over counts [1, 1, 1, ...]
+def reduce(key, values):
+    result = 0
+    for count in values:
+        result += count
+    emit(key, result)
+```
+
+* 슬라이드의 의사 코드를 Python 문법으로 옮긴 것입니다. `emit`은 key-value 쌍 하나를 시스템에 넘기는 MapReduce 프레임워크의 기본 연산이라 따로 정의하지 않았습니다.
+
+#### 2.8.2 실행 흐름 (Execution Flow)
+
+![Figure: 단어 세기 MapReduce의 실행 흐름입니다. 맨 왼쪽 Big document(햄릿 독백)는 빨간 가로선으로 네 청크로 나뉘고, 각 청크가 화살표를 따라 Map 열의 한 칸으로 들어가 (to, 1), (be, 1) 같은 (key, value) 쌍이 됩니다. 가운데 Group by key 열에서는 교차하는 화살표들이 같은 key의 쌍을 한 칸으로 모으는데, 빨간 선으로 나뉜 세 칸이 서로 다른 Reduce 태스크의 몫입니다. 오른쪽 Reduce 열은 key별로 값을 더한 (to, 7), (be, 2), (mind, 1) 등을 출력합니다. 위의 Provided by programmer는 Map과 Reduce 두 단계만 프로그래머가 작성한다는 뜻이고, 오른쪽의 큰 화살표 Only sequential reads는 각 단계가 데이터를 처음부터 끝까지 순차적으로만 읽는다는 점을 강조합니다.](./images/execution_flow.png)
+
+* 1. **Map**: "To be or not to be"라는 문장이 들어오면,
+  * `(to, 1)`, `(be, 1)`, `(or, 1)`, `(not, 1)`, `(to, 1)`, `(be, 1)`을 출력합니다.
+
+* 2. **Group by Key**: 시스템이 `to`라는 키를 가진 모든 쌍을 찾아서 모읍니다.
+  * `to` $\rightarrow$ `[1, 1, 1, ..., 1]`
+
+* 3. **Reduce**: 리스트 안의 `1`들을 모두 더합니다.
+  * `(to, 7)`
+
+### 2.9 컴바이너 (Combiners)
+
+* 기본적인 Word Count 방식에는 비효율적인 부분이 있습니다.
+* Map 단계에서 `(the, 1)`이라는 쌍을 수백만 번 생성해서 네트워크로 보낸다고 상상해 보세요. 이는 엄청난 **네트워크 대역폭(Network Bandwidth) 낭비**입니다.
+
+* 이를 줄이려면 Reduce 함수가 다음 두 가지 성질을 만족해야 합니다.
+  * 1. **Commutative (교환법칙)**: $a + b = b + a$
+  * 2. **Associative (결합법칙)**: $(a + b) + c = a + (b + c)$
+
+* 두 성질이 성립하면 값들을 **어떤 순서로, 어떻게 묶어서** 합쳐도 결과가 같습니다. 따라서 Reducer가 할 일의 일부를 **Map 태스크 쪽으로 밀어낼 수 있습니다.** Map 태스크가 끝난 직후, **로컬(Local)에서 미리 Reduce 연산을 일부 수행**하여 데이터 양을 줄인 뒤 네트워크로 보내는 기법이며, 이를 수행하는 함수를 **Combiner**라고 합니다.
+  * 같은 단어 $w$에 대해 $(w, 1), (w, 1), \dots$를 $m$번 내보내는 대신, 한 Map 태스크 안에서 미리 더한 $(w, m)$ 하나만 내보냅니다.
+  * 그 결과 Group by Key 단계에서 섞어 옮겨야 하는(shuffling) 데이터의 양이 크게 줄어듭니다.
+
+* 즉, 덧셈(Word Count)이나 행렬-벡터 곱(3.8절) 등은 순서가 바뀌거나 미리 묶어서 계산해도 결과가 같으므로 Combiner를 사용할 수 있습니다. 평균(Mean) 계산 같은 경우는 주의가 필요합니다.
+
+::: {.callout-warning}
+## 평균은 그대로 미리 합칠 수 없다
+
+부분 평균들의 평균은 전체 평균과 다릅니다. 예를 들어 $\{1, 2, 3\}$의 평균 $2$와 $\{10\}$의 평균 $10$을 다시 평균하면 $6$이지만, 전체 평균은 $16/4 = 4$입니다. 평균 연산은 결합법칙을 만족하지 않기 때문입니다. 이때는 Map 쪽에서 (합, 개수) 쌍을 미리 더해 보내고, Reducer가 마지막에 합을 개수로 나누면 Combiner를 쓸 수 있습니다. (합, 개수)의 덧셈은 교환법칙과 결합법칙을 모두 만족합니다.
+:::
+
+### 2.10 단어 세기의 컴바이너 (Combiner for Word Counting)
+
+![Figure: Combiner를 쓴 단어 세기의 실행 흐름으로, 앞의 실행 흐름 그림과 구조는 같고 파란 글씨만 다릅니다. Map 열의 파란 (to, 3), (be, 2), (to, 2), (or, 2)는 각 Map 태스크가 자기 청크 안에서 같은 단어를 미리 더한 결과이고, 그래서 Group by key 열에는 to에 대해 (to, 1)이 일곱 개 오는 대신 (to, 3), (to, 2), (to, 1), (to, 1) 네 개만 도착합니다. Reduce 열의 최종 결과 (to, 7), (be, 2) 등은 Combiner가 없을 때와 똑같아, 결과는 그대로 두고 네트워크로 옮기는 쌍의 수만 줄었음을 보여 줍니다.](./images/execution_flow_with_combiner.png)
+
+* **Without Combiner**: `(to, 1)`, `(to, 1)`, `(to, 1)` $\rightarrow$ 네트워크 전송 $\rightarrow$ Reducer가 합산.
+* **With Combiner**: Map 노드에서 미리 `(to, 3)`으로 합침 $\rightarrow$ 네트워크 전송 $\rightarrow$ Reducer가 최종 합산.
+
+### 2.11 깜짝 퀴즈: 공통 친구 찾기 (Pop Quiz)
+
+* 강의 자료는 2부의 마지막 문제로 **소셜 네트워크의 공통 친구(Common Friends)** 찾기를 제시합니다.
+
+#### 2.11.1 문제 (Problem)
+
+* **Scenario**: 소셜 네트워크 그래프가 각 사용자의 친구 목록으로 주어집니다.
+* **Goal**: 친구 관계인 두 사람마다, 두 사람의 **공통 친구(Common Friends)** 목록을 구하시오.
+* 예: $A$가 $B$와도 친구이고 $C$와도 친구라면, $A$는 $B$와 $C$의 공통 친구입니다.
+* 질문: Map 함수와 Reduce 함수는 무엇이어야 할까요?
+
+![Figure: 공통 친구 퀴즈의 입력과 기대 출력입니다. 왼쪽 Input 상자는 사용자별 친구 목록으로, A -> B,C,D는 A의 친구가 B, C, D라는 뜻입니다. 가운데 세 화살표 Map tasks → Group by keys → Reduce tasks가 답해야 할 빈칸이고, 오른쪽 Output 상자의 A,B -> C,D는 A와 B의 공통 친구가 C와 D라는 뜻입니다. 출력에는 실제로 친구인 다섯 쌍(A-B, A-C, A-D, B-C, B-D)만 있고, 친구가 아닌 C와 D의 쌍은 없다는 점이 풀이를 고르는 단서입니다.](./images/figure08_pop_quiz_common_friends.png)
+
+#### 2.11.2 풀이 설계 (Solution Design)
+
+* 슬라이드는 답을 주지 않으므로, 출력과 정확히 일치하는 풀이를 하나 구성해 보겠습니다. 핵심은 "두 사람의 공통 친구 = 두 사람의 친구 목록의 교집합"이라는 점입니다.
+
+* **Map Function Logic**:
+  * 입력: User $u$, Friends list $F(u) = [f_1, f_2, \dots, f_n]$
+  * 동작: $u$의 각 친구 $f$에 대해, 두 사람을 정렬한 쌍 $(\min(u, f), \max(u, f))$를 Key로 만듭니다. 정렬은 $(A, B)$와 $(B, A)$가 같은 Key가 되게 하려는 것입니다.
+  * 출력: Key=$(u, f)$ (정렬된 쌍), Value=$F(u)$ ($u$의 친구 목록 전체)
+
+* **Reduce Function Logic**:
+  * 입력: Key=$(x, y)$, Values=$[F(x), F(y)]$ — 친구 관계는 양방향이므로 $x$와 $y$ 양쪽의 Map에서 하나씩, 정확히 두 목록이 모입니다.
+  * 동작: 두 목록의 교집합 $F(x) \cap F(y)$를 구합니다.
+  * 출력: $(x, y) \rightarrow F(x) \cap F(y)$
+
+* **Step-by-Step Example:**
+    * 1. **Input**: $A \rightarrow B, C, D$와 $B \rightarrow A, C, D$
+    * 2. **Map Output**:
+      * $A$의 Map: Key $(A, B)$, Value $\{B, C, D\}$ / Key $(A, C)$, Value $\{B, C, D\}$ / Key $(A, D)$, Value $\{B, C, D\}$
+      * $B$의 Map: Key $(A, B)$, Value $\{A, C, D\}$ / Key $(B, C)$, Value $\{A, C, D\}$ / Key $(B, D)$, Value $\{A, C, D\}$
+    * 3. **Reduce Input**: Key $(A, B)$, Values $[\{B, C, D\}, \{A, C, D\}]$
+    * 4. **Final Output**: $\{B, C, D\} \cap \{A, C, D\} = \{C, D\}$, 즉 $A, B \rightarrow C, D$로 슬라이드의 첫 줄과 같습니다.
+
+* 네 사용자 전체에 적용하면 Key는 친구 관계인 다섯 쌍만 생기고, 결과는 $A,B \rightarrow C,D$ / $A,C \rightarrow B$ / $A,D \rightarrow B$ / $B,C \rightarrow A$ / $B,D \rightarrow A$로 슬라이드의 Output과 정확히 일치합니다.
+
+::: {.callout-warning}
+## 다른 설계: 친구 목록 안의 모든 쌍을 내보내기
+
+Map에서 $u$의 친구 목록 안에서 가능한 모든 두 명의 조합 $(f_i, f_j)$ ($f_i < f_j$)를 Key로, $u$를 Value로 내보내는 설계도 자연스럽습니다. "$f_i$와 $f_j$는 $u$를 통해 연결된다"는 뜻이므로, Reduce가 값 목록을 그대로 내보내면 공통 친구가 나옵니다. 다만 이 설계는 **친구가 아닌 쌍**까지 만듭니다. 위 입력에서는 $C$와 $D$가 친구가 아닌데도 $A$와 $B$의 Map에서 $(C, D)$가 나와 $C,D \rightarrow A,B$가 추가되므로, 슬라이드의 Output과 일치하지 않습니다. 이 결과는 "알 수도 있는 사람" 같은 친구 추천에 더 가까운 질문의 답입니다.
+:::
+
+## 3. MapReduce 세부 사항 (MapReduce: Details)
+
+### 3.1 MapReduce 프로그램 실행 (MapReduce Program Execution)
+
+* 사용자가 MapReduce 코드를 실행하면 내부적으로 어떤 일이 벌어질까요? 전체 프로세스는 **Master-Worker** 구조로 돌아갑니다.
+* 사용자 프로그램(User Program)은 하나의 **Master controller**와 여러 **Worker** 프로세스를 생성(fork)합니다.
+* 한 Worker는 **Map 태스크와 Reduce 태스크 중 한 종류만** 처리하며, 둘 다 맡지는 않습니다.
+
+![Figure: MapReduce 프로그램의 실행 구조입니다(Source: Textbook). 맨 위 User Program이 점선 fork 화살표로 Master와 Worker들을 만들고, Master는 점선 assign Map · assign Reduce 화살표로 왼쪽 Worker 세 개에는 Map 태스크를, 오른쪽 Worker 두 개에는 Reduce 태스크를 맡깁니다. 실선은 데이터의 이동입니다. 왼쪽 Input Data의 세 조각이 각 Map Worker로 들어가고, 각 Map Worker는 두 칸으로 나뉜 중간 파일(Intermediate Files)을 만드는데, 두 칸은 두 Reduce 태스크 각각의 몫입니다. 각 Reduce Worker는 모든 중간 파일에서 자기 몫의 칸을 읽어 Output File의 한 부분을 씁니다. 점선(제어)과 실선(데이터)이 나뉘어 있다는 점에서 Master는 데이터를 직접 옮기지 않고 지휘만 한다는 것을 알 수 있습니다.](./images/execution_flow_2.png)
+
+### 3.2 마스터 컨트롤러 (Master Controller)
+
+* **Scheduler**: 전체 시스템의 지휘자입니다. Map과 Reduce 태스크를 만들고 유휴 상태(Idle)인 Worker들에게 할당합니다.
+  * 청크 하나당 Map 태스크 하나를 두는 것이 합리적입니다.
+  * Reduce 태스크는 Map 태스크보다 적어야 합니다. 3.3절에서 보듯 각 Map 태스크는 Reduce 태스크마다 파일을 하나씩 만들기 때문에, Reduce 태스크가 $r$개면 Map 태스크 하나가 중간 파일 $r$개를 만듭니다. $r$이 너무 크면 Map 태스크당 중간 파일이 지나치게 많아집니다. 적절한 개수는 3.6절에서 다시 다룹니다.
+* **Monitor**: 각 태스크의 상태(Idle, 어떤 Worker에서 Executing, Completed)를 추적합니다.
+* **Coordinator**: Map 태스크가 어디서 끝났고, 그 결과 파일이 어디에 있는지 Reduce 태스크에게 알려줍니다.
+* **Workers**는 실제 연산을 수행하는 프로세스로, 태스크를 마치면 Master에게 "완료 보고"를 합니다.
+
+### 3.3 Map 태스크와 Reduce 태스크 (Map and Reduce Tasks)
+
+* **Map 태스크**:
+  * Map Worker의 **로컬 디스크(Local Disk)**에 Reduce 태스크마다 하나씩 중간 파일(Intermediate Files)을 만듭니다(2.6절의 $r$개 로컬 파일).
+  * Master는 이 파일들의 위치와 각 파일이 어느 Reduce 태스크로 가야 하는지를 전달받습니다.
+* **Reduce 태스크**:
+  * Worker에 할당될 때, 자신의 입력을 이루는 모든 파일(각 Map 태스크가 만든 자기 몫의 파일)의 위치를 넘겨받습니다.
+  * 사용자가 작성한 코드를 실행하고, 그 출력을 파일(DFS)에 씁니다.
+
+### 3.4 MapReduce 파이프라이닝 (MapReduce Pipelining)
+
+* MapReduce는 모든 Map이 다 끝날 때까지 멍하니 기다리지 않습니다. **Pipelining**을 통해 효율을 극대화합니다.
+* **Reduce Task Input**: Reduce Worker는 Map 작업이 하나라도 끝나면 즉시 데이터를 읽어오기 시작(Copying/Shuffling)합니다.
+* **Execution**: 단, 실제 `Reduce()` 함수 실행은 필요한 모든 데이터를 다 읽은 후에 시작됩니다.
+
+![Figure: MapReduce 파이프라이닝의 시간표입니다(Source: Textbook Slides). 가로축은 시간이고, 각 행은 User Program, Master, Worker 1–4 프로세스입니다. User Program이 MapReduce()를 호출한 뒤 기다리는 동안 Master가 태스크를 배정하고, Worker 1은 Map 1과 Map 3을, Worker 2는 Map 2를 실행합니다(초록). Worker 3과 4는 Reduce 담당으로, 빨간 Read 블록에서 Map이 하나 끝날 때마다 곧바로 그 출력 중 자기 몫을 읽어 옵니다. 예를 들어 Worker 3의 Read 1.1, 1.3, 1.2는 Map 1, 3, 2가 끝난 순서를 따릅니다. 모든 Read가 끝난 뒤에야 파란 Reduce 1과 Reduce 2가 시작되므로, 읽기는 Map과 겹쳐 진행되지만 Reduce 함수 자체는 모든 입력을 받은 뒤 실행된다는 점을 보여 줍니다.](./images/pipelining.png)
+
+### 3.5 노드 장애 대처 (Coping with Node Failures)
+
+* 수천 대의 머신에서 장애는 일상입니다. MapReduce의 가장 강력한 기능은 **사용자 개입 없이 시스템이 알아서 장애를 복구**한다는 점입니다.
+
+#### 3.5.1 Master 장애 (Master Failure)
+
+* **증상**: 지휘자가 사라졌으므로 상태 관리가 불가능합니다.
+* **대응**: **MapReduce 작업 전체를 재시작(Restart entire job)**해야 합니다. 하지만 Master는 단 한 대뿐이므로 확률적으로 매우 드뭅니다.
+
+#### 3.5.2 Map Worker 장애 (Map Worker Failure)
+
+* **감지**: Master가 Worker 프로세스들에 주기적으로 핑(ping)을 보내므로, 응답이 없는 Worker를 Master가 알아챕니다.
+* **대응**: 그 Worker에 배정되었던 **모든 Map 태스크를 다시 실행**합니다.
+    * **진행 중(In-progress)인 작업**: 당연히 다른 Worker에게 재할당하여 다시 실행합니다.
+    * **완료된(Completed) 작업**: **이 경우에도 다시 실행해야 합니다!**
+      * **Why?**: Map의 결과물은 DFS가 아니라 해당 노드의 **로컬 디스크**에 저장되기 때문입니다(3.3절). 노드가 죽으면 Reduce 태스크가 읽어야 할 그 로컬 파일도 접근 불가능해지므로, 다시 계산해야 합니다.
+* **후속 조치**: Master는 각 Reduce 태스크에게 입력 파일의 위치가 바뀌었음을 알립니다.
+
+#### 3.5.3 Reduce Worker 장애 (Reduce Worker Failure)
+
+* **대응**:
+    * **진행 중인 작업**: 상태를 idle로 되돌리고, 그 Reduce 태스크를 다른 Worker에서 다시 시작합니다.
+    * **완료된 작업**: **다시 실행할 필요가 없습니다.**
+    * **Why?**: Reduce의 최종 결과물은 로컬 디스크가 아니라 **DFS(Distributed File System)**에 저장되어 복제(Replication)되므로, 노드가 죽어도 데이터는 안전합니다.
+
+::: {.callout-warning}
+## 완료된 Map은 다시, 완료된 Reduce는 그대로
+
+직관과 반대로 보이는 비대칭의 원인은 **출력이 어디에 저장되는가** 하나입니다. Map 출력은 그 노드의 로컬 디스크에만 있어 노드와 함께 사라지고, Reduce 출력은 복제된 DFS에 있어 노드가 죽어도 남습니다.
+:::
+
+### 3.6 Reduce 태스크의 수 (Number of Reduce Tasks)
+
+* MapReduce 성능 최적화의 핵심 파라미터 중 하나는 "Reduce Task의 개수"를 몇 개로 설정할 것인가입니다.
+
+* **이상적인 경우**: Key 하나당 Reduce 태스크를 하나씩 두면 파이프라이닝이 가장 잘 됩니다(Key 하나의 값이 다 모이는 즉시 Reduce를 시작할 수 있으므로). 하지만 이 계획은 보통 최선이 아닙니다.
+* **현실적인 문제**:
+    * 태스크마다 생성 · 관리 오버헤드가 생깁니다.
+    * Key의 개수는 계산 노드 수보다 훨씬 많은 경우가 흔합니다(수십억 개에 달할 수도 있습니다).
+    * Key마다 데이터 양의 편차가 큽니다 (예: "the" 단어 vs 희귀 단어). 그래서 Reduce 태스크들의 처리 시간에도 **치우침(Skew)**이 생깁니다.
+
+**Rule of Thumb**:
+
+$$\#\,\text{nodes} < \#\,\text{Reduce tasks} < \#\,\text{keys}$$
+
+* 보통 노드 수보다 조금 더 많게 설정하여, 한 태스크가 빨리 끝나면 바로 다음 태스크를 가져와 로드 밸런싱이 되도록 합니다.
+
+### 3.7 MapReduce를 이용한 알고리즘 (Algorithms using MapReduce)
+
+* **MapReduce가 모든 문제의 해법은 아닙니다.**
+  * DFS는 파일이 크고 제자리 수정(update in place)이 드물 때에만 의미가 있습니다(1.5절).
+  * 따라서 데이터베이스가 자주 바뀌는 작업에는 MapReduce가 맞지 않습니다. 예를 들어 Amazon 같은 온라인 소매 판매 관리는 작은 갱신이 끊임없이 일어나므로 적합하지 않습니다.
+* **Google의 원래 목적**은 PageRank를 위한 대규모 **행렬-벡터 곱**을 실행하는 것이었습니다.
+  * 행렬-벡터 계산은 MapReduce에 잘 들어맞습니다(3.8절).
+  * 관계 대수(Relational algebra), 즉 SQL 연산도 MapReduce로 효과적으로 처리할 수 있습니다.
+
+### 3.8 행렬-벡터 곱 (Matrix-Vector Multiplication)
+
+#### 3.8.1 문제 정의
+
+* $n \times n$ 행렬 $M$과 길이 $n$인 벡터 $\mathbf{v}$가 있다고 합시다. PageRank에서 $M$은 거대한 웹 링크 행렬, $\mathbf{v}$는 페이지 중요도 벡터입니다.
+* 행렬-벡터 곱은 길이 $n$인 벡터 $\mathbf{x} = M\mathbf{v}$이며, 그 $i$번째 원소는 다음과 같습니다.
+
+$$x_i = \sum_{j=1}^{n} m_{ij} v_j$$
+
+* $n = 100$ 정도라면 DFS나 MapReduce가 필요 없습니다. 하지만 Google 같은 대형 검색 엔진에서 $n$은 웹 페이지의 개수로, 수백억(Tens of billions) 단위입니다.
+
+#### 3.8.2 벡터가 메모리에 들어가는 경우 (Vector $\mathbf{v}$ fits in Main Memory)
+
+* 행렬 $M$은 너무 커서 DFS에 있지만, 벡터 $v$는 각 Map 태스크의 메인 메모리에 들어갈 정도로 작다고 가정해 봅시다.
+
+* **Map Function**:
+    * 입력: $((i, j), m_{ij})$ (행렬의 원소 하나)
+    * 동작: 메모리에 있는 전역 벡터 $v$에서 $v_j$를 읽어와 곱합니다.
+    * 출력: Key=$i$, Value=$m_{ij} v_j$
+* **Reduce Function**:
+    * 입력: Key=$i$, Values=$[m_{i1}v_{1}, m_{i2}v_{2}, \dots, m_{in}v_{n}]$
+    * 동작: 리스트의 값을 모두 더합니다. ($\sum_j m_{ij} v_j$)
+    * 출력: $(i, x_i)$
+
+* Reduce가 덧셈이므로 2.9절의 조건을 만족하고, Combiner로 Map 태스크 안에서 같은 $i$의 곱들을 미리 더할 수 있습니다.
+
+![Figure: 벡터가 메모리에 들어갈 때의 행렬-벡터 곱 예시입니다. 위에는 Map 함수(입력 ((i, j), m_ij), 출력 (i, m_ij v_j))와 Reduce 함수(입력 i와 곱들의 목록, 출력 (i, 합))가 적혀 있습니다. 아래 왼쪽의 2×2 행렬 M = (1 2 / 1 3)과 벡터 v = (1, 2)에서 출발해, 첫 화살표 뒤의 Map 출력은 원소마다 행 번호를 Key로 한 곱 (1, 1), (1, 4), (2, 1), (2, 6)이고, 둘째 화살표 뒤의 그룹화 결과는 (1, 1과 4의 목록), (2, 1과 6의 목록)이며, 마지막 Reduce 출력 (1, 5), (2, 7)이 곧 Mv = (5, 7)입니다. 슬라이드의 Reduce 입력 표기 mi1v1은 m_i1 v_1의 오타입니다.](./images/figure11_matrix_vector_in_memory_example.png)
+
+* 예시를 식으로 확인하면 $x_1 = 1 \cdot 1 + 2 \cdot 2 = 5$, $x_2 = 1 \cdot 1 + 3 \cdot 2 = 7$입니다.
+
+#### 3.8.3 벡터가 메모리에 들어가지 않는 경우 (Stripes Method)
+
+* 벡터 $\mathbf{v}$조차 너무 커서 메모리에 다 올릴 수 없다면 어떻게 할까요? 각 Map 태스크가 $v_j$를 읽을 때마다 디스크에 접근하게 되어 매우 느려집니다. 그래서 **Stripe(띠)** 방식으로 쪼개서 처리합니다.
+
+![Figure: 스트라이프 방법(Stripes Method)입니다. 왼쪽 행렬 M은 세로 띠(Vertical Stripes) 네 개로, 오른쪽 벡터 v는 가로 띠(Horizontal Stripes) 네 개로 나뉘어 있습니다. 분홍색으로 칠한 M의 첫 번째 세로 띠와 v의 첫 번째 가로 띠가 서로 짝이며, 세로 띠의 너비(열 수)와 가로 띠의 높이(원소 수)가 같아서 M의 첫 띠에 있는 원소 m_ij는 모두 v의 첫 띠 안의 v_j만 필요로 합니다. 따라서 이 짝을 맡은 Map 태스크는 v 전체가 아니라 분홍색 띠 하나만 메모리에 올리면 됩니다.](./images/matrix_stripes.png)
+
+* 1.  **Divide**: 행렬 $M$을 세로 띠(Vertical Stripes)로 나누고, 벡터 $\mathbf{v}$를 가로 띠(Horizontal Stripes)로 나눕니다. 세로 띠의 너비와 가로 띠의 높이는 같습니다.
+* 2.  **Constraint**: 벡터의 띠 하나가 메인 메모리에 들어갈 수 있을 만큼 충분히 많은 띠로 나눕니다.
+* 3.  **Process**: 각 Map 태스크는 행렬의 한 띠에서 나온 청크와 벡터의 대응되는 띠만 받아 부분 곱(Partial Product) $m_{ij} v_j$를 계산합니다.
+* 4.  **Result**: 이후 Map과 Reduce는 앞 절과 정확히 같은 방식으로 동작하며, Reduce 단계에서 부분 곱들을 모아 최종 결과를 만듭니다.
+
+* 이 방법이 같은 답을 내는 이유는 합을 띠별로 나누어 쓸 수 있기 때문입니다. 열 번호 $\{1, \dots, n\}$을 $k$개의 띠 $S_1, \dots, S_k$로 나누면,
+
+$$x_i = \sum_{j=1}^{n} m_{ij} v_j = \sum_{s=1}^{k} \underbrace{\sum_{j \in S_s} m_{ij} v_j}_{\text{띠 } s\text{의 Map 태스크가 계산}}$$
+
+* 띠 $s$를 맡은 Map 태스크는 $j \in S_s$인 $v_j$만 있으면 되고, 그 결과를 Key $i$로 내보내면 Reduce가 $k$개 띠의 기여를 모두 더해 $x_i$를 완성합니다. 덧셈의 교환 · 결합법칙 덕분에 띠별로 나누어 계산한 순서는 결과에 영향을 주지 않습니다.
+
+## 4. 요약 (Summary)
+
+강의 마지막 슬라이드는 세 부분을 다음과 같이 요약합니다.
+
+1. **데이터 마이닝을 위한 분산 컴퓨팅**: 분산 파일 시스템(DFS)
+2. **MapReduce 기초**: Map, 키 기준 그룹화, Reduce, Combiner와 단어 세기 예제
+3. **MapReduce 세부 사항**: 노드 장애 대처, MapReduce를 이용한 알고리즘
+
+## 정리하며 (Closing Remarks)
+
+이 강의의 논리 사슬을 한 장으로 요약하면 다음과 같습니다.
+
+| 단계 | 내용 | 근거 |
+|:----|:-----------------|:------|
+| **① 규모의 문제** | 수십억 차원의 반복 행렬-벡터 곱과 수십억 엣지의 그래프는 한 대의 머신으로 처리할 수 없어, 범용 하드웨어 수천 대를 랙과 스위치로 묶습니다 | 1.1–1.3절 |
+| **② 장애는 일상** | 서버 수명이 약 1,000일이면 100만 대 중 매일 약 1,000대가 고장 나고, 노드 단위와 랙 단위 장애가 모두 일어납니다 | 1.4절 |
+| **③ 분산 파일 시스템** | 거대하고 거의 수정되지 않는 파일을 16–64MB 청크로 나누어 서로 다른 랙에 2–3중 복제하고, 마스터 노드가 위치 메타데이터를 관리합니다 | 1.5–1.6절 |
+| **④ 계산을 데이터로** | 데이터를 옮기는 대신 청크 서버가 곧 계산 서버가 되어 자기 청크를 처리하고, 작은 결과만 모읍니다 | 1.7–1.8절 |
+| **⑤ 세 단계 추상화** | 프로그래머는 Map과 Reduce만 쓰고, 시스템이 해시로 key를 $r$개 Reduce 태스크에 나누어 key-"value list"로 모읍니다 | 2.1–2.8절 |
+| **⑥ Combiner** | Reduce가 교환 · 결합법칙을 만족하면 Map 쪽에서 미리 합쳐 $(w, m)$만 보내 셔플량을 줄입니다 | 2.9–2.10절 |
+| **⑦ 실행과 파이프라이닝** | Master가 태스크를 배정 · 추적하고, Map 출력은 로컬 디스크의 Reduce별 파일로 남으며, Reduce Worker는 Map이 끝나는 대로 읽기 시작합니다 | 3.1–3.4절 |
+| **⑧ 장애 복구** | 출력 위치가 복구 범위를 정합니다. 로컬 디스크에 출력을 둔 Map은 완료분까지 재실행하고, DFS에 출력을 둔 Reduce는 진행 중인 것만 재실행하며, Master 장애는 작업 전체를 재시작합니다 | 3.5절 |
+| **⑨ 태스크 수 조정** | 노드 수 < Reduce 태스크 수 < key 수로 잡아 오버헤드와 skew 사이의 균형을 맞춥니다 | 3.6절 |
+| **⑩ 응용과 한계** | 자주 갱신되는 데이터에는 맞지 않지만, 행렬-벡터 곱은 Map이 $(i, m_{ij}v_j)$를 내고 Reduce가 더하는 방식으로 잘 맞으며, 벡터가 크면 스트라이프로 나누어 같은 방식으로 계산합니다 | 3.7–3.8절 |

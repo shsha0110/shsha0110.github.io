@@ -1,0 +1,660 @@
+---
+title: "Chapter 25. Application of the Instrumental Variable Method: Mendelian Randomization"
+description: "유전 정보를 도구변수로 쓰는 멘델 무작위화를 Katan(1986)의 제안에서 출발해 소개하고, 배제 제약의 위반(다면발현)을 허용하는 선형 모형과 요약 통계량 아래에서 Fisher 가중 고정효과 추정량과 Egger 회귀의 확률 극한을 유도해 절편 있는 Egger 회귀의 기울기가 InSIDE 가정 아래 β에 일치적이고 그 절편이 직접효과의 가중평균을 추정함을 보인 뒤, bmi.sbp 데이터 예와 개념적 · 생물학적 · 기술적 비판을 정리합니다."
+author: "유성현"
+categories: [Causal Inference]
+format:
+  html:
+    toc: true
+    number-sections: false
+    code-fold: show
+    math: true
+order: 25
+---
+
+> 본 포스트는 **Peng Ding**의 *A First Course in Causal Inference* (arXiv:2305.18793v1 [stat.ME], 2023; 저자가 University of California, Berkeley에서 맡아 온 "Causal Inference" 강의의 노트) Chapter 25 *Application of the Instrumental Variable Method: Mendelian Randomization* (원서 301–308쪽, PDF 319–326쪽)를 바탕으로 재구성한 것입니다. 이 장은 Part V *Instrumental variables*의 마지막 장입니다. 절 · 식 · 정의 · 그림 번호와 연습문제 번호는 원문을 따르고, 원서 각주는 해당 자리에 "원서 각주 N"으로 밝혀 옮겼습니다. R 코드는 프롬프트 기호(`>`, `+`)를 떼어 실행 가능한 형태로 옮기고 출력은 바로 아래에 따로 보였습니다. 다면발현의 뜻, 축약형의 유도, 공동 OLS에서 $\hat{\gamma}_j$들이 독립에 가까워지는 이유, 델타 방법의 계산과 Fisher 가중이 최선인 이유, $\hat{\beta}_{\textup{fisher1}}$의 약분과 역분산 가중이라는 이름, 두 확률 극한의 유도와 "많은 도구변수"를 근사적으로 읽는 법, Egger 회귀 계수의 WLS 유도, 고정효과 추정량과 Egger 회귀의 조건 비교, 절편 극한의 유도, Figure 25.1에서 $U$와 $G_j$ 사이에 화살표가 없다는 것의 뜻, R 출력 읽기, 잘 정의되지 않은 처치와 SUTVA의 관계는 이 포스트가 덧붙인 보충이고, 멘델의 두 번째 법칙의 우리말 이름, 식 (25.3)의 $\beta_0\gamma_u$ 오식과 축약형 오차항, $\Gamma_j$의 뜻, 2단계 최소제곱을 다룬 장, $\hat{\beta}_{\textup{fisher1}}$ 분산 식의 군더더기 $1$, 25.2.2절 "모든 $\gamma_j$"의 오식, InSIDE라는 약칭, `bmi.sbp`의 열과 기호의 대응은 이 포스트가 덧붙인 안내입니다.
+
+## 한 줄 요약 (TL;DR)
+
+> **"멘델 무작위화는 유전 정보를 도구변수로 쓰는 도구변수 아이디어의 한 응용이며, 요약 통계량만으로 인과효과를 추론할 수 있게 해 주지만 강한 가정에 기댑니다."**
+>
+> Katan(1986)은 낮은 혈청 콜레스테롤과 암의 연관처럼 미측정 교란과 역인과가 얽힐 수 있는 문제에서, 혈청 콜레스테롤 수준과 연관되지만 암에 직접 영향을 주지 않는다고 본 아포지단백질 E 유전자를 도구변수로 쓰는 개념적 설계를 제안했습니다. 유전적 도구변수 $G_j$가 다면발현 때문에 결과에 직접효과 $\alpha_j$를 가질 수 있게 한 선형 모형에서는 결과 축약형의 계수가 $\Gamma_j = \alpha_j + \beta\gamma_j$이고, 배제 제약 아래에서는 $\Gamma_j = \beta\gamma_j$입니다. 요약 통계량 $\hat{\gamma}_j$, $\hat{\Gamma}_j$가 결합적으로 독립이고 점근적으로 정규이며 표준오차가 고정되어 알려져 있다고 두면, 비율 $\hat{\Gamma}_j/\hat{\gamma}_j$를 분산의 역수로 가중 결합한 고정효과 추정량을 얻습니다. 그 단순형 $\hat{\beta}_{\textup{fisher1}}$은 모든 $\alpha_j = 0$이면 일치적이고, 그렇지 않아도 $\alpha_j$와 $\gamma_j$의 가중 내적이 $0$이면 일치적일 수 있습니다. 절편을 둔 Egger 회귀의 기울기는 $\alpha_j$를 $\gamma_j$에 회귀한 가중최소제곱 계수가 $0$이기만 하면 $\beta$에 일치적이고(InSIDE 가정이 이 조건을 성립하게 합니다), 그 절편은 InSIDE 가정 아래 직접효과의 가중평균 $\alpha_w$로 수렴합니다. `bmi.sbp` 데이터에서는 절편이 있든 없든 Egger 회귀가 매우 비슷한 결과(기울기 약 $0.317$)를 주지만, 멘델 무작위화에는 처치의 정의, 유전적 도구변수의 타당성, 선형 모형과 독립 가정에 대한 개념적 · 생물학적 · 기술적 비판이 따릅니다.
+
+## 25. 도구변수 방법의 응용: 멘델 무작위화 (Application of the Instrumental Variable Method: Mendelian Randomization)
+
+#### 혈청 콜레스테롤과 암: Katan(1986)의 제안
+
+Katan(1986)은 **낮은 혈청 콜레스테롤 수준(low serum cholesterol levels)**이 **암의 위험(risk of cancer)**과 연관되어 있음을 시사하는 관측 연구들을 우려했습니다. 그러나 앞에서 논의했듯이 관측 연구는 **미측정 교란(unmeasured confounding)**을 겪습니다. 따라서 겉으로 드러난 연관을 인과로 해석하기는 어렵습니다.
+
+* Katan(1986)이 연구한 바로 이 문제에서는, 암의 초기 단계가 거꾸로 낮은 혈청 콜레스테롤 수준을 일으킬 가능성까지 있습니다.
+* 그래서 표준적인 역학 연구로는 혈청 콜레스테롤 수준이 암에 미치는 인과효과를 가려내기가 어려운 문제로 보입니다.
+
+Katan(1986)은 **아포지단백질 E(Apolipoprotein E) 유전자**가 혈청 콜레스테롤 수준과 연관되어 있지만 암 여부에는 직접 영향을 주지 않는다고 주장했습니다. 그렇다면 낮은 혈청 콜레스테롤 수준이 암을 일으킬 경우, 서로 다른 혈청 콜레스테롤 수준으로 이어지는 유전자형(genotype)을 가진 사람들과 가지지 않은 사람들 사이에서 암 위험의 차이가 관측되어야 합니다. 이 책의 인과추론 언어로 말하면, Katan(1986)은 아포지단백질 E 유전자를 **도구변수(instrumental variable, IV)**로 쓰자고 제안한 것입니다.
+
+#### 개념적 설계에서 멘델 무작위화로
+
+Katan(1986)은 데이터 분석을 하지 않았고, **미측정 교란**뿐 아니라 **역인과(reverse causality)**까지 다룰 수 있는 **개념적 설계(conceptual design)**만 제안했습니다. 그 뒤로 현대의 **전장 유전체 연관 연구(genome-wide association studies)** 덕분에 더 복잡하고 정교한 연구들이 수행되었습니다.
+
+* 이 연구들은 역학 연구에서 노출이 결과에 미치는 인과효과를 추정하기 위해, **유전 정보(genetic information)**를 노출의 도구변수로 썼습니다.
+* 이 연구들은 모두 **멘델의 두 번째 법칙(Mendel's second law)**, 곧 **무작위 조합의 법칙(law of random assortment)**에서 동기를 얻었습니다. 이 법칙은 한 형질의 유전이 다른 형질의 유전과 독립임을 시사합니다.
+* 그래서 유전 정보를 도구변수로 쓰는 방법을 **멘델 무작위화(Mendelian Randomization, MR)**라 부릅니다.
+
+우리말 생물 교과서에서는 멘델의 두 번째 법칙을 보통 **독립의 법칙**(law of independent assortment)이라 부릅니다(이 포스트의 안내).
+
+## 25.1 배경과 동기 (Background and motivation)
+
+#### 인과 다이어그램
+
+그래프로 보면, Figure 25.1은 처치 $D$, 결과 $Y$, 미측정 교란변수 $U$, 그리고 유전적 도구변수 $G_1, \ldots, G_p$에 대한 인과 다이어그램을 보여 줍니다.
+
+* 많은 멘델 무작위화 연구에서 유전적 도구변수는 **단일 염기 다형성(single nucleotide polymorphisms, SNPs)**입니다.
+* **다면발현(pleiotropy)** 때문에 유전적 도구변수가 관심 결과에 **직접효과(direct effect)**를 가질 수도 있습니다. 그래서 Figure 25.1은 **배제 제약(exclusion restriction)** 가정의 위반도 허용합니다.
+
+다면발현은 한 유전자가 서로 다른 여러 형질에 영향을 주는 현상을 말합니다. 그래서 처치와 연관되어 있어 도구변수로 고른 유전 변이가, 처치를 거치지 않는 다른 경로로 결과에도 영향을 줄 수 있습니다(이 포스트의 보충).
+
+![Figure 25.1: 멘델 무작위화의 인과 그래프(원서 캡션 Causal graph for Mendelian randomization)입니다. 왼쪽에 유전적 도구변수 $G_1$, $G_2$, $G_p$가 위에서 아래로 놓여 있고, $G_2$와 $G_p$ 사이의 세로 점 세 개는 중간의 도구변수들을 생략한 것입니다. 가운데에 처치 $D$, 오른쪽에 결과 $Y$, 위쪽에 미측정 교란변수 $U$가 있습니다. 회색 실선 화살표는 $G_1 \to D$, $G_2 \to D$, $G_p \to D$(계수 $\gamma_1$, $\gamma_2$, $\gamma_p$)와 $D \to Y$(계수 $\beta$), 그리고 계수 표시가 없는 $U \to D$와 $U \to Y$입니다. 회색 점선 화살표는 각 $G_j$에서 처치를 거치지 않고 $Y$로 곧장 가는 직접효과로, 계수 $\alpha_1$, $\alpha_2$, $\alpha_p$가 붙어 있습니다. 점선 화살표를 모두 지우면($\alpha_j = 0$) 배제 제약이 성립하는 정의 25.1의 표준 선형 도구변수 모형이 되고, 남겨 두면 배제 제약의 위반을 허용하는 정의 25.2의 모형이 되므로, 이 그림 하나가 이 장의 두 모형을 함께 담고 있습니다. $U$와 $G_j$ 사이에는 화살표가 없는데, 이는 유전적 도구변수가 미측정 교란변수와 독립이라는 도구변수 가정을 나타낸 것으로 읽을 수 있습니다(이 포스트의 보충).](./images/figure01_mendelian_randomization_causal_graph.png)
+
+#### 표준 선형 도구변수 모형
+
+표준 선형 도구변수 모형은 도구변수가 결과에 미치는 직접효과를 **가정으로 배제**합니다. 아래 정의 25.1은 **구조형(structural form)**과 **축약형(reduced form)**을 함께 제시합니다.
+
+::: {.callout-note}
+## 정의 25.1 (선형 도구변수 모형, linear IV model)
+
+다음 표준 선형 도구변수 모형은
+
+::: {.overflow-auto}
+
+$$
+\begin{align}
+Y &= \beta_0 + \beta D + \beta_u U + \varepsilon_Y, \tag{25.1} \\
+D &= \gamma_0 + \gamma_1 G_1 + \cdots + \gamma_p G_p + \gamma_u U + \varepsilon_D, \tag{25.2}
+\end{align}
+$$
+
+:::
+
+다음 축약형을 가집니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{align}
+Y &= \beta_0 + \beta\gamma_0 + \beta\gamma_1 G_1 + \cdots + \beta\gamma_p G_p + (\beta_u + \beta_0\gamma_u)U + \varepsilon_Y, \tag{25.3} \\
+D &= \gamma_0 + \gamma_1 G_1 + \cdots + \gamma_p G_p + \gamma_u U + \varepsilon_D. \tag{25.4}
+\end{align}
+$$
+
+:::
+:::
+
+결과의 축약형은 식 (25.2)를 식 (25.1)의 $D$ 자리에 대입해 얻습니다(이 포스트의 보충).
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+Y &= \beta_0 + \beta(\gamma_0 + \gamma_1 G_1 + \cdots + \gamma_p G_p + \gamma_u U + \varepsilon_D) + \beta_u U + \varepsilon_Y \\
+&= (\beta_0 + \beta\gamma_0) + \beta\gamma_1 G_1 + \cdots + \beta\gamma_p G_p + (\beta_u + \beta\gamma_u)U + (\varepsilon_Y + \beta\varepsilon_D).
+\end{aligned}
+$$
+
+:::
+
+따라서 식 (25.3)에서 $U$의 계수는 $\beta_u + \beta\gamma_u$여야 하며, 원문의 $\beta_0\gamma_u$는 $\beta\gamma_u$의 오식으로 보입니다(같은 자리를 식 (25.7)은 $\beta\gamma_u$로 적었습니다). 또 축약형의 오차항은 엄밀히 $\varepsilon_Y + \beta\varepsilon_D$인데, 원문은 식 (25.3)과 (25.7)에서 이를 그냥 $\varepsilon_Y$로 적었습니다. 이어지는 논의는 $G_j$의 계수만 쓰므로 두 가지 모두 결론에 영향을 주지 않습니다(이 포스트의 안내).
+
+#### 타당하지 않을 수 있는 도구변수
+
+아래 정의 25.2는 배제 제약의 위반을 허용합니다. 그러면 $G_1, \ldots, G_p$는 타당한 도구변수가 아닙니다.
+
+::: {.callout-note}
+## 정의 25.2 (타당하지 않을 수 있는 도구변수를 가진 선형 모형, linear model with possibly invalid IVs)
+
+다음 선형 모형은
+
+::: {.overflow-auto}
+
+$$
+\begin{align}
+Y &= \beta_0 + \beta D + \alpha_1 G_1 + \cdots + \alpha_p G_p + \beta_u U + \varepsilon_Y, \tag{25.5} \\
+D &= \gamma_0 + \gamma_1 G_1 + \cdots + \gamma_p G_p + \gamma_u U + \varepsilon_D, \tag{25.6}
+\end{align}
+$$
+
+:::
+
+다음 축약형을 가집니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{align}
+Y &= (\beta_0 + \beta\gamma_0) + (\alpha_1 + \beta\gamma_1)G_1 + \cdots + (\alpha_p + \beta\gamma_p)G_p \notag \\
+&\quad + (\beta_u + \beta\gamma_u)U + \varepsilon_Y, \tag{25.7} \\
+D &= \gamma_0 + \gamma_1 G_1 + \cdots + \gamma_p G_p + \gamma_u U + \varepsilon_D. \tag{25.8}
+\end{align}
+$$
+
+:::
+:::
+
+#### 축약형 계수 $\Gamma_j$
+
+따라서 배제 제약이 있는 정의 25.1에서는 다음이 성립하고,
+
+::: {.overflow-auto}
+
+$$
+\Gamma_j = \beta\gamma_j \quad (j = 1, \ldots, p);
+$$
+
+:::
+
+배제 제약이 없는 정의 25.2에서는 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\Gamma_j = \alpha_j + \beta\gamma_j \quad (j = 1, \ldots, p).
+$$
+
+:::
+
+원문은 $\Gamma_j$를 따로 정의하지 않지만, 문맥상 $\Gamma_j$는 결과 $Y$의 축약형 (25.3) · (25.7)에서 $G_j$의 계수, 곧 결과를 유전적 도구변수에 회귀했을 때의 계수입니다. 처치의 축약형 (25.4) · (25.8)에서 $G_j$의 계수가 $\gamma_j$이므로, $\Gamma_j$ 가운데 처치를 거치는 부분이 $\beta\gamma_j$이고 결과로 곧장 가는 부분이 $\alpha_j$입니다(이 포스트의 안내).
+
+#### 개별 데이터 대신 요약 통계량
+
+**개별 데이터(individual data)**가 있다면, 정의 25.1의 선형 도구변수 모형 아래에서 고전적인 **2단계 최소제곱(two-stage least squares, TSLS)** 추정량을 적용해 $\beta$를 추정할 수 있습니다. 2단계 최소제곱은 23장에서 다룹니다(이 포스트의 안내). 그러나 대부분의 멘델 무작위화 연구는 개별 데이터가 아니라, 여러 전장 유전체 연관 연구에서 나온 **요약 통계량(summary statistics)**을 가지고 있습니다.
+
+전형적인 설정은 다음으로 이루어집니다. 먼저 처치를 유전적 도구변수에 회귀한 계수들이 있습니다. 이들은 확률수렴하며,
+
+::: {.overflow-auto}
+
+$$
+\hat{\gamma}_1 \to \gamma_1, \ldots, \hat{\gamma}_p \to \gamma_p \tag{25.9}
+$$
+
+:::
+
+그 표준오차는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\textup{se}_{D1}, \ldots, \textup{se}_{Dp}, \tag{25.10}
+$$
+
+:::
+
+다음으로 결과를 유전적 도구변수에 회귀한 계수들이 있습니다. 이들도 확률수렴하며,
+
+::: {.overflow-auto}
+
+$$
+\hat{\Gamma}_1 \to \Gamma_1, \ldots, \hat{\Gamma}_p \to \Gamma_p \tag{25.11}
+$$
+
+:::
+
+그 표준오차는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\textup{se}_{Y1}, \ldots, \textup{se}_{Yp}. \tag{25.12}
+$$
+
+:::
+
+#### 요약 통계량에 대한 가정
+
+저자는 위 요약 통계량에 기반한 $\beta$의 통계적 추론에 초점을 맞춥니다. 단순하게 하기 위해 다음을 가정합니다.
+
+1. 식 (25.9)와 (25.11)의 추정치들은 **결합적으로 독립(jointly independent)**입니다.
+2. 이 추정치들은 모두 **점근적으로 정규(asymptotically normal)**입니다.
+3. 식 (25.10)과 (25.12)의 표준오차는 모두 **고정되어 있고 알려져 있습니다(fixed and known)**.
+
+저자는 세 가정을 다음과 같이 평가합니다.
+
+* 점근 정규성은 흔히 회귀계수에 대한 **중심극한정리**로 정당화할 수 있습니다.
+* 표준오차는 참 표준오차를 정확하게 추정한 값입니다.
+* 따라서 유일하게 미묘한 가정은 식 (25.9)와 (25.11)의 회귀계수들이 **결합적으로 독립**이라는 것입니다.
+  * $\hat{\gamma}_j$들과 $\hat{\Gamma}_j$들 사이의 독립은 합리적입니다. 둘은 흔히 서로 다른 표본에서 계산되기 때문입니다.
+  * $\hat{\gamma}_j$들 사이의 독립은 $G_j$들이 독립이고 $D$에 대한 참 선형 모형이 **등분산(homoskedastic)** 오차항을 가지면 합리적일 수 있습니다. 원서 각주 1에 따르면, 선형 모형의 오차항이 **이분산(heteroskedastic)**이면 이것이 까다로울 수 있습니다. 또 $G_j$들이 독립이 아니면 이 독립을 정당화하기 어렵습니다.
+  * $\hat{\Gamma}_j$들 사이의 독립도 비슷한 논증으로 따라 나옵니다.
+
+::: {.callout-tip}
+## $\hat{\gamma}_j$들이 독립에 가까워지는 이유 (이 포스트의 보충)
+
+예를 들어 크기 $n$의 개별 데이터에서 $D$를 $(1, G_1, \ldots, G_p)$에 함께 OLS 회귀해 $\hat{\gamma}_j$들을 얻는다고 해 봅시다. 도구변수들을 모은 벡터 $G = (G_1, \ldots, G_p)^\top$에 대해, 식 (25.2)의 오차 $\epsilon = \gamma_u U + \varepsilon_D$가 $E(\epsilon \mid G) = 0$을 만족하고 조건부 분산 $\textup{var}(\epsilon \mid G)$가 상수 $\sigma^2$이면(등분산), 기울기 추정치 $(\hat{\gamma}_1, \ldots, \hat{\gamma}_p)$의 점근 공분산 행렬은 $\sigma^2\{\textup{cov}(G)\}^{-1}/n$입니다. $G_j$들이 독립이면 $\textup{cov}(G)$가 대각 행렬이라 이 공분산 행렬도 대각이고, 점근적으로 결합 정규인 추정치들은 공분산이 $0$이면 점근적으로 독립입니다.
+
+조건부 분산이 $G$에 따라 달라지면(이분산) 점근 공분산은 다음 샌드위치 꼴이 됩니다.
+
+::: {.overflow-auto}
+
+$$
+\frac{1}{n}\{\textup{cov}(G)\}^{-1} E\big[\epsilon^2 \{G - E(G)\}\{G - E(G)\}^\top\big] \{\textup{cov}(G)\}^{-1}
+$$
+
+:::
+
+이때는 $G_j$들이 독립이어도 가운데 행렬이 대각이라는 보장이 없습니다. $G_j$들이 상관되어 있으면 등분산이어도 $\textup{cov}(G)$가 대각이 아닙니다. 원서 각주 1이 이분산과 $G_j$들의 독립을 짚은 것은 이런 사정으로 읽을 수 있습니다.
+:::
+
+## 25.2 요약 통계량에 기반한 MR (MR based on summary statistics)
+
+### 25.2.1 고정효과 추정량 (Fixed-effect estimator)
+
+#### 비율 추정치의 결합
+
+정의 25.1에서는 $\alpha_j = 0$이므로, 모든 $j$에 대해 $\beta = \Gamma_j/\gamma_j$입니다. 한 가지 간단한 접근은 이른바 **메타분석(meta-analysis)**에 기반합니다(Bowden et al., 2018). 곧 공통 모수 $\beta$에 대한 여러 추정치 $\hat{\beta}_j = \hat{\Gamma}_j/\hat{\gamma}_j$를 결합하는 것입니다.
+
+**델타 방법(delta method)**(부록 정리 A1.3 참고)을 쓰면, $\hat{\beta}_j$의 근사 제곱 표준오차는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\textup{se}_j^2 = (\textup{se}_{Yj}^2 + \hat{\beta}_j^2\textup{se}_{Dj}^2)/\hat{\gamma}_j^2.
+$$
+
+:::
+
+원서는 이 자리에서 "Example A1.3"을 참조하지만 부록에 그런 예는 없고, PDF의 링크는 정리 A1.3(델타 방법)으로 이어집니다. 21장의 같은 참조와 마찬가지로 정리 A1.3으로 읽으면 됩니다(이 포스트의 안내).
+
+따라서 $\beta$를 추정하는 **최선의 선형 결합(best linear combination)**은 분산의 역수에 기반한 **Fisher 가중(Fisher weighting)**입니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{\beta}_{\textup{fisher0}} = \frac{\sum_{j=1}^p \hat{\beta}_j/\textup{se}_j^2}{\sum_{j=1}^p 1/\textup{se}_j^2}
+$$
+
+:::
+
+이 추정량의 분산은 $(\sum_{j=1}^p 1/\textup{se}_j^2)^{-1}$입니다.
+
+::: {.callout-tip}
+## 델타 방법과 Fisher 가중 (이 포스트의 보충)
+
+**델타 방법.** $g(a, b) = a/b$라 두면 $\hat{\beta}_j = g(\hat{\Gamma}_j, \hat{\gamma}_j)$이고, $g$의 기울기는 $(1/b, -a/b^2)$입니다. $\gamma_j \neq 0$이라 하고 $(\Gamma_j, \gamma_j)$ 둘레에서 1차 테일러 전개를 하면 다음을 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{\beta}_j - \frac{\Gamma_j}{\gamma_j} \approx \frac{1}{\gamma_j}(\hat{\Gamma}_j - \Gamma_j) - \frac{\Gamma_j}{\gamma_j^2}(\hat{\gamma}_j - \gamma_j).
+$$
+
+:::
+
+$\hat{\Gamma}_j$와 $\hat{\gamma}_j$가 독립이므로 두 항의 분산을 더하면 됩니다.
+
+::: {.overflow-auto}
+
+$$
+\textup{var}(\hat{\beta}_j) \approx \frac{\textup{se}_{Yj}^2}{\gamma_j^2} + \frac{\Gamma_j^2}{\gamma_j^4}\textup{se}_{Dj}^2 = \frac{\textup{se}_{Yj}^2 + (\Gamma_j/\gamma_j)^2\textup{se}_{Dj}^2}{\gamma_j^2}.
+$$
+
+:::
+
+미지의 $\Gamma_j$와 $\gamma_j$를 추정치로 바꾸면 본문의 $\textup{se}_j^2$이 나옵니다.
+
+**Fisher 가중.** 추정치들의 결합 독립에서 $\hat{\beta}_1, \ldots, \hat{\beta}_p$도 서로 독립이고, 정의 25.1 아래에서는 각각이 근사적으로 $\beta$를 중심에 둡니다. 가중치의 합이 $1$인 선형 결합 $\sum_j c_j\hat{\beta}_j$의 분산은 $\sum_j c_j^2\textup{se}_j^2$이고, 코시–슈바르츠 부등식에서 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+1 = \Big(\sum_{j=1}^p c_j\textup{se}_j \cdot \frac{1}{\textup{se}_j}\Big)^2 \leq \sum_{j=1}^p c_j^2\textup{se}_j^2 \cdot \sum_{j=1}^p \frac{1}{\textup{se}_j^2}.
+$$
+
+:::
+
+따라서 분산은 $(\sum_j 1/\textup{se}_j^2)^{-1}$보다 작을 수 없고, 등호는 $c_j$가 $1/\textup{se}_j^2$에 비례할 때 성립합니다. 이것이 $\hat{\beta}_{\textup{fisher0}}$의 가중치와 분산입니다.
+:::
+
+#### $\hat{\gamma}_j$의 불확실성을 무시한 단순형
+
+$\textup{se}_{Dj}$가 정량화하는 $\hat{\gamma}_j$의 불확실성을 무시하면, 이 추정량은 다음으로 줄어듭니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{\beta}_{\textup{fisher1}} = \frac{\sum_{j=1}^p \hat{\beta}_j\hat{\gamma}_j^2/\textup{se}_{Yj}^2}{\sum_{j=1}^p \hat{\gamma}_j^2/\textup{se}_{Yj}^2} = \frac{\sum_{j=1}^p \hat{\Gamma}_j\hat{\gamma}_j/\textup{se}_{Yj}^2}{\sum_{j=1}^p \hat{\gamma}_j^2/\textup{se}_{Yj}^2},
+$$
+
+:::
+
+이 추정량의 분산은 $(\sum_{j=1}^p 1\hat{\gamma}_j^2/\textup{se}_{Yj}^2)^{-1}$입니다. 원문 분산 식 안의 $1$은 군더더기로 보이며, $(\sum_{j=1}^p \hat{\gamma}_j^2/\textup{se}_{Yj}^2)^{-1}$로 읽으면 됩니다. 이는 $\hat{\beta}_{\textup{fisher0}}$의 분산 식에 $\textup{se}_{Dj} = 0$을 넣은 것과 같습니다(이 포스트의 안내).
+
+두 등호는 $\textup{se}_{Dj} = 0$을 넣어 약분한 결과입니다(이 포스트의 보충). 이때 $\textup{se}_j^2 = \textup{se}_{Yj}^2/\hat{\gamma}_j^2$이므로 $1/\textup{se}_j^2 = \hat{\gamma}_j^2/\textup{se}_{Yj}^2$이고, 분자의 각 항은 다음과 같이 정리됩니다.
+
+::: {.overflow-auto}
+
+$$
+\frac{\hat{\beta}_j}{\textup{se}_j^2} = \frac{\hat{\Gamma}_j}{\hat{\gamma}_j} \cdot \frac{\hat{\gamma}_j^2}{\textup{se}_{Yj}^2} = \frac{\hat{\Gamma}_j\hat{\gamma}_j}{\textup{se}_{Yj}^2}.
+$$
+
+:::
+
+$\hat{\beta}_{\textup{fisher1}}$에 기반한 추론은 실무에서 더 널리 쓰이지만 **최적이 아닙니다(suboptimal)**(Bowden et al., 2018). 멘델 무작위화 문헌에서는 $\hat{\beta}_{\textup{fisher1}}$ 꼴의 추정량을 흔히 **역분산 가중(inverse-variance weighted, IVW)** 추정량이라 부릅니다(이 포스트의 보충).
+
+#### 배제 제약이 깨질 때
+
+최적은 아니지만 더 단순한 추정량 $\hat{\beta}_{\textup{fisher1}}$에 집중해 봅시다. 정의 25.2 아래에서 다음 확률수렴을 보일 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{\beta}_{\textup{fisher1}} \to \frac{\sum_{j=1}^p \Gamma_j\gamma_j/\textup{se}_{Yj}^2}{\sum_{j=1}^p \gamma_j^2/\textup{se}_{Yj}^2} = \beta + \frac{\sum_{j=1}^p \alpha_j\gamma_j/\textup{se}_{Yj}^2}{\sum_{j=1}^p \gamma_j^2/\textup{se}_{Yj}^2}
+$$
+
+:::
+
+첫 화살표는 $p$와 표준오차가 고정되어 있을 때 식 (25.9)와 (25.11)의 확률수렴에 연속 사상 정리를 적용한 것입니다($\gamma_j$가 모두 $0$이지는 않아 분모의 극한이 양수라고 둡니다). 등호는 분자의 $\Gamma_j$에 $\alpha_j + \beta\gamma_j$를 대입해 $\beta\sum_j\gamma_j^2/\textup{se}_{Yj}^2$을 떼어 낸 것입니다(이 포스트의 보충).
+
+* 모든 $j$에 대해 $\alpha_j = 0$이면 $\hat{\beta}_{\textup{fisher1}}$은 일치적입니다.
+* 이것이 성립하지 않더라도, $1/\textup{se}_{Yj}^2$에 따라 가중한 $\alpha_j$와 $\gamma_j$의 내적이 $0$이기만 하면 $\hat{\beta}_{\textup{fisher1}}$이 여전히 일치적일 수 있습니다.
+* 이 조건은 유전적 도구변수가 많고, $\alpha_j$가 포착하는 배제 제약의 위반이 평균이 $0$인 분포에서 독립적으로 뽑힌 것이라면 성립합니다.
+
+마지막 경우 가중 내적이 정확히 $0$이 되는 것은 아닙니다. $p$가 커질 때 큰수의 법칙으로 $p^{-1}\sum_j \alpha_j\gamma_j/\textup{se}_{Yj}^2$은 $0$에 가까워지는 반면, 분모를 $p$로 나눈 값은 $0$에서 떨어져 있으면 편향 항이 $0$으로 간다는 근사적인 뜻으로 읽을 수 있습니다(이 포스트의 보충).
+
+### 25.2.2 Egger 회귀 (Egger regression)
+
+#### 근사적 비례 관계에서 회귀로
+
+정의 25.1에서 출발합니다. 참 모수로는 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\Gamma_j = \beta\gamma_j \quad (j = 1, \ldots, p);
+$$
+
+:::
+
+추정치로는 위 항등식이 근사적으로만 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{\Gamma}_j \approx \beta\hat{\gamma}_j \quad (j = 1, \ldots, p).
+$$
+
+:::
+
+이는 $\{\hat{\Gamma}_j\}_{j=1}^p$를 $\{\hat{\gamma}_j\}_{j=1}^p$에 회귀하는 고전적인 OLS 문제처럼 보입니다.
+
+* $\beta$를 추정하기 위해 $\hat{\Gamma}_j$를 $\hat{\gamma}_j$에 OLS로 적합할 수 있습니다.
+* 절편을 둘 수도, 두지 않을 수도 있습니다.
+* 가중치 $w_j$로 가중할 수도 있습니다.
+
+다음 결과들은 부록 A2.5절에서 복습한 **가중최소제곱(weighted least squares, WLS)**의 대수적 성질 덕분에 성립합니다.
+
+#### 절편이 없는 Egger 회귀
+
+절편이 없으면 $\hat{\gamma}_j$의 계수는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{\beta}_{\textup{egger1}} = \frac{\sum_{j=1}^p \hat{\gamma}_j\hat{\Gamma}_j w_j}{\sum_{j=1}^p \hat{\gamma}_j^2 w_j},
+$$
+
+:::
+
+이 계수는 $w_j = 1/\textup{se}_{Yj}^2$이면 $\hat{\beta}_{\textup{fisher1}}$과 같아집니다. 그래서 Egger 회귀는 25.2.1절의 고정효과 추정량보다 **더 일반적**입니다.
+
+#### 절편이 있는 Egger 회귀
+
+절편이 있으면 $\hat{\gamma}_j$의 계수는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{\beta}_{\textup{egger0}} = \frac{\sum_{j=1}^p (\hat{\gamma}_j - \hat{\gamma}_w)(\hat{\Gamma}_j - \hat{\Gamma}_w)w_j}{\sum_{j=1}^p (\hat{\gamma}_j - \hat{\gamma}_w)^2 w_j}
+$$
+
+:::
+
+여기서 다음 둘은 각각 $\hat{\gamma}_j$들과 $\hat{\Gamma}_j$들의 **가중평균**입니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{\gamma}_w = \sum_{j=1}^p \hat{\gamma}_j w_j \Big/ \sum_{j=1}^p w_j, \qquad \hat{\Gamma}_w = \sum_{j=1}^p \hat{\Gamma}_j w_j \Big/ \sum_{j=1}^p w_j
+$$
+
+:::
+
+::: {.callout-tip}
+## 두 계수의 WLS 유도 (이 포스트의 보충)
+
+**절편이 없을 때**는 $\sum_j w_j(\hat{\Gamma}_j - b\hat{\gamma}_j)^2$을 $b$에 대해 최소화합니다. $b$로 미분해 $0$으로 두면 $\sum_j w_j\hat{\gamma}_j(\hat{\Gamma}_j - b\hat{\gamma}_j) = 0$이고, 이를 풀면 $\hat{\beta}_{\textup{egger1}}$입니다.
+
+**절편이 있을 때**는 $\sum_j w_j(\hat{\Gamma}_j - a - b\hat{\gamma}_j)^2$을 $(a, b)$에 대해 최소화합니다. $a$로 미분한 조건 $\sum_j w_j(\hat{\Gamma}_j - a - b\hat{\gamma}_j) = 0$에서 $a = \hat{\Gamma}_w - b\hat{\gamma}_w$를 얻습니다. 이를 대입하면 잔차는 $(\hat{\Gamma}_j - \hat{\Gamma}_w) - b(\hat{\gamma}_j - \hat{\gamma}_w)$이고, 이 잔차의 가중합이 $0$이므로 $b$로 미분한 조건의 $\hat{\gamma}_j$를 $\hat{\gamma}_j - \hat{\gamma}_w$로 바꿔도 됩니다.
+
+::: {.overflow-auto}
+
+$$
+\sum_{j=1}^p w_j(\hat{\gamma}_j - \hat{\gamma}_w)\big\{(\hat{\Gamma}_j - \hat{\Gamma}_w) - b(\hat{\gamma}_j - \hat{\gamma}_w)\big\} = 0.
+$$
+
+:::
+
+이를 $b$에 대해 풀면 $\hat{\beta}_{\textup{egger0}}$이고, 그때의 $a$가 아래의 절편 $\hat{\alpha}_{\textup{egger0}}$입니다.
+:::
+
+#### 확률 극한과 InSIDE 가정
+
+정의 25.2 아래에서 모든 $\gamma_j$가 $0$이라고 가정하지 않더라도, 다음 확률수렴이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\hat{\beta}_{\textup{egger0}} &\to \frac{\sum_{j=1}^p (\gamma_j - \gamma_w)(\Gamma_j - \Gamma_w)w_j}{\sum_{j=1}^p (\gamma_j - \gamma_w)^2 w_j} \\
+&= \beta + \frac{\sum_{j=1}^p (\gamma_j - \gamma_w)(\alpha_j - \alpha_w)w_j}{\sum_{j=1}^p (\gamma_j - \gamma_w)^2 w_j}
+\end{aligned}
+$$
+
+:::
+
+여기서 $\gamma_w$, $\Gamma_w$, $\alpha_w$는 참 모수들의 대응하는 가중평균입니다. 원문의 "모든 $\gamma_j$가 $0$"은 "모든 $\alpha_j$가 $0$"의 오식으로 보입니다. 정의 25.2가 정의 25.1에서 덜어 낸 가정은 $\alpha_j = 0$이고, 바로 아래에서 이 조건을 "모든 $j$에 대해 $\alpha_j = 0$"과 비교하기 때문입니다(이 포스트의 안내).
+
+등호는 다음과 같이 얻습니다(이 포스트의 보충). $\Gamma_j = \alpha_j + \beta\gamma_j$의 가중평균을 취하면 $\Gamma_w = \alpha_w + \beta\gamma_w$이고, 둘을 빼면 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\Gamma_j - \Gamma_w = (\alpha_j - \alpha_w) + \beta(\gamma_j - \gamma_w).
+$$
+
+:::
+
+이를 분자에 넣으면 $\beta\sum_j(\gamma_j - \gamma_w)^2 w_j$가 분모와 약분되어 $\beta$가 되고, 남는 항이 둘째 분수입니다. 화살표는 앞 절과 같이 연속 사상 정리에서 나오며, $\gamma_j$가 모두 같지는 않아 분모의 극한이 양수라고 둡니다.
+
+* 따라서 $\alpha_j$를 $\gamma_j$에 회귀한 **가중최소제곱 계수가 $0$**이기만 하면, $\hat{\beta}_{\textup{egger0}}$은 $\beta$에 일치적입니다.
+* 이는 모든 $j$에 대해 $\alpha_j = 0$인 것보다 **약한** 조건입니다.
+* 이 약한 가정은 $\gamma_j$와 $\alpha_j$가 독립인 확률변수의 실현값이면 성립하며, 이를 **도구 강도와 직접효과의 독립(Instrument Strength Independent of Direct Effect)** 가정이라 부릅니다(Bowden et al., 2015).
+
+원문은 다음 문단에서 이 가정을 약칭 **InSIDE**로 부릅니다(이 포스트의 안내). 고정효과 추정량의 경우와 마찬가지로, 독립인 확률변수의 실현값이라는 조건은 $p$가 클 때 가중 표본 공분산이 $0$에 가까워진다는 근사적인 뜻으로 읽을 수 있습니다(이 포스트의 보충).
+
+고정효과 추정량의 편향 항은 원점을 기준으로 한 가중 내적 $\sum_j \alpha_j\gamma_j/\textup{se}_{Yj}^2$에 달려 있으므로, 예를 들어 모든 $\alpha_j$가 같은 양수 $c$이고 $\gamma_j$들의 가중합이 $0$이 아니면 $0$이 되지 않습니다. 반면 Egger 회귀의 편향 항은 가중평균을 뺀 $\alpha_j - \alpha_w$에 달려 있어, 이 예에서는 $\alpha_j - \alpha_w = 0$이므로 사라집니다. 곧 Egger 회귀는 직접효과의 평균이 $0$이 아니어도, 직접효과가 도구변수의 강도와 상관되지만 않으면 $\beta$를 겨냥합니다(이 포스트의 보충).
+
+#### 절편이 추정하는 것
+
+더 흥미롭게도, Egger 회귀의 절편은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{\alpha}_{\textup{egger0}} = \hat{\Gamma}_w - \hat{\beta}_{\textup{egger0}}\hat{\gamma}_w
+$$
+
+:::
+
+이 절편은 InSIDE 가정 아래에서 다음으로 확률수렴합니다.
+
+::: {.overflow-auto}
+
+$$
+\Gamma_w - \beta\gamma_w = \alpha_w
+$$
+
+:::
+
+따라서 절편은 **직접효과의 가중평균**을 추정합니다. InSIDE 가정 아래 $\hat{\beta}_{\textup{egger0}} \to \beta$이고 $\hat{\Gamma}_w \to \Gamma_w$, $\hat{\gamma}_w \to \gamma_w$이므로 극한은 $\Gamma_w - \beta\gamma_w$이며, 앞의 $\Gamma_w = \alpha_w + \beta\gamma_w$에서 이것이 $\alpha_w$와 같습니다(이 포스트의 보충).
+
+## 25.3 한 가지 예 (An example)
+
+#### 데이터 준비
+
+저자는 `mr.raps` 패키지의 `bmi.sbp` 데이터로 Egger 회귀를 보여 줍니다.
+
+```r
+library("mr.raps")
+# 노출 · 결과의 회귀계수와 표준오차, 네 열만 남김
+bmisbp = subset(bmi.sbp,
+                select = c("beta.exposure",
+                           "beta.outcome",
+                           "se.exposure",
+                           "se.outcome"))
+```
+
+코드에 쓰인 방식으로 보아 `beta.exposure`가 $\hat{\gamma}_j$, `beta.outcome`이 $\hat{\Gamma}_j$, `se.exposure`가 $\textup{se}_{Dj}$, `se.outcome`이 $\textup{se}_{Yj}$에 해당하고, 한 행이 유전적 도구변수 하나입니다(이 포스트의 안내).
+
+#### 절편이 있든 없든 비슷한 결과
+
+절편이 있든 없든 Egger 회귀는 **매우 비슷한 결과**를 줍니다. 먼저 절편이 없는 Egger 회귀입니다.
+
+```r
+# 절편 없음(~ 0 +), 가중치 w_j = 1/se_Yj^2
+mr.egger = lm(beta.outcome ~ 0 + beta.exposure,
+              data = bmisbp,
+              weights = 1/se.outcome^2)
+summary(mr.egger)
+```
+
+```text
+Call:
+lm(formula = beta.outcome ~ 0 + beta.exposure, data = bmisbp,
+    weights = 1/se.outcome^2)
+
+Weighted Residuals:
+    Min      1Q  Median      3Q     Max
+-5.6999 -1.1691 -0.0199  1.0073 11.3449
+
+Coefficients:
+              Estimate Std. Error t value Pr(>|t|)
+beta.exposure   0.3173     0.1106   2.869  0.00468 **
+
+Residual standard error: 2.052 on 159 degrees of freedom
+Multiple R-squared:  0.04921,   Adjusted R-squared:  0.04323
+F-statistic: 8.229 on 1 and 159 DF,  p-value: 0.004682
+```
+
+다음은 절편이 있는 Egger 회귀입니다.
+
+```r
+# 절편 있음, 같은 가중치
+mr.egger.w = lm(beta.outcome ~ beta.exposure,
+                data = bmisbp,
+                weights = 1/se.outcome^2)
+summary(mr.egger.w)
+```
+
+```text
+Call:
+lm(formula = beta.outcome ~ beta.exposure, data = bmisbp, weights = 1/se.outcome^2)
+
+Weighted Residuals:
+    Min      1Q  Median      3Q     Max
+-5.7099 -1.1774 -0.0296  0.9969 11.3393
+
+Coefficients:
+               Estimate Std. Error t value Pr(>|t|)
+(Intercept)   0.0001133  0.0020794   0.055  0.95660
+beta.exposure 0.3172989  0.1109485   2.860  0.00481 **
+
+Residual standard error: 2.059 on 158 degrees of freedom
+Multiple R-squared:  0.04922,   Adjusted R-squared:  0.0432
+F-statistic: 8.179 on 1 and 158 DF,  p-value: 0.004811
+```
+
+::: {.callout-tip}
+## 출력 읽기 (이 포스트의 보충)
+
+* 가중치 `1/se.outcome^2`는 $w_j = 1/\textup{se}_{Yj}^2$이므로, 절편 없는 적합의 기울기 $0.3173$은 $\hat{\beta}_{\textup{egger1}}$이자 25.2.1절의 $\hat{\beta}_{\textup{fisher1}}$입니다. 절편 있는 적합의 기울기 $0.3172989$는 $\hat{\beta}_{\textup{egger0}}$이고, 절편 $0.0001133$은 $\hat{\alpha}_{\textup{egger0}}$입니다.
+* 잔차 자유도가 절편 없는 적합에서 $159$, 절편 있는 적합에서 $158$이므로 유전적 도구변수는 $p = 160$개입니다. 두 출력의 Adjusted R-squared도 $n = 160$으로 다시 계산됩니다.
+* `t value`는 추정치를 표준오차로 나눈 값이고(예: $0.3173/0.1106 \approx 2.869$), 설명변수가 하나뿐인 절편 없는 적합에서는 F 통계량이 그 제곱입니다($2.869^2 \approx 8.23$).
+* 절편 추정치 $0.0001133$은 표준오차 $0.0020794$에 비해 아주 작아(`t value` $0.055$, $p$-값 $0.9566$) $0$과 구별되지 않습니다. 25.2.2절에 따르면 InSIDE 가정 아래 이 절편은 직접효과의 가중평균 $\alpha_w$를 추정하므로, 이 데이터에서는 그 추정치가 $0$에 가깝다고 읽을 수 있습니다.
+* `lm`의 표준오차는 데이터에서 추정한 잔차 표준오차 $\hat{\sigma}$(첫 적합에서 $2.052$)를 곱한 $\hat{\sigma}(\sum_j w_j\hat{\gamma}_j^2)^{-1/2}$입니다. 25.2.1절처럼 표준오차가 알려져 있다고 보는 고정효과 분산 $(\sum_j \hat{\gamma}_j^2/\textup{se}_{Yj}^2)^{-1}$에 해당하는 표준오차는 $0.1106/2.052 \approx 0.0539$입니다. 원서는 둘 가운데 어느 것을 써야 하는지 논하지 않습니다.
+:::
+
+#### 원자료와 Egger 회귀선
+
+Figure 25.2는 원자료와 적합된 Egger 회귀선을 함께 보여 줍니다.
+
+![Figure 25.2: 분산의 역수에 비례하는 산점도와 Egger 회귀선(원서 캡션 Scatter plot proportional to the inverse of the variance, with the Egger regression line)입니다. bmi.sbp 데이터의 유전적 도구변수 하나가 반투명한 짙은 회색 사각형 하나이며(모두 160개), 가로축은 처치를 도구변수에 회귀한 계수 $\hat{\gamma}$(눈금 −0.05, 0.00, 0.05), 세로축은 결과를 도구변수에 회귀한 계수 $\hat{\Gamma}$(눈금 −0.1, 0.0, 0.1, 0.2)입니다. 원서 캡션대로 표시의 크기가 분산의 역수에 비례하므로, 큰 사각형일수록 정밀하게 추정된 도구변수이고 가장 작은 표시는 점처럼 보입니다. 사각형의 가로와 세로 길이는 점마다 따로 달라지며, 사각형이 겹치는 곳은 반투명이라 더 진하게 보입니다. 대부분의 표시는 $\hat{\gamma}$가 −0.04에서 0.04, $\hat{\Gamma}$가 −0.07에서 0.07인 범위에 모여 있고, 맨 위 $\hat{\Gamma} \approx 0.22$에는 아주 작은 표시 하나가 홀로 떨어져 있습니다. 검은 실선은 Egger 회귀선으로, 가장 왼쪽 표시($\hat{\gamma} \approx -0.076$)에서 가장 오른쪽 표시($\hat{\gamma} \approx 0.079$)까지 그려져 있고, 원점 근처를 지나며 기울기가 약 0.32라 25.3절의 추정치(기울기 0.317, 절편은 거의 0)와 맞습니다. 표시들이 원점을 지나는 양의 기울기 직선 둘레에 흩어져 있다는 것이 Egger 회귀의 출발점인 근사 관계 $\hat{\Gamma}_j \approx \beta\hat{\gamma}_j$를 눈으로 보여 줍니다.](./images/figure02_egger_regression_scatter_bmi_sbp.png)
+
+## 25.4 멘델 무작위화에 기반한 분석에 대한 비판 (Critiques of the analysis based on Mendelian randomization)
+
+MR은 도구변수라는 아이디어의 한 응용입니다. 그래서 **강한 가정**에 기댑니다. 저자는 **개념적(conceptual)**, **생물학적(biological)**, **기술적(technical)** 관점에서 세 묶음의 비판을 제시합니다.
+
+#### 개념적 비판: 잘 정의되지 않은 처치
+
+개념적으로, MR에 기반한 대부분의 연구는 잠재적 결과 관점에서 **잘 정의되지 않은 처치(ill-defined treatments)**를 다룹니다.
+
+* 예를 들어 처치는 흔히 콜레스테롤 수준이나 **체질량지수(body mass index)**로 정의됩니다.
+* 이들은 **복합 변수(composite variables)**이며, 가상 실험(hypothetical experiments)에 대한 복잡하고 유일하지 않은 정의에 대응할 수 있습니다.
+* 이런 처치에 대해서는 **SUTVA(안정적 단위 처치값 가정)**가 흔히 성립하지 않습니다.
+
+2장의 SUTVA는 간섭이 없을 것(가정 2.1)과 함께 처치에 다른 버전이 없을 것(가정 2.2)을 요구합니다. 2장의 예 2.5가 짚었듯이 체질량지수를 줄이는 개입에는 더 건강한 식단, 더 많은 신체 활동, 비만 수술 같은 여러 버전이 있고 버전마다 결과에 상당히 다른 효과를 낼 수 있으므로, 체질량지수를 바꾸는 가상 실험이 하나로 정해지지 않습니다. 2장이 추가 설명이 없는 한 이런 개입을 잘 정의되지 않은 개입으로 본 것과 같은 지적입니다(이 포스트의 보충).
+
+#### 생물학적 비판: 도구변수 가정
+
+생물학적으로, 도구변수 분석의 근본 가정들이 성립하지 않을 수 있습니다.
+
+* 멘델의 두 번째 법칙은 서로 다른 형질의 유전이 독립임을 보장합니다. 그러나 후보 도구변수가 처치와 결과 사이의 **숨은 교란변수와 독립**임을 보장하지는 않습니다.
+  * 이 도구변수들이 교란변수에 직접효과를 가질 수도 있습니다.
+  * 측정되지 않은 어떤 유전자가 도구변수와 교란변수 모두에 영향을 줄 수도 있습니다.
+* 멘델의 두 번째 법칙은 **배제 제약** 가정도 보장하지 않습니다. 도구변수가 관심 처치를 거치는 경로 외에 결과로 가는 다른 인과 경로를 가질 수도 있습니다.
+
+#### 기술적 비판: 통계적 가정
+
+기술적으로, MR의 통계적 가정은 꽤 강합니다.
+
+* 분명히 선형 도구변수 모형은 강한 모형화 가정입니다.
+* $\hat{\gamma}_j$들과 $\hat{\Gamma}_j$들의 독립도 꽤 강한 가정입니다.
+* 데이터 수집 과정의 다른 문제들이 도구변수 가정의 해석을 더 복잡하게 만들 수 있습니다. 예를 들어 처치와 결과는 흔히 **측정 오차(measurement errors)**를 안은 채 측정되고, 전장 유전체 연관 연구는 흔히 **환자-대조군 설계(case-control design)**에 기반합니다.
+
+VanderWeele et al.(2014)은 MR의 방법론적 난제를 논의한 훌륭한 리뷰 논문입니다.
+
+## 25.5 연습문제 (Homework Problems)
+
+### 문제 25.1 데이터 분석 (Data analysis)
+
+R 패키지 `mr.raps`의 `bmi.bmi` 데이터를 분석하십시오. 자세한 내용은 그 패키지와 Zhao et al.(2020, Section 7.2)을 참고하십시오.
+
+### 문제 25.2 추천 읽을거리 (Recommended reading)
+
+Davey Smith and Ebrahim(2003)은 멘델 무작위화의 잠재력과 한계를 리뷰했습니다.
+
+## 정리하며 (Closing Remarks)
+
+이 장의 논리 사슬을 표 하나로 요약하면 다음과 같습니다.
+
+::: {.table-responsive}
+
+| 단계 | 내용 | 근거 |
+|:------|:----------------------|:-------|
+| **① 동기** | 관측 연구는 미측정 교란을 겪고, 낮은 혈청 콜레스테롤과 암의 연관에서는 암의 초기 단계가 거꾸로 콜레스테롤을 낮출 가능성까지 있습니다. Katan(1986)은 혈청 콜레스테롤과 연관되지만 암에 직접 영향을 주지 않는다고 본 아포지단백질 E 유전자를 도구변수로 쓰는 개념적 설계를 제안했습니다 | 장 머리말 |
+| **② 멘델 무작위화** | 전장 유전체 연관 연구 덕분에 유전 정보를 노출의 도구변수로 쓰는 연구들이 수행되었고, 한 형질의 유전이 다른 형질의 유전과 독립임을 시사하는 멘델의 두 번째 법칙에서 동기를 얻었기에 멘델 무작위화라 부릅니다 | 장 머리말 |
+| **③ 두 선형 모형** | 유전적 도구변수(흔히 SNP)는 다면발현 때문에 결과에 직접효과를 가질 수 있습니다. 결과 축약형의 계수는 배제 제약 아래 $\Gamma_j = \beta\gamma_j$, 직접효과 $\alpha_j$를 허용하면 $\Gamma_j = \alpha_j + \beta\gamma_j$입니다 | 25.1절, Figure 25.1, 정의 25.1–25.2, 식 (25.1)–(25.8) |
+| **④ 요약 통계량** | 개별 데이터가 있으면 2단계 최소제곱을 쓸 수 있지만, 대부분의 연구는 $\hat{\gamma}_j$, $\hat{\Gamma}_j$와 표준오차만 가집니다. 추정치들이 결합적으로 독립이고 점근적으로 정규이며 표준오차가 고정되어 알려져 있다고 두는데, 미묘한 것은 결합 독립 가정입니다 | 25.1절, 식 (25.9)–(25.12), 원서 각주 1 |
+| **⑤ 고정효과 추정량** | 비율 $\hat{\beta}_j = \hat{\Gamma}_j/\hat{\gamma}_j$의 델타 방법 표준오차로 Fisher 가중을 하면 $\hat{\beta}_{\textup{fisher0}}$이고, $\hat{\gamma}_j$의 불확실성을 무시하면 실무에서 더 널리 쓰이지만 최적이 아닌 $\hat{\beta}_{\textup{fisher1}}$이 됩니다 | 25.2.1절 |
+| **⑥ 배제 제약 위반의 영향** | 정의 25.2 아래 $\hat{\beta}_{\textup{fisher1}}$의 극한은 $\beta$에 $\alpha_j$와 $\gamma_j$의 가중 내적에 비례하는 항을 더한 것이므로, 모든 $\alpha_j = 0$이면 일치적이고 그 내적이 $0$이면 여전히 일치적일 수 있습니다. 도구변수가 많고 위반이 평균 $0$인 분포에서 독립적으로 뽑히면 이 조건이 성립합니다 | 25.2.1절 |
+| **⑦ Egger 회귀** | $\hat{\Gamma}_j$를 $\hat{\gamma}_j$에 가중 회귀합니다. 절편이 없으면 $w_j = 1/\textup{se}_{Yj}^2$일 때 $\hat{\beta}_{\textup{fisher1}}$과 같아 더 일반적이고, 절편이 있으면 기울기는 $\alpha_j$를 $\gamma_j$에 회귀한 WLS 계수가 $0$이기만 하면 일치적입니다. 이 조건은 모든 $\alpha_j = 0$보다 약하며 InSIDE 가정 아래 성립하고, 그때 절편은 직접효과의 가중평균 $\alpha_w$를 추정합니다 | 25.2.2절 |
+| **⑧ 예** | `bmi.sbp` 데이터(도구변수 160개)에서 절편 없는 Egger 회귀의 기울기는 $0.3173$(표준오차 $0.1106$), 절편 있는 회귀의 기울기는 $0.3172989$, 절편은 $0.0001133$으로 두 회귀가 매우 비슷한 결과를 줍니다 | 25.3절, Figure 25.2 |
+| **⑨ 비판** | 처치가 흔히 잘 정의되지 않아 SUTVA가 성립하지 않는 경우가 많고(개념적), 멘델의 두 번째 법칙은 도구변수와 숨은 교란변수의 독립도 배제 제약도 보장하지 않으며(생물학적), 선형 모형과 독립 가정이 강하고 측정 오차 · 환자-대조군 설계가 해석을 복잡하게 만들 수 있습니다(기술적) | 25.4절 |
+
+:::

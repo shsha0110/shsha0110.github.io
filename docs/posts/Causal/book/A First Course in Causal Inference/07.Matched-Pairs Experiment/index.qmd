@@ -1,0 +1,1215 @@
+---
+title: "Chapter 07. Matched-Pairs Experiment"
+description: "짝지은 쌍 실험(MPE)을 층마다 처치 단위와 대조 단위가 하나씩뿐인 가장 극단적인 층화 무작위 실험으로 정의하고, 쌍 내 차이에 기반한 FRT 검정통계량, 쌍 간 분산을 쓰는 보수적 분산 추정량(정리 7.1)과 OLS를 통한 공변량 조정, Darwin · 어린이 텔레비전 워크숍 데이터 분석, 유한 표본에서 MPE와 CRE의 비교, 대조 단위 수가 다를 수 있는 일반 매칭 실험으로의 확장을 정리합니다."
+author: "유성현"
+categories: [Causal Inference]
+format:
+  html:
+    toc: true
+    number-sections: false
+    code-fold: show
+    math: true
+order: 7
+---
+
+> 본 포스트는 **Peng Ding**의 *A First Course in Causal Inference* (arXiv:2305.18793v1 [stat.ME], 2023; 저자가 University of California, Berkeley에서 맡아 온 "Causal Inference" 강의의 노트) Chapter 7 *Matched-Pairs Experiment* (원서 95–112쪽, PDF 113–130쪽)를 바탕으로 재구성한 것입니다. 절 · 식 · 정의 · 정리 · 명제 · 예 · 표 · 그림 번호와 연습문제 번호는 원문을 따르고, 원서 각주는 해당 자리에 "원서 각주 N"으로 밝혀 옮겼습니다. R 코드는 프롬프트 기호(`>`, `+`)를 떼어 실행 가능한 형태로 옮기고 출력은 바로 아래에 따로 보였습니다. 예리한 귀무가설 아래에서 고정되는 양과 무작위인 양의 정리, 예 7.1의 분산 계산 단계, $t_{\textup{pair}}$와 표준화 통계량의 관계, Wilcoxon 통계량의 평균 · 분산 유도, 경험분포 항등식과 McNemar 통계량의 계산, $\hat\tau_i$의 불편성 계산, 정리 7.1 증명의 중간 단계와 그 직관, 7.4.2절의 $E(\hat\tau_{X,i}) = 0$과 $\tilde\gamma$ · $\hat V_{\textup{adj}}$의 유도, Darwin 데이터의 관측값 · $p$-값 확인과 코드 설명, Figure 7.2의 $p$-값 $0.008 = 2/256$ 확인, 7.6절 최소 $p$-값의 이유, 7.7.3절 $c_i$ 점검의 계산, 연습문제 7.1–7.5 · 7.9의 단서는 이 포스트가 덧붙인 보충입니다. 2.2절 첫 성분 $Z_i$, $t_{\textup{pair}}$에 대한 "$\hat\tau$와 거의 같다", 7.4.2절의 "mean 0"과 성분별 절댓값 표기, 7.4.2절 끝의 MRE, Figure 7.1의 가로축 이름, Figure 7.2의 가로축 이름, 7.7절 $\hat\tau_i$ · $\hat\tau_{X,i}$의 합 첨자, 정리 7.3의 부등식, 문제 7.7의 빠진 출처, 문제 7.8의 "pair 25"에 대한 설명은 이 포스트의 안내입니다.
+
+## 한 줄 요약 (TL;DR)
+
+> **"짝지은 쌍 실험(MPE)은 층마다 처치 단위와 대조 단위가 하나씩뿐인 가장 극단적인 층화 무작위 실험이며, 쌍 내 차이 $\hat\tau_i$를 바탕으로 FRT와 Neyman 추론을 모두 할 수 있습니다."**
+>
+> 예리한 귀무가설 아래에서는 쌍 내 차이의 절댓값이 고정되고 부호만 무작위이므로, 짝지은 $t$ · Wilcoxon 부호 순위 · Kolmogorov–Smirnov형 · 부호 · McNemar 통계량으로 FRT를 할 수 있습니다. 쌍 안에는 처치 단위와 대조 단위가 하나씩뿐이라 쌍 내 분산은 추정할 수 없지만, 쌍 간 분산을 쓰는 $\hat V$는 일반적으로 보수적이고 쌍별 평균 인과효과가 쌍에 걸쳐 일정하면 불편입니다(정리 7.1). 공변량은 잔차에 기반한 FRT나, 쌍 내 결과 차이를 쌍 내 공변량 차이에 회귀하는 OLS로 조정할 수 있으며(명제 7.1–7.2), Darwin의 옥수수 데이터와 어린이 텔레비전 워크숍 데이터에서 이를 보입니다. 발견적으로는 매칭이 잘 되고 공변량이 결과를 잘 예측하면 MPE가 더 정밀한 추정량을 주지만, 유한 표본의 FRT에서는 MPE가 CRE보다 더 많은 단위를 요구할 수 있습니다(수준 $0.05$에서 최소 10개 대 8개). 끝으로 대조 단위 수가 매칭 집합마다 다를 수 있는 일반 매칭 실험으로 확장하고, 가중 인과효과에 대한 보수적 분산 추정량을 제시합니다(정리 7.3).
+
+## 7. 짝지은 쌍 실험 (Matched-Pairs Experiment)
+
+**짝지은 쌍 실험(matched-pairs experiment, MPE)**은 각 층 안에 처치 단위 하나와 대조 단위 하나만 있는, **층화 무작위 실험(stratified randomized experiment, SRE)**의 가장 극단적인 형태입니다. 이 경우 층을 **쌍(pair)**이라고도 부릅니다.
+
+* 이런 유형의 실험은 Chapter 5에서 논의한 SRE의 특수한 경우이지만, 고유한 추정 · 추론 전략을 가집니다.
+* 게다가 새로운 특징이 많고, 나중에 Chapter 15에서 다룰 관측 연구의 **"매칭(matching)"** 전략과 밀접하게 관련됩니다.
+* 그래서 이 장에서 MPE를 따로 논의합니다.
+
+## 7.1 실험의 설계와 잠재적 결과 (Design of the experiment and potential outcomes)
+
+#### 공변량에 기반한 쌍 만들기
+
+$2n$개의 단위로 이루어진 실험을 생각합니다. 결과를 예측하는 공변량이 있으면, 공변량의 유사성에 기반해 단위들을 쌍으로 묶을 수 있습니다.
+
+* **스칼라 공변량**이 하나 있으면, 이 공변량으로 단위들을 정렬한 뒤 인접한 단위끼리 쌍을 만들 수 있습니다.
+* **공변량이 여럿**이면, 단위 사이의 쌍별 거리(pairwise distance)를 정의하고 그 거리에 기반해 쌍을 만들 수 있습니다. 이 경우 쌍 매칭은 **탐욕 알고리즘(greedy algorithm)**이나 **최적 비이분 매칭 알고리즘(optimal nonbipartite matching algorithm)**으로 할 수 있습니다.
+* 탐욕 알고리즘은 거리가 가장 작은 두 단위를 쌍으로 묶어 단위 풀에서 빼고, 남은 단위 가운데 거리가 가장 작은 두 단위를 다시 묶는 식으로 진행합니다.
+* 최적 비이분 매칭 알고리즘은 $2n$개 단위를 두 단위씩 $n$개의 쌍으로 나누되, 쌍 내 거리의 합이 최소가 되도록 나눕니다.
+
+MPE의 계산 측면에 대한 자세한 내용은 Greevy et al.(2004)을 참고하십시오. 이 장에서는 쌍이 공변량에 기반해 이미 만들어졌다고 가정하고, 그 뒤의 설계와 분석 문제를 논의합니다.
+
+#### 표기와 처치 배정
+
+$(i, j)$가 쌍 $i$의 단위 $j$를 가리킨다고 합시다. 여기서 $i = 1, \ldots, n$이고 $j = 1, 2$입니다. 단위 $(i, j)$는 처치와 대조 아래의 잠재적 결과 $Y_{ij}(1)$과 $Y_{ij}(0)$을 가집니다. 각 쌍 안에서 한 단위를 무작위로 골라 처치를 받게 하고, 다른 단위는 대조를 받게 합니다. 처치 지시변수를 다음과 같이 둡니다.
+
+::: {.overflow-auto}
+
+$$
+Z_i = \begin{cases} 1, & \text{첫 번째 단위가 처치를 받으면,} \\ 0, & \text{두 번째 단위가 처치를 받으면.} \end{cases}
+$$
+
+:::
+
+처치 배정 메커니즘에 기반해 MPE를 형식적으로 정의할 수 있습니다.
+
+::: {.callout-note}
+## Definition 7.1 (MPE)
+
+::: {.overflow-auto}
+
+$$
+(Z_i)_{i=1}^n \stackrel{\textup{IID}}{\sim} \textup{Bernoulli}(1/2). \tag{7.1}
+$$
+
+:::
+
+:::
+
+쌍 $i$ 안의 관측 결과는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+Y_{i1} = Z_i Y_{i1}(1) + (1 - Z_i) Y_{i1}(0) = \begin{cases} Y_{i1}(1), & Z_i = 1 \text{일 때;} \\ Y_{i1}(0), & Z_i = 0 \text{일 때;} \end{cases}
+$$
+
+:::
+
+::: {.overflow-auto}
+
+$$
+Y_{i2} = Z_i Y_{i2}(0) + (1 - Z_i) Y_{i2}(1) = \begin{cases} Y_{i2}(0), & Z_i = 1 \text{일 때;} \\ Y_{i2}(1), & Z_i = 0 \text{일 때.} \end{cases}
+$$
+
+:::
+
+따라서 관측 데이터는 $(Z_i, Y_{i1}, Y_{i2})_{i=1}^n$입니다.
+
+## 7.2 Fisher 무작위화 검정 (FRT)
+
+#### 예리한 귀무가설과 쌍 내 차이
+
+앞에서의 논의와 마찬가지로, 모든 단위에 대해 처치 효과가 없다는 **예리한 귀무가설(sharp null hypothesis)**
+
+::: {.overflow-auto}
+
+$$
+H_{0\textup{F}}: Y_{ij}(1) = Y_{ij}(0), \quad i = 1, \ldots, n, \ j = 1, 2
+$$
+
+:::
+
+를 검정하는 데에는 언제나 **Fisher 무작위화 검정(Fisher randomization test, FRT)**을 쓸 수 있습니다. FRT를 수행할 때는 $(Z_i, \ldots, Z_n)$의 분포를 식 (7.1)에서 시뮬레이션해야 합니다. 원문은 첫 성분을 $Z_i$로 적었지만, 문맥상 $(Z_1, \ldots, Z_n)$으로 읽어야 합니다(이 포스트의 안내).
+
+이제 처치 결과와 대조 결과의 **쌍 내 차이(within-pair difference)**에 기반한 표준적인 검정통계량 몇 가지를 논의합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\hat\tau_i &= \text{처치 아래의 결과} - \text{대조 아래의 결과} \quad (\text{쌍 } i \text{ 안에서}) \\
+&= (2Z_i - 1)(Y_{i1} - Y_{i2}) \\
+&= S_i (Y_{i1} - Y_{i2}),
+\end{aligned}
+$$
+
+:::
+
+여기서 $S_i = 2Z_i - 1$($i = 1, \ldots, n$)은 평균 $0$, 분산 $1$인 IID **무작위 부호(random sign)**입니다. $\hat\tau_i$가 $0$인 쌍은 무작위화 분포에 기여하지 않으므로, FRT를 논의할 때는 그런 쌍을 제외합니다.
+
+::: {.callout-tip}
+## 예리한 귀무가설 아래에서 고정되는 것과 무작위인 것 (이 포스트의 보충)
+
+* $H_{0\textup{F}}$ 아래에서는 $Y_{ij} = Y_{ij}(1) = Y_{ij}(0)$이 $Z_i$와 무관하게 정해지므로, 차이 $Y_{i1} - Y_{i2}$는 **고정된 수**입니다.
+* 그래서 $\hat\tau_i = S_i(Y_{i1} - Y_{i2})$에서 무작위인 것은 부호 $S_i$뿐이고, 절댓값 $|\hat\tau_i| = |Y_{i1} - Y_{i2}|$는 고정됩니다. $S_i$가 $\pm 1$을 각각 확률 $1/2$로 가지므로 $E(S_i) = 0$, $\textup{var}(S_i) = E(S_i^2) = 1$입니다.
+* $\hat\tau_i = 0$인 쌍은 $Y_{i1} = Y_{i2}$인 쌍이라 어떤 배정에서도 $\hat\tau_i = 0$입니다. 그래서 그런 쌍을 빼도 무작위화 분포는 달라지지 않습니다.
+:::
+
+#### 예 7.1: 짝지은 $t$ 통계량 (Paired $t$ statistic)
+
+쌍 내 차이의 평균은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat\tau = n^{-1}\sum_{i=1}^n \hat\tau_i.
+$$
+
+:::
+
+$H_{0\textup{F}}$ 아래에서 $E(\hat\tau) = 0$이고, 분산은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\textup{var}(\hat\tau) = n^{-2}\sum_{i=1}^n \textup{var}(\hat\tau_i) = n^{-2}\sum_{i=1}^n \textup{var}(S_i)(Y_{i1} - Y_{i2})^2 = n^{-2}\sum_{i=1}^n \hat\tau_i^2.
+$$
+
+:::
+
+첫 등호는 $S_i$들이 서로 독립이기 때문이고, 둘째 등호는 $Y_{i1} - Y_{i2}$가 고정된 수이기 때문이며, 마지막 등호는 $\textup{var}(S_i) = 1$이고 $S_i^2 = 1$이라 $(Y_{i1} - Y_{i2})^2 = \hat\tau_i^2$이기 때문입니다(이 포스트의 보충).
+
+독립 확률변수 합에 대한 **중심극한정리(CLT)**에 기반해 다음 정규 근사를 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+\frac{\hat\tau}{\sqrt{n^{-2}\sum_{i=1}^n \hat\tau_i^2}} \stackrel{\textup{d}}{\longrightarrow} \textup{N}(0, 1).
+$$
+
+:::
+
+이 정규 근사로 점근 검정을 구성할 수 있습니다. 많은 표준 교과서는 MPE에서 다음 **짝지은 $t$ 통계량(paired $t$ statistic)**을 쓰도록 권합니다.
+
+::: {.overflow-auto}
+
+$$
+t_{\textup{pair}} = \frac{\hat\tau}{\sqrt{\{n(n-1)\}^{-1}\sum_{i=1}^n (\hat\tau_i - \hat\tau)^2}}.
+$$
+
+:::
+
+원문은 이 통계량이 $H_{0\textup{F}}$ 아래에서 $n$이 크고 $\hat\tau$가 작으면 "$\hat\tau$와 거의 같다"고 적습니다.
+
+::: {.callout-tip}
+## $t_{\textup{pair}}$와 위의 표준화 통계량 (이 포스트의 안내)
+
+"$\hat\tau$와 거의 같다"는 바로 위의 표준화 통계량 $\hat\tau / \sqrt{n^{-2}\sum_i \hat\tau_i^2}$과 거의 같다는 뜻으로 읽는 것이 자연스럽습니다. 두 분모를 비교하면 다음과 같습니다(이 포스트의 보충).
+
+::: {.overflow-auto}
+
+$$
+\{n(n-1)\}^{-1}\sum_{i=1}^n (\hat\tau_i - \hat\tau)^2
+= \frac{n}{n-1} \cdot n^{-2}\sum_{i=1}^n \hat\tau_i^2 \cdot \left(1 - \frac{\hat\tau^2}{n^{-1}\sum_{i=1}^n \hat\tau_i^2}\right).
+$$
+
+:::
+
+$n$이 크면 $n/(n-1) \approx 1$이고, $\hat\tau^2$이 $n^{-1}\sum_i \hat\tau_i^2$에 비해 작으면 마지막 괄호도 $1$에 가까우므로 두 통계량의 분모가 거의 같아집니다.
+:::
+
+고전 통계학에서 $t_{\textup{pair}}$를 쓰는 동기는 다른 틀에 있습니다.
+
+* $\hat\tau_i \stackrel{\textup{IID}}{\sim} \textup{N}(0, \sigma^2)$이면 $t_{\textup{pair}} \sim t(n-1)$임을 보일 수 있습니다. 곧 $t_{\textup{pair}}$의 정확한 분포는 자유도 $n - 1$인 $t$ 분포이고, $n$이 크면 이는 $\textup{N}(0, 1)$에 가깝습니다.
+* R 함수 `t.test`에 `paired=TRUE`를 주면 이 검정을 수행할 수 있습니다.
+* $n$이 크면 이 절차들은 비슷한 결과를 줍니다. 예 7.1의 논의는 데이터의 정규성을 가정하지 않고도 고전적인 짝지은 $t$ 검정을 정당화하는 또 다른 근거를 줍니다.
+
+#### 예 7.2: Wilcoxon 부호 순위 통계량 (Wilcoxon sign-rank statistic)
+
+$(|\hat\tau_1|, \ldots, |\hat\tau_n|)$의 순위 $(R_1, \ldots, R_n)$에 기반해 다음 검정통계량을 정의할 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+W = \sum_{i=1}^n I(\hat\tau_i > 0) R_i.
+$$
+
+:::
+
+$H_{0\textup{F}}$ 아래에서 평균과 분산은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+E(W) = \frac{1}{2}\sum_{i=1}^n R_i = \frac{1}{2}\sum_{i=1}^n i = \frac{n(n+1)}{4},
+\qquad
+\textup{var}(W) = \frac{1}{4}\sum_{i=1}^n R_i^2 = \frac{1}{4}\sum_{i=1}^n i^2 = \frac{n(n+1)(2n+1)}{24}.
+$$
+
+:::
+
+$H_{0\textup{F}}$ 아래에서 절댓값이 고정되므로 순위 $R_i$도 고정되고, $I(\hat\tau_i > 0) = I(S_i = 1)$만 서로 독립인 $\textup{Bernoulli}(1/2)$입니다. 그래서 $E(W) = \sum_i R_i/2$, $\textup{var}(W) = \sum_i R_i^2/4$이고, 절댓값에 동률이 없으면(그리고 $\hat\tau_i = 0$인 쌍을 뺐으므로) $(R_1, \ldots, R_n)$은 $(1, \ldots, n)$의 재배열이라 $\sum_i R_i = \sum_i i$, $\sum_i R_i^2 = \sum_i i^2$이 됩니다(이 포스트의 보충).
+
+독립 확률변수 합에 대한 CLT가 다음 정규 근사를 보장합니다.
+
+::: {.overflow-auto}
+
+$$
+\frac{W - n(n+1)/4}{\sqrt{n(n+1)(2n+1)/24}} \stackrel{\textup{d}}{\longrightarrow} \textup{N}(0, 1).
+$$
+
+:::
+
+이 정규 근사로 점근 검정을 구성할 수 있습니다. R 함수 `wilcox.test`에 `paired=TRUE`를 주면 이 검정들을 수행할 수 있습니다.
+
+#### 예 7.3: Kolmogorov–Smirnov형 통계량 (Kolmogorov–Smirnov-type statistic)
+
+$H_{0\textup{F}}$ 아래에서 절댓값 $(|\hat\tau_1|, \ldots, |\hat\tau_n|)$은 고정되어 있지만 부호는 무작위입니다. 그래서 $(\hat\tau_1, \ldots, \hat\tau_n)$과 $-(\hat\tau_1, \ldots, \hat\tau_n)$은 같은 분포를 가져야 합니다. 다음을 $(\hat\tau_1, \ldots, \hat\tau_n)$의 **경험분포(empirical distribution)**라 하고,
+
+::: {.overflow-auto}
+
+$$
+\hat F(t) = n^{-1}\sum_{i=1}^n I(\hat\tau_i \le t)
+$$
+
+:::
+
+다음을 $-(\hat\tau_1, \ldots, \hat\tau_n)$의 경험분포라 합시다.
+
+::: {.overflow-auto}
+
+$$
+1 - \hat F(-t-) = n^{-1}\sum_{i=1}^n I(-\hat\tau_i \le t)
+$$
+
+:::
+
+여기서 $\hat F(-t-)$는 함수 $\hat F(\cdot)$의 $-t$에서의 **좌극한(left limit)**입니다. $I(-\hat\tau_i \le t) = 1 - I(\hat\tau_i < -t)$이고 $n^{-1}\sum_i I(\hat\tau_i < -t) = \hat F(-t-)$이므로 이 등식이 성립합니다(이 포스트의 보충). 그러면 Kolmogorov–Smirnov형 통계량은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+D = \max_t |\hat F(t) + \hat F(-t-) - 1|.
+$$
+
+:::
+
+곧 $D$는 두 경험분포 $\hat F(t)$와 $1 - \hat F(-t-)$ 사이의 최대 거리입니다(이 포스트의 보충).
+
+* Butler(1969)가 이 검정통계량을 제안하고 그 정확 분포와 점근 분포를 유도했습니다.
+* 안타깝게도 이 통계량은 표준 소프트웨어 패키지에 구현되어 있지 않습니다.
+* 그래도 그 정확 분포를 시뮬레이션하고 FRT에 기반해 $p$-값을 계산할 수 있습니다.
+
+원서 각주 1에 따르면, Butler(1969)는 조금 다른 틀에서 이 검정통계량을 제안했습니다. 분포 $F(y)$에서 IID로 뽑은 $(\hat\tau_1, \ldots, \hat\tau_n)$이 $0$을 중심으로 대칭으로 분포하면 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+F(t) = \textup{pr}(\hat\tau_i \le t) = \textup{pr}(-\hat\tau_i \le t) = 1 - \textup{pr}(\hat\tau_i < -t) = 1 - F(-t-).
+$$
+
+:::
+
+따라서 $\hat F(t) + \hat F(-t-) - 1$은 대칭이라는 귀무가설로부터의 이탈을 재며, 이것이 $D$를 정의한 동기입니다. Kolmogorov–Smirnov형 통계량의 단순한(naive) 정의는 예 3.4처럼 처치 아래와 대조 아래 결과의 경험분포를 비교하는 것입니다. 그 정의를 쓰면 사실상 쌍을 깨뜨리게 됩니다. 그 정의도 MPE의 FRT에 여전히 쓸 수는 있지만, 실험의 짝지은 쌍 구조를 포착하지 못합니다.
+
+#### 예 7.4: 부호 통계량 (Sign statistic)
+
+**부호 통계량(sign statistic)**은 쌍 내 차이의 부호만 씁니다.
+
+::: {.overflow-auto}
+
+$$
+\Delta = \sum_{i=1}^n I(\hat\tau_i > 0).
+$$
+
+:::
+
+$H_{0\textup{F}}$ 아래에서 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+I(\hat\tau_i > 0) \stackrel{\textup{IID}}{\sim} \textup{Bernoulli}(1/2),
+\qquad \text{따라서} \qquad
+\Delta \sim \textup{Binomial}(n, 1/2).
+$$
+
+:::
+
+* 이에 기반한 정확 이항 검정이 있으며, R 함수 `binom.test`에 `p=1/2`를 주어 수행할 수 있습니다.
+* CLT를 써서 이항분포의 다음 정규 근사에 기반한 검정도 할 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+\frac{\Delta - n/2}{\sqrt{n/4}} \stackrel{\textup{d}}{\longrightarrow} \textup{N}(0, 1).
+$$
+
+:::
+
+#### 예 7.5: 이진 결과에 대한 McNemar 통계량 (McNemar's statistic for a binary outcome)
+
+결과가 이진이면 MPE의 데이터를 더 간결하게 요약할 수 있습니다. 한 쌍이 주어지면 처치 결과는 $1$ 또는 $0$이고 대조 결과도 $1$ 또는 $0$일 수 있으므로, Table 7.1과 같은 2×2 표가 나옵니다.
+
+**Table 7.1** 네 가지 유형의 쌍의 개수 (Counts of four types of pairs)
+
+::: {.table-responsive}
+
+| | 대조 결과 1 (control outcome 1) | 대조 결과 0 (control outcome 0) |
+|:------------|:----------:|:----------:|
+| 처치 결과 1 (treated outcome 1) | $m_{11}$ | $m_{10}$ |
+| 처치 결과 0 (treated outcome 0) | $m_{01}$ | $m_{00}$ |
+
+:::
+
+$H_{0\textup{F}}$ 아래에서는 **일치 쌍(concordant pairs)**의 개수 $m_{11}$과 $m_{00}$이 고정되고, $m_{10} + m_{01}$도 고정됩니다. 그래서 유일한 무작위 성분은 $m_{10}$이며, 그 분포는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+m_{10} \sim \textup{Binomial}(m_{10} + m_{01}, 1/2).
+$$
+
+:::
+
+이유는 다음과 같습니다(이 포스트의 보충). $H_{0\textup{F}}$ 아래에서 각 쌍의 두 결과 $Y_{i1}$, $Y_{i2}$는 배정과 무관하게 고정됩니다. 두 결과가 같은 쌍은 어느 단위가 처치를 받든 $m_{11}$ 또는 $m_{00}$에 들어갑니다. 두 결과가 다른 **불일치 쌍(discordant pair)**에서는 결과가 $1$인 단위가 처치를 받으면 $m_{10}$에, 대조를 받으면 $m_{01}$에 들어가며, 그 확률이 각각 $1/2$이고 쌍마다 독립입니다.
+
+이로부터 이항분포에 기반한 정확 검정이 나옵니다. R 함수 `mcnemar.test`는 이항분포의 정규 근사에 기반한 점근 검정을 줍니다.
+
+::: {.overflow-auto}
+
+$$
+\frac{m_{10} - (m_{10} + m_{01})/2}{\sqrt{(m_{10} + m_{01})/4}} = \frac{m_{10} - m_{01}}{\sqrt{m_{10} + m_{01}}} \stackrel{\textup{d}}{\longrightarrow} \textup{N}(0, 1).
+$$
+
+:::
+
+등호는 분자가 $(m_{10} - m_{01})/2$, 분모가 $\sqrt{m_{10} + m_{01}}/2$이기 때문입니다(이 포스트의 보충). 정확 FRT와 점근 검정 모두 $m_{11}$이나 $m_{00}$에 의존하지 않습니다. 이 검정들에서는 **불일치 쌍의 개수만** 중요합니다.
+
+## 7.3 Neyman 추론 (Neymanian inference)
+
+#### 추정 대상과 불편 추정량
+
+쌍 $i$ 안의 평균 인과효과는
+
+::: {.overflow-auto}
+
+$$
+\tau_i = \frac{1}{2}\left\{ Y_{i1}(1) + Y_{i2}(1) - Y_{i1}(0) - Y_{i2}(0) \right\}
+$$
+
+:::
+
+이고, 모든 단위에 대한 평균 인과효과는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\tau = n^{-1}\sum_{i=1}^n \tau_i = (2n)^{-1}\sum_{i=1}^n \sum_{j=1}^2 \{Y_{ij}(1) - Y_{ij}(0)\}.
+$$
+
+:::
+
+$\hat\tau_i$가 $\tau_i$에 대해 불편이라는 것은 직관적이므로, $\hat\tau$는 $\tau$에 대해 불편입니다. $Z_i = 1$이면 $\hat\tau_i = Y_{i1}(1) - Y_{i2}(0)$, $Z_i = 0$이면 $\hat\tau_i = Y_{i2}(1) - Y_{i1}(0)$이고 각각 확률이 $1/2$이므로, $E(\hat\tau_i)$는 두 값의 평균인 $\tau_i$입니다(이 포스트의 보충).
+
+$\hat\tau$의 분산도 계산할 수 있습니다. MPE는 SRE의 특수한 경우일 뿐이므로, 정확한 공식은 연습문제(문제 7.1)로 돌립니다.
+
+#### 쌍 내 분산은 추정할 수 없습니다
+
+그러나 $\hat\tau$의 분산을 추정하는 데 SRE의 전략을 따를 수는 없습니다.
+
+* 각 쌍 안에는 처치 단위와 대조 단위가 하나씩뿐이므로, 결과의 쌍 내 표본분산이 잘 정의되지 않습니다.
+* 데이터로는 쌍 $i$ 안에서 $\hat\tau_i$의 분산을 추정할 수 없습니다.
+
+#### IID 표본추출에서 빌려 온 분산 추정량
+
+MPE에서 $\hat\tau$의 분산을 추정하는 것이 가능할까요? MPE를 잠시 잊고 관점을 고전적인 IID 표본추출로 바꿔 봅시다. $\hat\tau_i$들이 평균 $\mu$, 분산 $\sigma^2$으로 IID이면, $\hat\tau = n^{-1}\sum_{i=1}^n \hat\tau_i$의 분산은 $\sigma^2/n$입니다. $\sigma^2$의 불편 추정량은 표본분산 $(n-1)^{-1}\sum_{i=1}^n (\hat\tau_i - \hat\tau)^2$이므로, $\textup{var}(\hat\tau)$의 불편 추정량은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat V = \{n(n-1)\}^{-1}\sum_{i=1}^n (\hat\tau_i - \hat\tau)^2.
+$$
+
+:::
+
+이 논의는 독립이지만 동일분포는 아닌 경우로도 확장됩니다(Chapter A1의 문제 A1.1 참고).
+
+* 위 논의는 통계적 가정이 완전히 다른 MPE에서 벗어난 여담처럼 보입니다.
+* 하지만 적어도 $\hat\tau_i$의 **쌍 간 분산(between-pair variance)**으로 $\hat\tau$의 분산을 추정하는 분산 추정량 $\hat V$의 동기를 줍니다.
+* 물론 $\hat V$는 다른 가정 아래에서 유도된 것입니다. MPE에서도 통할까요? 아래 정리 7.1이 긍정적인 결과입니다.
+
+::: {.callout-note}
+## Theorem 7.1
+
+MPE 아래에서 $\hat V$는 $\hat\tau$의 참 분산에 대한 보수적(conservative) 추정량입니다.
+
+::: {.overflow-auto}
+
+$$
+E(\hat V) - \textup{var}(\hat\tau) = \{n(n-1)\}^{-1}\sum_{i=1}^n (\tau_i - \tau)^2 \ge 0.
+$$
+
+:::
+
+$\tau_i$가 쌍에 걸쳐 일정하면 $E(\hat V) = \textup{var}(\hat\tau)$입니다.
+:::
+
+정리 7.1에 따르면 MPE 아래에서 $\hat V$는 일반적으로 보수적인 분산 추정량이고, 평균 인과효과가 쌍에 걸쳐 일정하면 불편이 됩니다. $\hat V$는 $\hat\tau_i$들의 쌍 간 분산에 의존하는 반면 $\textup{var}(\hat\tau)$는 각 $\hat\tau_i$의 쌍 내 분산에 의존하므로, 다소 놀라운 결과입니다. 아래 증명이 이 놀라운 결과에 대한 통찰을 줄 수 있습니다.
+
+#### 정리 7.1의 증명
+
+다음 단계들의 2번째와 5번째 줄에서 기본적인 대수적 사실 $\sum_{i=1}^n (a_i - \bar a)^2 = \sum_{i=1}^n a_i^2 - n\bar a^2$을 씁니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+n(n-1)E(\hat V) &= E\left\{ \sum_{i=1}^n (\hat\tau_i - \hat\tau)^2 \right\} \\
+&= E\left( \sum_{i=1}^n \hat\tau_i^2 - n\hat\tau^2 \right) \\
+&= \sum_{i=1}^n \{\textup{var}(\hat\tau_i) + \tau_i^2\} - n\{\textup{var}(\hat\tau) + \tau^2\} \\
+&= \sum_{i=1}^n \textup{var}(\hat\tau_i) - n\,\textup{var}(\hat\tau) + \sum_{i=1}^n \tau_i^2 - n\tau^2 \\
+&= n^2\,\textup{var}(\hat\tau) - n\,\textup{var}(\hat\tau) + \sum_{i=1}^n (\tau_i - \tau)^2.
+\end{aligned}
+$$
+
+:::
+
+중간 단계를 풀어 쓰면 다음과 같습니다(이 포스트의 보충).
+
+* **3번째 줄**: 임의의 확률변수에 대해 $E(X^2) = \textup{var}(X) + \{E(X)\}^2$입니다. $E(\hat\tau_i) = \tau_i$, $E(\hat\tau) = \tau$이므로 $E(\hat\tau_i^2) = \textup{var}(\hat\tau_i) + \tau_i^2$, $E(\hat\tau^2) = \textup{var}(\hat\tau) + \tau^2$입니다.
+* **5번째 줄**: $Z_i$들이 IID이므로 $\hat\tau_i$들은 쌍마다 독립이고, $\textup{var}(\hat\tau) = n^{-2}\sum_i \textup{var}(\hat\tau_i)$, 곧 $\sum_i \textup{var}(\hat\tau_i) = n^2\,\textup{var}(\hat\tau)$입니다. 또 $a_i = \tau_i$, $\bar a = \tau$로 두고 위의 대수적 사실을 쓰면 $\sum_i \tau_i^2 - n\tau^2 = \sum_i (\tau_i - \tau)^2$입니다.
+
+따라서 양변을 $n(n-1)$로 나누면 다음을 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+E(\hat V) = \textup{var}(\hat\tau) + \{n(n-1)\}^{-1}\sum_{i=1}^n (\tau_i - \tau)^2 \ge \textup{var}(\hat\tau). \qquad \square
+$$
+
+:::
+
+::: {.callout-tip}
+## 증명이 주는 직관 (이 포스트의 보충)
+
+$\hat\tau_i$들이 쌍마다 흩어지는 데에는 두 원인이 있습니다. 하나는 쌍 안의 무작위 배정에서 오는 흔들림 $\textup{var}(\hat\tau_i)$이고, 다른 하나는 쌍마다 참 효과 $\tau_i$가 다른 이질성입니다. 쌍 간 표본분산의 기댓값은 이 둘을 모두 담는데, 우리가 원하는 $\textup{var}(\hat\tau)$는 앞의 것만으로 정해집니다. 그래서 $\hat V$는 이질성 $\sum_i (\tau_i - \tau)^2$만큼 과대 추정하고, 이질성이 없으면 정확히 맞습니다.
+:::
+
+#### 대표본 근사와 Wald형 신뢰구간
+
+다른 실험에서의 논의와 비슷하게, Neyman식 접근은 다음 대표본 근사에 의존합니다. $n \to \infty$이고 몇 가지 정칙 조건이 성립하면 분포수렴의 의미에서 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\frac{\hat\tau - \tau}{\sqrt{\textup{var}(\hat\tau)}} \to \textup{N}(0, 1)
+$$
+
+:::
+
+분산을 과대 추정하므로, **Wald형 신뢰구간(Wald-type confidence interval)**
+
+::: {.overflow-auto}
+
+$$
+\hat\tau \pm z_{1-\alpha/2}\sqrt{\hat V}
+$$
+
+:::
+
+은 $\tau$를 적어도 $1 - \alpha$의 확률로 덮습니다.
+
+#### OLS로 얻는 점 추정량과 분산 추정량
+
+점 추정량 $\hat\tau$와 분산 추정량 $\hat V$는 아래 명제처럼 OLS로 편리하게 얻을 수 있습니다.
+
+::: {.callout-note}
+## Proposition 7.1
+
+$\hat\tau$와 $\hat V$는 벡터 $(\hat\tau_1, \ldots, \hat\tau_n)^{\mathsf{T}}$를 절편에만 OLS 적합했을 때의 절편 계수 및 그 분산 추정량과 같습니다.
+:::
+
+명제 7.1의 증명은 문제 7.3으로 남깁니다.
+
+## 7.4 공변량 조정 (Covariate adjustment)
+
+### 7.4.1 FRT
+
+완전 무작위 실험(completely randomized experiment, CRE)에서의 논의와 비슷하게, MPE에서 **공변량 조정(covariate adjustment)**의 일반 전략은 두 가지입니다.
+
+* **첫째**, 결과를 공변량에 적합한 모형의 잔차에 기반해 검정통계량을 만들 수 있습니다. 예리한 귀무가설 아래에서 그 잔차들은 고정된 수이기 때문입니다. 표준적인 선택은 관측된 $Y_{ij}$ 전부를 $X_{ij}$에 OLS 적합해 잔차 $\hat\varepsilon_{ij}$를 얻는 것입니다. 그다음 $\hat\varepsilon_{ij}$를 관측 결과인 것처럼 취급해 검정통계량을 만들 수 있습니다. Rosenbaum(2002a)은 특히 MPE에 이 전략을 권했습니다.
+* **둘째**, 모형 적합에서 얻은 계수를 직접 검정통계량으로 쓸 수 있습니다. 다음 소절의 논의가 두 번째 전략을 위한 검정통계량의 한 가지 선택을 제시합니다.
+
+### 7.4.2 회귀 조정 (Regression adjustment)
+
+#### 쌍 내 공변량 차이
+
+설계 단계에서 공변량으로 매칭했더라도 매칭이 완벽하지 않을 수 있고, 때로는 쌍 매칭 단계에서 쓴 것 외에 추가 공변량이 있기도 합니다. 그런 경우 공변량을 조정해 추정 효율을 더 높일 수 있습니다. 각 단위가 공변량 $X_{ij}$를 가지고, 결과와 같은 방식으로 공변량의 쌍 내 차이 $\hat\tau_{X,i}$와 그 평균 $\hat\tau_X$를 계산할 수 있다고 합시다. 그러면 다음을 보일 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+E(\hat\tau_{X,i}) = 0, \quad E(\hat\tau_X) = 0, \qquad
+\textup{cov}(\hat\tau_X) = n^{-2}\sum_{i=1}^n \hat\tau_{X,i}\hat\tau_{X,i}^{\mathsf{T}}.
+$$
+
+:::
+
+공변량은 처치의 영향을 받지 않으므로 $\hat\tau_{X,i} = S_i(X_{i1} - X_{i2})$에서 $X_{i1} - X_{i2}$는 고정되고 $S_i$만 무작위입니다. 그래서 $E(\hat\tau_{X,i}) = 0$이고, 쌍마다 독립이므로 $\textup{cov}(\hat\tau_X) = n^{-2}\sum_i (X_{i1} - X_{i2})(X_{i1} - X_{i2})^{\mathsf{T}}$이며, $S_i^2 = 1$이라 이는 $n^{-2}\sum_i \hat\tau_{X,i}\hat\tau_{X,i}^{\mathsf{T}}$와 같습니다(이 포스트의 보충).
+
+* 실현된 MPE에서 $\textup{cov}(\hat\tau_X)$는 $\hat\tau_{X,i}$가 모두 $0$이 아닌 한 $0$이 아닙니다.
+* $(Z_1, \ldots, Z_n)$을 운 나쁘게 뽑으면 $\hat\tau_X$가 $0$과 크게 다를 수 있습니다.
+* CRE에서의 논의와 비슷하게, 공변량 평균의 불균형을 조정하면 추정 효율이 높아질 가능성이 큽니다.
+
+#### 분산을 최소화하는 계수 $\tilde\gamma$
+
+$\gamma$로 색인된 추정량들의 모임을 생각합니다.
+
+::: {.overflow-auto}
+
+$$
+\hat\tau(\gamma) = \hat\tau - \gamma^{\mathsf{T}}\hat\tau_X
+$$
+
+:::
+
+원문은 이 추정량이 "모든 고정된 $\gamma$에 대해 평균이 $0$"이라고 적었습니다. 그러나 $E\{\hat\tau(\gamma)\} = E(\hat\tau) - \gamma^{\mathsf{T}}E(\hat\tau_X) = \tau$이므로, $\hat\tau(\gamma) - \tau$의 평균이 $0$, 곧 모든 고정된 $\gamma$에 대해 $\hat\tau(\gamma)$가 $\tau$에 대해 불편이라는 뜻으로 읽어야 합니다(이 포스트의 안내).
+
+우리는 $\hat\tau(\gamma)$의 분산을 최소화하도록 $\gamma$를 고르려 합니다. 그 분산은 $\gamma$의 이차함수입니다.
+
+::: {.overflow-auto}
+
+$$
+\textup{var}\{\hat\tau(\gamma)\} = \textup{var}(\hat\tau - \gamma^{\mathsf{T}}\hat\tau_X) = \textup{var}(\hat\tau) + \gamma^{\mathsf{T}}\textup{cov}(\hat\tau_X)\gamma - 2\gamma^{\mathsf{T}}\textup{cov}(\hat\tau_X, \hat\tau),
+$$
+
+:::
+
+이 분산은 다음에서 최소가 됩니다.
+
+::: {.overflow-auto}
+
+$$
+\tilde\gamma = \textup{cov}(\hat\tau_X)^{-1}\textup{cov}(\hat\tau_X, \hat\tau).
+$$
+
+:::
+
+$\gamma$에 대한 기울기 $2\,\textup{cov}(\hat\tau_X)\gamma - 2\,\textup{cov}(\hat\tau_X, \hat\tau)$를 $0$으로 두면 $\tilde\gamma$가 나오고, $\textup{cov}(\hat\tau_X)$가 양의 정부호이면 이 이차함수는 볼록이라 그 점이 최소점입니다(이 포스트의 보충).
+
+#### $\textup{cov}(\hat\tau_X)$는 관측 데이터로 알 수 있습니다
+
+$\textup{cov}(\hat\tau_X)$의 공식은 위에서 얻었고, 원문은 이를 다음과 같이 다시 적습니다.
+
+::: {.overflow-auto}
+
+$$
+\textup{cov}(\hat\tau_X) = n^{-2}\sum_{i=1}^n |\hat\tau_{X,i}||\hat\tau_{X,i}|^{\mathsf{T}},
+$$
+
+:::
+
+여기서 $|\cdot|$는 벡터의 성분별 절댓값입니다. 그래서 $\textup{cov}(\hat\tau_X)$는 고정되어 있고 관측 데이터로 알 수 있습니다. 그러나 $\textup{cov}(\hat\tau_X, \hat\tau)$는 알려지지 않은 잠재적 결과에 의존합니다.
+
+공변량이 스칼라이면 $|a|^2 = a^2$이라 위 식은 앞의 공식과 같습니다. 그러나 공변량이 벡터이면 $(k, l)$ 비대각 원소가 앞의 공식에서는 $d_k d_l$($d = X_{i1} - X_{i2}$), 위 식에서는 $|d_k||d_l|$이라 두 성분의 부호가 다를 때 어긋납니다. 예컨대 $d = (1, -1)^{\mathsf{T}}$이면 $dd^{\mathsf{T}}$의 비대각 원소는 $-1$, $|d||d|^{\mathsf{T}}$의 비대각 원소는 $1$입니다. 따라서 정확한 표현은 $n^{-2}\sum_i (X_{i1} - X_{i2})(X_{i1} - X_{i2})^{\mathsf{T}}$이며, "$S_i$와 무관해 관측 데이터로 알 수 있다"는 요점은 그대로입니다(이 포스트의 안내).
+
+다행히 $\textup{cov}(\hat\tau_X, \hat\tau)$의 불편 추정량을 얻을 수 있으며, 아래 정리 7.2가 그것입니다.
+
+::: {.callout-note}
+## Theorem 7.2
+
+$\textup{cov}(\hat\tau_X, \hat\tau)$의 불편 추정량은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat\theta = \{n(n-1)\}^{-1}\sum_{i=1}^n (\hat\tau_{X,i} - \hat\tau_X)(\hat\tau_i - \hat\tau).
+$$
+
+:::
+
+:::
+
+정리 7.2의 증명은 정리 7.1의 증명과 비슷하므로 문제 7.2로 남깁니다.
+
+#### 계수의 추정과 조정된 추정량
+
+따라서 최적 계수 $\tilde\gamma$를 다음과 같이 추정할 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\hat\gamma &= \left( n^{-2}\sum_{i=1}^n \hat\tau_{X,i}\hat\tau_{X,i}^{\mathsf{T}} \right)^{-1} \left\{ \{n(n-1)\}^{-1}\sum_{i=1}^n (\hat\tau_{X,i} - \hat\tau_X)(\hat\tau_i - \hat\tau) \right\} \\
+&\approx \left( \sum_{i=1}^n (\hat\tau_{X,i} - \hat\tau_X)(\hat\tau_{X,i} - \hat\tau_X)^{\mathsf{T}} \right)^{-1} \sum_{i=1}^n (\hat\tau_{X,i} - \hat\tau_X)(\hat\tau_i - \hat\tau),
+\end{aligned}
+$$
+
+:::
+
+이는 대략 $\hat\tau_i$들을 절편과 함께 $\hat\tau_{X,i}$들에 OLS 적합했을 때 $\hat\tau_{X,i}$의 계수입니다. 근사 기호는 $\hat\tau_X \approx 0$이고 $n \approx n - 1$이라 두 행렬 앞의 상수와 중심화의 차이를 무시한 것입니다(이 포스트의 보충). 최종 추정량은
+
+::: {.overflow-auto}
+
+$$
+\hat\tau_{\textup{adj}} = \hat\tau(\hat\gamma) = \hat\tau - \hat\gamma^{\mathsf{T}}\hat\tau_X
+$$
+
+:::
+
+이며, OLS의 성질에 의해 이는 대략 $\hat\tau_i$들을 절편과 함께 $\hat\tau_{X,i}$들에 OLS 적합했을 때의 절편입니다. 절편이 있는 OLS에서 절편 추정치는 "결과의 평균 − 기울기 추정치$^{\mathsf{T}}$ × 공변량의 평균"이기 때문입니다(이 포스트의 보충).
+
+그러면 $\hat\tau_{\textup{adj}}$에 대한 보수적인 분산 추정량은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat V_{\textup{adj}} = \hat V + \hat\gamma^{\mathsf{T}}\textup{cov}(\hat\tau_X)\hat\gamma - 2\hat\gamma^{\mathsf{T}}\hat\theta = \hat V - \hat\theta^{\mathsf{T}}\textup{cov}(\hat\tau_X)^{-1}\hat\theta.
+$$
+
+:::
+
+첫 표현은 $\textup{var}\{\hat\tau(\gamma)\}$의 세 항을 각각 $\hat V$, 알려진 $\textup{cov}(\hat\tau_X)$, $\hat\theta$로 바꾼 것이고, 둘째 등호는 $\hat\gamma = \textup{cov}(\hat\tau_X)^{-1}\hat\theta$를 대입하면 $\hat\gamma^{\mathsf{T}}\textup{cov}(\hat\tau_X)\hat\gamma = \hat\gamma^{\mathsf{T}}\hat\theta = \hat\theta^{\mathsf{T}}\textup{cov}(\hat\tau_X)^{-1}\hat\theta$가 되기 때문입니다(이 포스트의 보충).
+
+#### 추정된 계수의 최적성
+
+미묘한 기술적 문제는 $\hat\tau(\hat\gamma)$가 $\hat\tau(\tilde\gamma)$와 같은 최적성을 갖느냐는 것입니다.
+
+* 표본이 크면 다음 차이가 두 "작은" 항 $\hat\gamma - \tilde\gamma$와 $\hat\tau_X$의 곱이므로 더 높은 차수임을 보일 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat\tau(\hat\gamma) - \hat\tau(\tilde\gamma) = -(\hat\gamma - \tilde\gamma)^{\mathsf{T}}\hat\tau_X
+$$
+
+:::
+
+저자는 번거로운 점근 분석의 세부를 생략하지만, 이 결과가 독자에게 직관적으로 납득되기를 바란다고 덧붙입니다.
+
+#### 회귀 형식 (Fogarty, 2018b)
+
+나아가 Fogarty(2018b)는 위 공변량 조정 절차와 점근적으로 동등한 회귀 형식을 논의하고, 관련 CLT의 엄밀한 증명을 제시했습니다. 아래에 정칙 조건은 밝히지 않고 회귀 형식을 요약합니다.
+
+::: {.callout-note}
+## Proposition 7.2
+
+MPE 아래에서, 공변량을 조정한 추정량 $\hat\tau_{\textup{adj}}$와 그에 따른 분산 추정량 $\hat V_{\textup{adj}}$는 $\hat\tau_i$들의 벡터를 $1$들의 벡터와 $\hat\tau_{X,i}$들의 행렬에 OLS 적합했을 때의 절편 및 그에 따른 분산 추정량으로 편리하게 근사할 수 있습니다.
+:::
+
+명제 7.2의 증명은 문제 7.3으로 남깁니다.
+
+* 흥미롭게도 명제 7.1과 7.2 어느 쪽도 분산 추정량에 **EHW 보정(EHW correction)**을 요구하지 않습니다.
+* 데이터를 쌍 내 차이로 축약하므로, CRE에 대한 Lin(2013)의 추정량과 달리 공변량을 중심화할 필요가 없습니다.
+
+원문은 이 문장에서 "MRE에서 쌍 내 차이로 축약한다"고 적었는데, 이 장에 MRE라는 약어는 정의되지 않으므로 MPE의 오식으로 보입니다(이 포스트의 안내).
+
+## 7.5 예 (Examples)
+
+### 7.5.1 타가수정과 자가수정이 옥수수 키에 미치는 효과를 비교한 Darwin의 데이터 (Darwin's data comparing cross-fertilizing and self-fertilizing on the height of corns)
+
+#### 데이터
+
+Fisher(1935)의 고전적인 예입니다. **타가수정(cross-fertilizing)** 또는 **자가수정(self-fertilizing)**한 옥수수 15쌍이 있고, 결과는 키입니다. R 패키지 `HistData`가 원자료를 제공하며, `cross`와 `self`는 각각 타가수정과 자가수정 아래의 키이고 `diff`는 그 차이입니다.
+
+```r
+library("HistData")
+ZeaMays   # pair: 쌍 번호, pot: 화분, cross/self: 두 처치 아래의 키, diff = cross - self
+```
+
+```text
+   pair pot  cross   self   diff
+1     1   1 23.500 17.375  6.125
+2     2   1 12.000 20.375 -8.375
+3     3   1 21.000 20.000  1.000
+4     4   2 22.000 20.000  2.000
+5     5   2 19.125 18.375  0.750
+6     6   2 21.500 18.625  2.875
+7     7   3 22.125 18.625  3.500
+8     8   3 20.375 15.250  5.125
+9     9   3 18.250 16.500  1.750
+10   10   3 21.625 18.000  3.625
+11   11   3 23.250 16.250  7.000
+12   12   4 21.000 18.000  3.000
+13   13   4 22.125 12.750  9.375
+14   14   4 23.000 15.500  7.500
+15   15   4 12.000 18.000 -6.000
+```
+
+#### 모든 처치 배정의 열거
+
+전체적으로 이 MPE에는 $2^{15} = 32768$가지 가능한 처치 배정이 있고, 이는 R에서 다룰 수 있는 수입니다. 다음 함수는 MPE의 가능한 처치 배정을 모두 열거할 수 있습니다.
+
+```r
+MP_enumerate = function(i, n.pairs)
+{
+ if(i > 2^n.pairs)  print("i is too large.")
+ a = 2^((n.pairs-1):0)          # 자릿값 2^(n.pairs-1), ..., 2, 1
+ b = 2*a
+ 2*sapply(i-1,
+          function(x)
+            as.integer((x %% b)>=a)) - 1   # i-1의 이진 자릿수(0/1)를 부호(-1/+1)로 바꿈
+}
+```
+
+그래서 모든 처치 배정을 열거하고, 대응하는 $\hat\tau$들과 단측 정확 $p$-값을 계산합니다.
+
+```r
+difference = ZeaMays$diff
+n.pairs    = length(difference)
+abs.diff   = abs(difference)
+t.obs      = mean(difference)                  # 관측된 tau-hat
+t.ran      = sapply(1:2^15,
+                   function(x){
+                     sum(MP_enumerate(x, 15)*abs.diff)
+                     })/n.pairs                # 2^15가지 배정 각각의 tau-hat
+pvalue     = mean(t.ran>=t.obs)                # 단측 정확 p-값
+pvalue
+```
+
+```text
+[1] 0.02633667
+```
+
+::: {.callout-tip}
+## 계산 확인 (이 포스트의 보충)
+
+* `diff`의 평균, 곧 관측된 $\hat\tau$는 $39.25/15 \approx 2.617$입니다.
+* $H_{0\textup{F}}$ 아래에서 각 배정의 $\hat\tau$는 부호 벡터와 $|\hat\tau_i|$의 곱의 평균이므로, 코드는 `abs.diff`에 모든 부호 조합을 곱합니다. 가능한 $\hat\tau$는 $\pm\sum_i |\hat\tau_i|/15 = \pm 68/15 \approx \pm 4.53$ 사이에 놓입니다.
+* $32768$가지 배정 가운데 $\hat\tau$가 관측값 이상인 것은 $863$가지이고, $863/32768 = 0.026336\ldots$이 출력된 $p$-값입니다.
+:::
+
+Figure 7.1은 $\hat\tau$의 정확한 무작위화 분포를 보여 줍니다.
+
+![Figure 7.1: Darwin의 옥수수 데이터에서 $\hat\tau$의 무작위화 분포입니다(원문 캡션: Randomization distribution of $\hat\tau$ using Darwin's data). 그림 제목은 "exact randomization distribution: Darwin's data"이고, 회색 히스토그램은 $2^{15} = 32768$가지 처치 배정 각각에서 계산한 $\hat\tau$ 값의 분포로, $0$을 중심으로 좌우 대칭인 종 모양입니다. 가로축 눈금은 $-4$부터 $4$까지이며, 가로축 이름은 "paired t−statistic"으로 붙어 있지만 위 코드와 원문 캡션에 따르면 그려진 값은 짝지은 $t$ 통계량이 아니라 쌍 내 차이의 평균 $\hat\tau$입니다(이 포스트의 안내). 오른쪽의 검은 세로선은 관측값 $\hat\tau \approx 2.62$의 위치이고, 옆에 적힌 "p−value = 0.026"은 무작위화 분포에서 이 선 이상인 부분의 비율, 곧 위 코드가 계산한 단측 정확 $p$-값입니다. 관측값이 무작위화 분포의 오른쪽 꼬리에 놓여 있다는 것을 한눈에 보여 줍니다.](./images/figure01_darwin_randomization_distribution.png)
+
+### 7.5.2 어린이 텔레비전 워크숍 실험 데이터 (Children's television workshop experiment data)
+
+#### 데이터
+
+Ball et al.(1973)의 데이터도 다시 분석합니다. 이 데이터는 Imbens and Rubin(2015)도 분석했습니다. 8쌍으로 이루어져 있고, 다음 표는 쌍 안의 공변량과 결과, 그리고 그 차이를 요약합니다.
+
+```r
+dataxy   # x: 공변량, y: 결과; diffx, diffy = 처치 단위 값 - 대조 단위 값
+```
+
+```text
+  x.control x.treatment y.control y.treatment diffx diffy
+1      12.9        12.0      54.6        60.6  -0.9   6.0
+2      15.1        12.3      56.5        55.5  -2.8  -1.0
+3      16.8        17.2      75.2        84.8   0.4   9.6
+4      15.8        18.9      75.6       101.9   3.1  26.3
+5      13.9        15.3      55.3        70.6   1.4  15.3
+6      14.5        16.6      59.3        78.4   2.1  19.1
+7      17.0        16.0      87.0        84.2  -1.0  -2.8
+8      15.8        20.1      73.7       108.6   4.3  34.9
+```
+
+#### OLS로 얻는 점 추정치와 표준오차
+
+OLS로 점 추정치와 표준오차를 얻을 수 있습니다(명제 7.1–7.2). 공변량을 조정하지 않으면 다음과 같습니다.
+
+```r
+unadj = summary(lm(diffy ~ 1, data = dataxy))$coef   # 쌍 내 결과 차이를 절편에만 회귀
+round(unadj, 3)
+```
+
+```text
+            Estimate Std. Error t value Pr(>|t|)
+(Intercept)   13.425      4.636   2.896    0.023
+```
+
+공변량을 조정하면 다음과 같습니다.
+
+```r
+adj = summary(lm(diffy ~ diffx, data = dataxy))$coef   # 쌍 내 공변량 차이를 함께 넣음
+round(adj, 3)
+```
+
+```text
+            Estimate Std. Error t value Pr(>|t|)
+(Intercept)    8.994      1.410   6.381    0.001
+diffx          5.371      0.599   8.964    0.000
+```
+
+#### 표본이 작을 때는 FRT의 $p$-값을 보고합니다
+
+위 결과는 $n$이 크다고 가정하며, $p$-값은 큰 $n$ 근사를 믿을 때 정당화됩니다. 그러나 $n = 8$은 크지 않습니다.
+
+* 가능한 처치 배정은 모두 $2^8 = 256$가지이므로, 가능한 가장 작은 $p$-값은 $1/256 = 0.0039$입니다. 이는 공변량을 조정한 추정량의 정규 근사에 기반한 $p$-값보다 훨씬 큽니다.
+* 이 예에서는 스튜던트화 통계량(곧 `lm` 함수의 `t value`)으로 FRT를 해서 정확한 $p$-값을 계산하는 것이 더 합리적입니다.
+* Figure 7.2는 두 스튜던트화 통계량의 정확한 분포와 양측 $p$-값을 보여 줍니다.
+* 이 그림은 검정통계량의 무작위화 분포가 이산적이어서 많아야 256개의 값만 갖는다는 사실을 부각합니다. 정규 근사는 특히 꼬리에서 정확하기 어렵습니다. 우리는 FRT에 기반한 $p$-값을 보고해야 합니다.
+
+![Figure 7.2: 7.5.2절 어린이 텔레비전 워크숍 데이터에서 두 스튜던트화 통계량의 무작위화 분포입니다(원문 캡션: Randomization distributions of the studentized statistics in Section 7.5.2). 두 패널 모두 $2^8 = 256$가지 처치 배정 각각에서 계산한 통계량 값의 회색 히스토그램이고, 검은 세로선은 관측값, 패널 위의 제목은 양측 $p$-값입니다. 왼쪽 패널은 공변량을 조정하지 않은 추정량의 $t$ 통계량으로, 가로축 이름은 $\hat\tau$, 눈금은 $-3$부터 $3$까지이며, 세로선은 위 출력의 t value $2.896$ 근처에 있고 제목은 "p−value = 0.031"입니다. 오른쪽 패널은 공변량을 조정한 추정량의 $t$ 통계량으로, 가로축 이름은 $\hat\tau_{\textup{adj}}$, 눈금은 $-6$부터 $6$까지이며, 세로선은 출력의 t value $6.381$ 근처, 곧 분포의 오른쪽 끝에 있고 제목은 "p−value = 0.008"입니다. 가로축 이름은 추정량 기호로 붙어 있지만 원문 캡션과 본문에 따르면 그려진 값은 각 추정량의 스튜던트화 통계량입니다(이 포스트의 안내). 막대가 띄엄띄엄 떨어져 있고 높이가 들쭉날쭉한 것은 무작위화 분포가 많아야 256개 값만 갖는 이산분포이기 때문이며, 특히 꼬리에서 정규 근사가 정확하기 어렵다는 본문의 논지를 보여 줍니다.](./images/figure02_television_studentized_randomization.png)
+
+::: {.callout-tip}
+## $p$-값 확인 (이 포스트의 보충)
+
+256가지 부호 배정마다 `diffy`와 `diffx`의 부호를 함께 바꾸어 두 $t$ 통계량을 다시 계산하면, 양측 $p$-값은 공변량을 조정하지 않은 경우 $8/256 = 0.03125$, 조정한 경우 $2/256 = 0.0078125$로 그림의 $0.031$, $0.008$과 같습니다. 조정한 경우 관측된 $6.381$은 256개 값 가운데 가장 크고 그 부호를 뒤집은 $-6.381$이 가장 작으므로, $2/256$은 이 설계에서 얻을 수 있는 가장 작은 양측 $p$-값입니다. 정규 근사의 $p$-값 $0.001$은 이보다도 작습니다.
+:::
+
+## 7.6 MPE와 CRE의 비교 (Comparing the MPE and CRE)
+
+Imai(2008b)는 MPE와 CRE를 비교했습니다.
+
+* **발견적으로(heuristically)** 말하면, 결론은 매칭이 잘 되고 공변량이 결과를 잘 예측하면 MPE가 더 정밀한 추정량을 준다는 것입니다. 그러나 설계 단계에서는 결과 데이터가 없으므로, 이 조건이 성립하는지 판단하기 어렵습니다.
+* FRT에서는 공변량이 결과를 잘 예측하면 MPE가 **보통** CRE보다 더 검정력이 높은 검정을 줍니다. Greevy et al.(2004)은 Wilcoxon 부호 순위 통계량에 기반한 시뮬레이션으로 이를 보였습니다.
+
+그러나 이것은 유한 표본에서 미묘한 문제가 될 수 있습니다. $2n$개 단위 가운데 $n$개가 처치를, $n$개가 대조를 받는 실험을 생각합시다. 예리한 귀무가설을 수준 $0.05$에서 검정한다면 다음과 같습니다.
+
+* **MPE**에서는 적어도 $2 \times 5 = 10$개 단위가 필요합니다. 가장 작은 $p$-값이 $1/2^5 = 1/32 < 0.05$이지만 $1/2^4 = 1/16 > 0.05$이기 때문입니다.
+* **CRE**에서는 적어도 $2 \times 4 = 8$개 단위면 됩니다. 가장 작은 $p$-값이 $1/\binom{8}{4} = 1/70 < 0.05$이지만 $1/\binom{6}{3} = 1/20 = 0.05$이기 때문입니다.
+
+가장 작은 $p$-값이 이렇게 정해지는 것은, 관측된 배정이 가능한 배정들 가운데 하나이고 각 배정의 확률이 같아 $p$-값이 배정 개수의 역수보다 작아질 수 없기 때문입니다. 가능한 배정은 MPE에서 $2^n$가지, $n$개를 처치에 배정하는 CRE에서 $\binom{2n}{n}$가지입니다(이 포스트의 보충).
+
+그래서 단위가 8개이면, MPE에서는 예리한 귀무가설을 기각할 수 없지만 CRE에서는 기각할 수 있습니다. 공변량이 결과를 완벽하게 예측하더라도, FRT에 기반하면 MPE가 CRE보다 우월하지 않습니다.
+
+## 7.7 일반 매칭 실험으로의 확장 (Extension to the general matched experiment)
+
+#### 설정
+
+MPE를 대조 단위의 수가 달라질 수 있는 **일반 매칭 실험(general matched experiment)**으로 확장하는 것은 간단합니다.
+
+* $i = 1, \ldots, n$으로 색인된 $n$개의 **매칭 집합(matched set)**이 있다고 합시다. 매칭 집합 $i$에는 $1 + M_i$개의 단위가 있고, $M_i$들은 다를 수 있습니다.
+* 실험 단위의 총수는 $N = n + \sum_{i=1}^n M_i$입니다.
+* $ij$가 매칭 집합 $i$ 안의 단위 $j$를 가리킨다고 합시다($i = 1, \ldots, n$, $j = 1, \ldots, M_i + 1$). 단위 $ij$는 처치와 대조 아래의 잠재적 결과 $Y_{ij}(1)$과 $Y_{ij}(0)$을 가집니다.
+
+매칭 집합 $i$($i = 1, \ldots, n$) 안에서 실험자는 정확히 한 단위를 무작위로 골라 처치를 받게 하고, 나머지 $M_i$개 단위는 대조를 받게 합니다. 이 일반 매칭 실험도 크기가 $1 + M_i$($i = 1, \ldots, n$)인 $n$개의 층을 가진 SRE의 특수한 경우입니다. $Z_{ij}$를 단위 $ij$의 처치 지시변수라 하면, 이는 잠재적 결과 중 하나를 드러냅니다.
+
+::: {.overflow-auto}
+
+$$
+Y_{ij} = Z_{ij}Y_{ij}(1) + (1 - Z_{ij})Y_{ij}(0).
+$$
+
+:::
+
+#### 매칭 집합 안의 효과와 그 추정량
+
+매칭 집합 $i$ 안의 평균 인과효과는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\tau_i = (M_i + 1)^{-1}\sum_{j=1}^{1+M_i}\{Y_{ij}(1) - Y_{ij}(0)\}.
+$$
+
+:::
+
+이 실험은 SRE이므로, $\tau_i$의 불편 추정량은 매칭 집합 $i$ 안의 결과 평균 차이입니다.
+
+::: {.overflow-auto}
+
+$$
+\hat\tau_i = \sum_{j=1}^{M_i+1} Z_{ij}Y_{ij} - M_i^{-1}\sum_{i=1}^n (1 - Z_{ij})Y_{ij}
+$$
+
+:::
+
+둘째 합은 원문 그대로 $\sum_{i=1}^n$으로 적었지만, 매칭 집합 $i$ 안의 대조 단위 $M_i$개를 더하는 것이므로 $\sum_{j=1}^{M_i+1}$로 읽어야 합니다. 7.7.2절의 $\hat\tau_{X,i}$도 같습니다(이 포스트의 안내).
+
+아래에서 일반 매칭 실험의 통계적 추론을 논의합니다.
+
+### 7.7.1 FRT
+
+늘 그렇듯 예리한 귀무가설
+
+::: {.overflow-auto}
+
+$$
+H_{0\textup{F}}: Y_{ij}(1) = Y_{ij}(0), \quad i = 1, \ldots, n; \ j = 1, \ldots, M_i + 1
+$$
+
+:::
+
+을 검정하는 데 언제나 FRT를 쓸 수 있습니다. 일반 매칭 실험은 작은 층이 많은 SRE의 특수한 경우이므로, 예 5.4, 5.5, 7.2, 7.3, 7.4에서 정의한 검정통계량과 함께 다음 두 소절의 추정량과 그에 대응하는 $t$ 통계량을 쓸 수 있습니다.
+
+### 7.7.2 층 내 효과의 평균 추정 (Estimating the average of the within-strata effects)
+
+먼저 층 내 효과의 평균을 추정하는 데 집중합니다.
+
+::: {.overflow-auto}
+
+$$
+\tau = n^{-1}\sum_{i=1}^n \tau_i.
+$$
+
+:::
+
+이것은 다음 불편 추정량을 가집니다.
+
+::: {.overflow-auto}
+
+$$
+\hat\tau = n^{-1}\sum_{i=1}^n \hat\tau_i.
+$$
+
+:::
+
+흥미롭게도 정리 7.1이 일반 매칭 실험에서도 성립함을 보일 수 있고, MPE의 다른 결과들도 마찬가지입니다(문제 7.9).
+
+* 특히 $\hat\tau_i$들을 절편에 OLS 적합해 $\tau$의 점 추정량과 분산 추정량을 얻을 수 있습니다.
+* 공변량이 있으면 $\hat\tau_i$들을 절편과 $\hat\tau_{X,i}$들에 OLS 적합할 수 있습니다. 여기서 $\hat\tau_{X,i}$는 매칭 집합 $i$ 안의 공변량 평균 차이입니다.
+
+::: {.overflow-auto}
+
+$$
+\hat\tau_{X,i} = \sum_{j=1}^{M_i+1} Z_{ij}X_{ij} - M_i^{-1}\sum_{i=1}^n (1 - Z_{ij})X_{ij}
+$$
+
+:::
+
+### 7.7.3 더 일반적인 인과 추정 대상 (A more general causal estimand)
+
+#### 평균 인과효과와 가중 인과효과
+
+중요한 점은, 위의 $\tau$는 $\tau_i$들의 평균이라 $M_i$들이 다르면 실험의 $N$개 단위에 대한 평균 인과효과와 같지 않다는 것입니다. 평균 인과효과는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\tau' = N^{-1}\sum_{i=1}^n \sum_{j=1}^{1+M_i}\{Y_{ij}(1) - Y_{ij}(0)\} = \sum_{i=1}^n \frac{1 + M_i}{N}\tau_i.
+$$
+
+:::
+
+논의를 통일하기 위해 다음 **가중 인과효과(weighted causal effect)**를 생각합니다.
+
+::: {.overflow-auto}
+
+$$
+\tau_w = \sum_{i=1}^n w_i\tau_i, \qquad \sum_{i=1}^n w_i = 1.
+$$
+
+:::
+
+이는 $w_i = n^{-1}$인 특수한 경우로 $\tau$를, $w_i = (1 + M_i)/N$($i = 1, \ldots, n$)인 특수한 경우로 $\tau'$을 포함합니다. 불편 추정량
+
+::: {.overflow-auto}
+
+$$
+\hat\tau_w = \sum_{i=1}^n w_i\hat\tau_i
+$$
+
+:::
+
+을 얻고 그 분산
+
+::: {.overflow-auto}
+
+$$
+\textup{var}(\hat\tau_w) = \sum_{i=1}^n w_i^2\,\textup{var}(\hat\tau_i)
+$$
+
+:::
+
+을 계산하는 것은 간단합니다.
+
+#### 반복 관측이 없는 독립 확률변수의 분산 추정
+
+그러나 이 추정량의 분산을 추정하는 것은 꽤 까다롭습니다. $\hat\tau_i$들이 반복 관측이 전혀 없는 독립 확률변수이기 때문입니다.
+
+* 이는 Hartley et al.(1969)과 Rao(1970)가 연구한 이론 통계학의 유명한 문제입니다.
+* Fogarty(2018a)도 이 선행 연구들을 인지하지 못한 채 이 문제를 논의했습니다.
+
+저자는 동기를 자세히 설명하지 않고 분산 추정량의 최종 형태를 제시합니다.
+
+::: {.overflow-auto}
+
+$$
+\hat V_w = \sum_{i=1}^n c_i(\hat\tau_i - \hat\tau_w)^2,
+\qquad
+c_i = \frac{\dfrac{w_i^2}{1 - 2w_i}}{1 + \sum_{i=1}^n \dfrac{w_i^2}{1 - 2w_i}}.
+$$
+
+:::
+
+점검해 보면, $M_i = 1$이고 $w_i = n^{-1}$인 MPE에서 $c_i$는 $\{n(n-1)\}^{-1}$로 줄어듭니다. 실제로 $w_i^2/(1 - 2w_i) = 1/\{n(n-2)\}$이고 그 합은 $1/(n-2)$이므로, 분모는 $(n-1)/(n-2)$가 되어 $c_i = 1/\{n(n-1)\}$입니다(이 포스트의 보충). 이때 $\hat V_w$는 정리 7.1의 $\hat V$와 같습니다.
+
+간단히 하기 위해 모든 $i$에 대해 $w_i < 1/2$인 경우, 곧 전체 가중치의 절반 넘게 차지하는 매칭 집합이 없는 경우에 집중합니다. 다음 정리는 정리 7.1을 확장합니다.
+
+::: {.callout-note}
+## Theorem 7.3
+
+$M_i$들이 다른 일반 매칭 실험 아래에서 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+E(\hat V_w) - \textup{var}(\hat\tau_w) = \sum_{i=1}^n c_i(\tau_i - \tau_w)^2 \ge \textup{var}(\hat\tau_w) \ge 0
+$$
+
+:::
+
+등호는 $\tau_i$들이 일정할 때 성립합니다.
+:::
+
+가운데 부등식 "$\ge \textup{var}(\hat\tau_w)$"는 원문 그대로 옮긴 것이지만 일반적으로 성립할 수 없습니다. $\tau_i$들이 일정하면 가운데 합이 $0$인데 $\textup{var}(\hat\tau_w)$는 보통 양수이기 때문입니다. 문제 7.9의 단서에서 확인하듯 성립하는 것은 $E(\hat V_w) - \textup{var}(\hat\tau_w) = \sum_i c_i(\tau_i - \tau_w)^2 \ge 0$, 곧 $E(\hat V_w) \ge \textup{var}(\hat\tau_w)$이며, 정리 7.1의 마지막 식과 같은 꼴로 읽는 것이 맞습니다(이 포스트의 안내).
+
+$\hat V_w$의 이론적 동기는 꽤 복잡하지만, 정리 7.3을 직접 확인하는 것은 그리 어렵지 않습니다. 증명은 문제 7.9로 돌립니다.
+
+## 7.8 연습문제 (Homework Problems)
+
+### 문제 7.1 MPE에서 $\hat\tau$의 참 분산 (The true variance of $\hat\tau$ in the MPE)
+
+$\textup{var}(\hat\tau)$를 잠재적 결과의 처음 두 유한 모집단 적률(first two finite-population moments)로 나타내십시오.
+
+::: {.callout-tip}
+## 단서 (이 포스트의 보충)
+
+* $\hat\tau_i$는 확률 $1/2$씩 $Y_{i1}(1) - Y_{i2}(0)$과 $Y_{i2}(1) - Y_{i1}(0)$을 가지는 두 점 분포이고, 두 값을 $a$, $b$라 하면 분산은 $(a - b)^2/4$입니다. 따라서 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\textup{var}(\hat\tau_i) = \frac{1}{4}\{Y_{i1}(1) + Y_{i1}(0) - Y_{i2}(1) - Y_{i2}(0)\}^2,
+\qquad
+\textup{var}(\hat\tau) = n^{-2}\sum_{i=1}^n \textup{var}(\hat\tau_i).
+$$
+
+:::
+
+이는 쌍 $i$를 처치 · 대조 단위가 하나씩인 층으로 보고, 쌍 안의 잠재적 결과 분산 $S_i^2(1)$, $S_i^2(0)$, 개별 효과의 분산 $S_i^2(\tau)$(모두 제수 $2 - 1 = 1$)로 $S_i^2(1) + S_i^2(0) - S_i^2(\tau)/2$라 쓴 것과 같습니다.
+:::
+
+### 문제 7.2 공분산 추정량 (A covariance estimator)
+
+정리 7.2를 증명하십시오.
+
+::: {.callout-tip}
+## 단서 (이 포스트의 보충)
+
+정리 7.1의 증명을 공분산으로 바꾸어 따라가면 됩니다. $\sum_i (\hat\tau_{X,i} - \hat\tau_X)(\hat\tau_i - \hat\tau) = \sum_i \hat\tau_{X,i}\hat\tau_i - n\hat\tau_X\hat\tau$이고, $E(\hat\tau_{X,i}\hat\tau_i) = \textup{cov}(\hat\tau_{X,i}, \hat\tau_i) + E(\hat\tau_{X,i})\tau_i$에서 $E(\hat\tau_{X,i}) = 0$이므로 둘째 항이 사라집니다. 쌍마다 독립이라 $\sum_i \textup{cov}(\hat\tau_{X,i}, \hat\tau_i) = n^2\,\textup{cov}(\hat\tau_X, \hat\tau)$이고, $E(\hat\tau_X\hat\tau) = \textup{cov}(\hat\tau_X, \hat\tau)$이므로 기댓값은 $n(n-1)\,\textup{cov}(\hat\tau_X, \hat\tau)$가 됩니다. 정리 7.1과 달리 이질성 항이 남지 않아 정확히 불편입니다.
+:::
+
+### 문제 7.3 OLS를 통한 분산 추정량 (Variance estimators via OLS)
+
+명제 7.1과 7.2를 증명하십시오.
+
+::: {.callout-tip}
+## 단서 (이 포스트의 보충)
+
+* **명제 7.1**: 절편만 있는 OLS에서 설계행렬은 $1$들의 벡터 $\mathbf{1}$이므로 계수는 $(\mathbf{1}^{\mathsf{T}}\mathbf{1})^{-1}\mathbf{1}^{\mathsf{T}}\hat\tau = \hat\tau$이고, 표준적인 분산 추정량은 $\hat\sigma^2(\mathbf{1}^{\mathsf{T}}\mathbf{1})^{-1} = \hat\sigma^2/n$입니다. 잔차 제곱합을 자유도 $n - 1$로 나눈 $\hat\sigma^2 = (n-1)^{-1}\sum_i (\hat\tau_i - \hat\tau)^2$을 넣으면 $\hat V$가 됩니다.
+* **명제 7.2의 점 추정량 부분**: 절편이 있는 OLS에서 기울기는 7.4.2절의 $\approx$ 오른쪽 식이고, 절편은 $\hat\tau - (\text{기울기})^{\mathsf{T}}\hat\tau_X$입니다.
+:::
+
+### 문제 7.4 이진 결과에서의 점 추정량과 분산 추정량 (Point and variance estimator with binary outcome)
+
+이 문제는 예 7.5를 Neyman 추론으로 확장합니다. $\hat\tau$와 $\hat V$를 Table 7.1의 개수로 나타내십시오.
+
+::: {.callout-tip}
+## 단서 (이 포스트의 보충)
+
+$\hat\tau_i$는 일치 쌍에서 $0$, $m_{10}$ 유형에서 $1$, $m_{01}$ 유형에서 $-1$입니다. $n = m_{11} + m_{10} + m_{01} + m_{00}$이라 하면 $\sum_i \hat\tau_i = m_{10} - m_{01}$, $\sum_i \hat\tau_i^2 = m_{10} + m_{01}$이므로 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat\tau = \frac{m_{10} - m_{01}}{n},
+\qquad
+\hat V = \frac{1}{n(n-1)}\left\{ m_{10} + m_{01} - \frac{(m_{10} - m_{01})^2}{n} \right\}.
+$$
+
+:::
+
+:::
+
+### 문제 7.5 FRT를 위한 최소 표본 크기 (Minimum sample size for the FRT)
+
+7.6절의 논의를 확장합니다. $2n$개 단위 가운데 $n$개가 처치를, $n$개가 대조를 받는 실험을 생각하고, 예리한 귀무가설을 수준 $0.001$에서 검정합니다. 가장 작은 $p$-값이 $0.001$을 넘지 않도록 하는 MPE의 최소 $n$은 얼마이고, 이에 대응하는 CRE의 최소 $n$은 얼마입니까?
+
+::: {.callout-tip}
+## 단서 (이 포스트의 보충)
+
+7.6절처럼 MPE의 가장 작은 $p$-값은 $1/2^n$, CRE는 $1/\binom{2n}{n}$입니다. $2^9 = 512$, $2^{10} = 1024$이고 $\binom{12}{6} = 924$, $\binom{14}{7} = 3432$이므로, $1/2^n \le 0.001$과 $1/\binom{2n}{n} \le 0.001$을 만족하는 가장 작은 $n$을 각각 찾으면 됩니다.
+:::
+
+### 문제 7.6 Darwin 데이터 재분석 (Re-analyzing Darwin's data)
+
+`MPE_FRT_darwin.R`에서 저자는 검정통계량 $\hat\tau$에 기반한 FRT로 Darwin의 데이터를 분석합니다.
+
+* **Wilcoxon 부호 순위합 통계량(Wilcoxon signed rank sum statistic)**을 쓰는 FRT로 이 데이터를 다시 분석하십시오.
+* Neyman 추론, 곧 불편 점 추정량 · 보수적 분산 추정량 · 95% 신뢰구간에 기반해 이 데이터를 다시 분석하십시오.
+
+### 문제 7.7 어린이 텔레비전 워크숍 실험 데이터 재분석 (Re-analyzing children's television workshop experiment data)
+
+`MPE_Neyman_star.R`에서 저자는 이 데이터를 Neyman 추론에 기반해 분석합니다. 원문은 "the data from based on"이라 적어 출처가 빠져 있지만, 문제 제목대로 7.5.2절의 데이터입니다(이 포스트의 안내).
+
+* 다른 검정통계량들을 쓰는 FRT로 이 데이터를 다시 분석하십시오.
+* 공변량 조정을 곁들인 FRT로 이 데이터를 다시 분석하십시오. 예를 들어 관측 결과를 공변량에 OLS 적합한 잔차에 기반해 검정통계량을 정의할 수 있습니다. OLS 적합에 절편을 넣지 않으면 결론이 달라집니까?
+
+### 문제 7.8 Angrist and Lavy(2009) 데이터 재분석 (Re-analyzing Angrist and Lavy (2009)'s data)
+
+원래 분석은 꽤 복잡했습니다. 이 문제에서는 학교를 실험 단위로 보고, 원 논문의 Table A1에만 집중하십시오. Angrist and Lavy(2009)는 사실상 학교들에 대해 MPE를 수행했습니다. 쌍 6과 비순응이 있는 쌍을 모두 빼면 완전한 쌍 14개가 남으며, 데이터는 아래와 같고 `AL2009.csv`에도 있습니다.
+
+```text
+   pair z  pr99  pr00  pr01  pr02
+1     1 0 0.046 0.000 0.091 0.185
+2     1 1 0.036 0.051 0.000 0.047
+3     2 0 0.054 0.094 0.184 0.034
+4     2 1 0.050 0.108 0.110 0.095
+5     3 0 0.114 0.000 0.056 0.075
+6     3 1 0.098 0.054 0.030 0.068
+7     4 0 0.148 0.162 0.082 0.075
+8     4 1 0.134 0.390 0.339 0.458
+9     5 0 0.152 0.105 0.083 0.129
+10    5 1 0.145 0.077 0.579 0.167
+11    6 0 0.188 0.214 0.375 0.545
+12    6 1 0.179 0.165 0.483 0.444
+13    7 0 0.193 0.771 0.328 0.583
+14    7 1 0.189 0.186 0.168 0.368
+15    8 0 0.197 0.350 0.000 0.383
+16    8 1 0.200 0.071 0.667 0.429
+17    9 0 0.213 0.176 0.164 0.172
+18    9 1 0.209 0.165 0.092 0.151
+19   10 0 0.211 0.667 0.250 0.617
+20   10 1 0.219 0.250 0.500 0.350
+21   11 0 0.219 0.153 0.185 0.219
+22   11 1 0.224 0.363 0.372 0.342
+23   12 0 0.255 0.226 0.213 0.327
+24   12 1 0.257 0.098 0.107 0.095
+25   13 0 0.261 0.071 0.000    NA
+26   13 1 0.263 0.441 0.448 0.435
+27   14 0 0.286 0.161 0.126 0.181
+28   14 1 0.285 0.389 0.353 0.309
+```
+
+결과는 2001년과 2002년의 Bagrut 합격률이고, 1999년과 2000년의 Bagrut 합격률이 처치 전 공변량입니다. 공변량을 쓰는 경우와 쓰지 않는 경우 모두 Neyman 추론에 기반해 데이터를 다시 분석하십시오. 특히 pair 25의 결측 결과는 어떻게 다루겠습니까?
+
+원문의 "pair 25"는 위 표의 25번째 행, 곧 쌍 13의 대조 학교($z = 0$)에서 `pr02`가 `NA`인 자리를 가리킵니다. 쌍 번호는 1–14뿐입니다(이 포스트의 안내).
+
+### 문제 7.9 일반 매칭 실험에서의 분산 추정 (Variance estimation in the general matched experiment)
+
+이 문제는 7.7절에 대한 더 자세한 내용을 담습니다.
+
+* 첫째, 일반 매칭 실험에 대해 정리 7.1을 증명하십시오.
+* 둘째, 정리 7.3을 증명하십시오.
+
+힌트: 둘째 부분에서는 먼저 $\hat\tau_i - \hat\tau_w$의 평균이 $\tau_i - \tau_w$이고 분산이 다음과 같음을 확인해야 합니다.
+
+::: {.overflow-auto}
+
+$$
+\textup{var}(\hat\tau_i - \hat\tau_w) = \textup{var}(\hat\tau_w) + (1 - 2w_i)\,\textup{var}(\hat\tau_i).
+$$
+
+:::
+
+::: {.callout-tip}
+## 단서 (이 포스트의 보충)
+
+* **첫째 부분**: 정리 7.1의 증명은 $\hat\tau_i$들이 서로 독립이라는 것과 $E(\hat\tau_i) = \tau_i$만 썼습니다. 일반 매칭 실험에서도 매칭 집합마다 따로 무작위화하므로 $\hat\tau_i$들은 독립이고, 집합 안의 평균 차이라 불편이므로 같은 증명이 그대로 성립합니다.
+* **힌트의 분산**: $\hat\tau_i - \hat\tau_w = (1 - w_i)\hat\tau_i - \sum_{k \ne i} w_k\hat\tau_k$이므로 분산은 $(1 - w_i)^2\textup{var}(\hat\tau_i) + \sum_{k \ne i} w_k^2\textup{var}(\hat\tau_k) = (1 - 2w_i)\textup{var}(\hat\tau_i) + \textup{var}(\hat\tau_w)$입니다.
+* **둘째 부분**: $A = \sum_i w_i^2/(1 - 2w_i)$라 하면 $c_i = \{w_i^2/(1 - 2w_i)\}/(1 + A)$이므로 $\sum_i c_i = A/(1 + A)$이고 $c_i(1 - 2w_i) = w_i^2/(1 + A)$입니다. 따라서 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+E(\hat V_w) &= \sum_{i=1}^n c_i\left\{ (\tau_i - \tau_w)^2 + \textup{var}(\hat\tau_w) + (1 - 2w_i)\textup{var}(\hat\tau_i) \right\} \\
+&= \sum_{i=1}^n c_i(\tau_i - \tau_w)^2 + \frac{A}{1 + A}\textup{var}(\hat\tau_w) + \frac{1}{1 + A}\sum_{i=1}^n w_i^2\textup{var}(\hat\tau_i) \\
+&= \sum_{i=1}^n c_i(\tau_i - \tau_w)^2 + \textup{var}(\hat\tau_w).
+\end{aligned}
+$$
+
+:::
+
+$w_i < 1/2$이면 $c_i > 0$이므로 $E(\hat V_w) - \textup{var}(\hat\tau_w) = \sum_i c_i(\tau_i - \tau_w)^2 \ge 0$입니다.
+:::
+
+### 문제 7.10 추천 읽을거리 (Recommended readings)
+
+Greevy et al.(2004)은 공변량에 기반해 짝지은 쌍을 만드는 알고리즘을 제시했습니다. Imai(2008b)는 공변량 없이 평균 인과효과를 추정하는 문제를 논의했고, Fogarty(2018b)는 MPE에서의 공변량 조정을 논의했습니다.
+
+## 정리하며 (Closing Remarks)
+
+이 장의 논리 사슬을 표 하나로 요약하면 다음과 같습니다.
+
+::: {.table-responsive}
+
+| 단계 | 내용 | 근거 |
+|:------|:----------------------|:-------|
+| **① 설계** | MPE는 층마다 처치 단위와 대조 단위가 하나씩뿐인 가장 극단적인 SRE이며, 공변량으로 $2n$개 단위를 쌍으로 묶은 뒤 쌍마다 독립적으로 동전을 던져 처치 단위를 정합니다($Z_i \stackrel{\textup{IID}}{\sim} \textup{Bernoulli}(1/2)$) | 장 머리말, 7.1절, 정의 7.1 |
+| **② FRT** | 예리한 귀무가설 아래에서 쌍 내 차이 $\hat\tau_i = S_i(Y_{i1} - Y_{i2})$는 절댓값이 고정되고 부호만 무작위입니다. 이를 이용해 $\hat\tau$(짝지은 $t$), Wilcoxon 부호 순위, Kolmogorov–Smirnov형, 부호 통계량과 이진 결과의 McNemar 통계량으로 검정할 수 있으며, McNemar 검정에서는 불일치 쌍의 개수만 중요합니다 | 7.2절, 예 7.1–7.5, Table 7.1 |
+| **③ Neyman 추론** | $\hat\tau$는 $\tau$에 불편이지만 쌍 내 분산은 추정할 수 없습니다. 쌍 간 분산을 쓰는 $\hat V$는 일반적으로 보수적이고, $\tau_i$가 쌍에 걸쳐 일정하면 불편입니다. 대표본 근사에서 Wald형 구간은 $\tau$를 적어도 $1 - \alpha$의 확률로 덮으며, $\hat\tau$와 $\hat V$는 절편만 있는 OLS로 얻을 수 있습니다 | 7.3절, 정리 7.1, 명제 7.1 |
+| **④ 공변량 조정** | FRT에서는 잔차나 모형 계수를 검정통계량으로 쓸 수 있습니다. 회귀 조정은 $\textup{var}\{\hat\tau(\gamma)\}$를 최소화하는 $\tilde\gamma$를 불편 추정량 $\hat\theta$(정리 7.2)로 추정하며, $\hat\tau_{\textup{adj}}$와 $\hat V_{\textup{adj}}$는 $\hat\tau_i$를 $1$과 $\hat\tau_{X,i}$에 회귀하는 OLS로 근사할 수 있고 EHW 보정이나 공변량 중심화가 필요 없습니다 | 7.4절, 정리 7.2, 명제 7.2 |
+| **⑤ 예** | Darwin의 옥수수 15쌍에서 $\hat\tau$의 단측 정확 $p$-값은 $0.026$입니다. 어린이 텔레비전 워크숍 8쌍에서는 조정 전후 추정치가 $13.425$(표준오차 $4.636$)와 $8.994$($1.410$)이지만, $n = 8$은 크지 않으므로 스튜던트화 통계량의 FRT $p$-값($0.031$, $0.008$)을 보고해야 합니다 | 7.5절, Figure 7.1–7.2 |
+| **⑥ MPE 대 CRE** | 발견적으로는 매칭이 잘 되고 공변량이 결과를 잘 예측하면 MPE가 더 정밀하고, FRT에서도 보통 검정력이 더 높습니다. 그러나 유한 표본에서는 수준 $0.05$의 FRT에 MPE는 적어도 10개, CRE는 8개 단위가 필요해, 8개 단위로는 MPE에서 기각이 불가능합니다 | 7.6절 |
+| **⑦ 일반 매칭 실험** | 매칭 집합마다 대조 단위 수 $M_i$가 다를 수 있을 때도 정리 7.1과 OLS 결과가 층 내 효과의 평균 $\tau$에 대해 성립합니다. 단위 전체의 평균 인과효과 $\tau'$까지 담는 가중 인과효과 $\tau_w$에는 $w_i < 1/2$일 때 보수적인 분산 추정량 $\hat V_w$가 있습니다 | 7.7절, 정리 7.3 |
+
+:::

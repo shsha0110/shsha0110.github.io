@@ -1,0 +1,1074 @@
+---
+title: "Chapter 03. The Completely Randomized Experiment and the Fisher Randomization Test"
+description: "완전 무작위 실험에서는 실험자가 정한 처치 배정의 분포가 예리한 귀무가설 아래 검정통계량의 무작위화 분포를 정하므로 어떤 검정통계량으로도 유한 표본에서 정확한 Fisher 무작위화 검정을 할 수 있음을 정리하고, 평균 차이 · 스튜던트화 · Wilcoxon · Kolmogorov–Smirnov 통계량, LaLonde 실험 데이터 사례, Lind의 괴혈병 실험과 차 맛보는 숙녀, 다른 예리한 귀무가설과 신뢰집합으로의 확장을 다룹니다."
+author: "유성현"
+categories: [Causal Inference]
+format:
+  html:
+    toc: true
+    number-sections: false
+    code-fold: show
+    math: true
+order: 3
+---
+
+> 본 포스트는 **Peng Ding**의 *A First Course in Causal Inference* (arXiv:2305.18793v1 [stat.ME], 2023; 저자가 University of California, Berkeley에서 맡아 온 "Causal Inference" 강의의 노트) Chapter 3 *The Completely Randomized Experiment and the Fisher Randomization Test* (원서 25–42쪽, PDF 43–60쪽)를 바탕으로 재구성한 것입니다. 절 · 식 · 정의 · 예 · 그림 번호와 연습문제 번호는 원문을 따르고, 원서 각주는 해당 자리에 "원서 각주 N"으로 밝혀 옮겼습니다. R 코드는 프롬프트 기호(`>`, `+`)를 떼어 실행 가능한 형태로 옮기고 출력은 바로 아래에 따로 보였습니다. `combn`의 나열 순서, 원서 각주 2의 등식 단계 설명, $\binom{100}{50}$의 크기, 평균 차이 통계량의 평균 · 분산 유도 단계와 단순 무작위 표본추출 분산 공식, 상수로 나눈 통계량이 같은 $p$-값을 준다는 설명, 식 (3.7)의 추가 항의 크기, Wilcoxon 통계량과 순위 평균 차이의 관계 및 분산 유도 단계, 예 3.2의 $t$ 표기 · 식 (3.8) 앞의 $\hat{\tau}$ · Kolmogorov–Smirnov 극한식의 제곱근에 대한 안내, LaLonde 분석의 `tauhat`이 $\hat{\tau}$의 증가함수라는 설명과 `wilcox.test` 통계량의 동점 처리, `exact.pv`가 몬테카를로 근사라는 안내와 그 오차 상한, Lind 실험 $p$-값의 계산, 차 맛보는 숙녀 표의 합계 이름표와 $0.05$ 기각 관례에 대한 안내, $H_0(\boldsymbol{\tau})$ 아래 잠재적 결과의 대체 공식과 이진 결과에서 상수 효과 가정의 제약, 일반 실험에서 식 (3.2)를 읽는 법, 3.6.3절의 "does answer"에 대한 안내, 문제 3.1의 식 번호에 대한 안내, 연습문제 3.1 · 3.3 · 3.4의 단서는 이 포스트가 덧붙인 보충과 안내입니다.
+
+## 한 줄 요약 (TL;DR)
+
+> **"무작위화는 통계적 추론의 합리적 근거가 됩니다. 실험자가 정한 처치 배정의 분포가 예리한 귀무가설 아래 검정통계량의 분포를 정하므로, 어떤 검정통계량으로도 유한 표본에서 정확한 $p$-값을 얻을 수 있습니다."**
+>
+> 완전 무작위 실험(CRE)은 $n$개 단위 가운데 $n_1$개를 처치에 배정하는 $\binom{n}{n_1}$가지 배정 각각을 같은 확률로 고릅니다. 모든 단위에서 $Y_i(1) = Y_i(0)$이라는 Fisher의 예리한 귀무가설 아래에서는 관측 결과 벡터가 고정되므로 검정통계량의 무작위성은 처치 벡터에서만 오고, 그 분포인 무작위화 분포가 설계로 정해집니다. 큰 값이 더 극단적인 통계량이라면 관측값 이상인 값의 비율 $p_{\textup{FRT}}$가 Fisher의 $p$-값이며, 이는 검정통계량의 선택이나 결과 생성 과정과 상관없이 이 귀무가설 아래에서 유한 표본에서 정확합니다. 배정의 수가 너무 많으면 흔히 처치 벡터의 무작위 순열로 몬테카를로 근사를 합니다. 평균 차이 · 스튜던트화 통계량 · Wilcoxon 순위합 · Kolmogorov–Smirnov 통계량이 표준적 선택입니다. FRT는 밑에 깔린 분포가 정규분포가 아니어도 전통적 $t$-검정을 정당화하며, 유한 모집단 중심극한정리가 성립하는 한 $t$-검정 절차를 그대로 쓸 수 있습니다. LaLonde 실험 데이터에서 네 통계량의 단측 FRT $p$-값(몬테카를로 근사)은 모두 $0.05$보다 작았고, Lind의 괴혈병 실험과 차 맛보는 숙녀 실험은 실험에 관한 Fisher의 두 원칙인 무작위화와 반복을 부각합니다.
+
+## 3. 완전 무작위 실험과 Fisher 무작위화 검정 (The Completely Randomized Experiment and the Fisher Randomization Test)
+
+**잠재적 결과(potential outcomes)** 틀은 **무작위 실험(randomized experiments)**과 본질적으로 연결되어 있습니다. 여러 무작위 실험에서의 인과추론을 이해하는 것은 그 자체로 기초가 될 뿐 아니라, 더 복잡한 비실험 연구(non-experimental studies)에서의 인과추론을 이해하는 데도 상당히 도움이 됩니다.
+
+이 책의 Part II는 무작위 실험에 집중합니다. 이 장은 그중 가장 단순한 실험인 **완전 무작위 실험(completely randomized experiment, CRE)**을 다룹니다.
+
+## 3.1 완전 무작위 실험 (CRE)
+
+#### 처치 배정 메커니즘으로 정의하기
+
+$n$개의 **단위(unit)**로 이루어진 실험에서 $n_1$개가 처치(treatment)를, $n_0$개가 대조(control)를 받는다고 합시다. CRE는 그 **처치 배정 메커니즘(treatment assignment mechanism)**으로 정의할 수 있습니다.
+
+::: {.callout-note}
+## Definition 3.1 (CRE)
+
+CRE의 처치 배정 메커니즘은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\textup{pr}(\boldsymbol{Z} = \boldsymbol{z}) = 1 \Big/ \binom{n}{n_1},
+$$
+
+:::
+
+여기서 $\boldsymbol{z} = (z_1, \ldots, z_n)$은 $\sum_{i=1}^n z_i = n_1$과 $\sum_{i=1}^n (1 - z_i) = n_0$을 만족합니다.
+:::
+
+원서 각주 1에 따르면, 독자는 CRE를 $Z_i$들이 확률 $\pi$의 **독립 동일 분포(independent and identically distributed, IID)** 베르누이 확률변수인 실험으로 생각할 수도 있습니다. 그 경우 $n_1$은 $\textup{Binomial}(n, \pi)$ 확률변수입니다. 이런 실험을 **베르누이 무작위 실험(Bernoulli randomized experiment, BRE)**이라 하며, $(n_1, n_0)$을 조건으로 두면 BRE는 CRE로 환원됩니다. BRE는 4장의 문제 4.7에서 더 자세히 다룹니다.
+
+#### 잠재적 결과는 고정된 것으로 봅니다
+
+정의 3.1에서는 처치 아래의 잠재적 결과 벡터 $\boldsymbol{Y}(1) = (Y_1(1), \ldots, Y_n(1))$과 대조 아래의 잠재적 결과 벡터 $\boldsymbol{Y}(0) = (Y_1(0), \ldots, Y_n(0))$을 모두 **고정된 것**으로 봅니다. 이들을 확률적인 것으로 보더라도, 이들을 조건으로 두면 처치 배정 메커니즘은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\textup{pr}\{\boldsymbol{Z} = \boldsymbol{z} \mid \boldsymbol{Y}(1), \boldsymbol{Y}(0)\} = 1 \Big/ \binom{n}{n_1}
+$$
+
+:::
+
+CRE에서는 $\boldsymbol{Z} \perp\!\!\!\perp \{\boldsymbol{Y}(1), \boldsymbol{Y}(0)\}$이기 때문입니다. CRE에서 처치 벡터 $\boldsymbol{Z}$는 $n_1$개의 1과 $n_0$개의 0을 **무작위로 순열한 것**입니다.
+
+#### 무작위화의 두 가지 장점
+
+Fisher(1935)는 기념비적 저서 *Design of Experiments*에서 무작위화(randomization)의 다음 장점을 지적했습니다.
+
+1. 평균적으로 비교 가능한 처치군과 대조군을 만듭니다.
+2. 통계적 추론의 "합리적 근거(reasoned basis)"가 됩니다.
+
+두 장점은 이해되는 정도가 다릅니다.
+
+* 1번은 직관적입니다. 무작위 처치 배정은 처치 쪽으로도 대조 쪽으로도 치우치지 않기 때문입니다. 대부분의 사람이 1번은 잘 이해합니다.
+* 2번은 더 미묘합니다. Fisher가 뜻한 것은 **무작위화가 하나의 통계적 검정을 정당화한다**는 것이며, 그 검정을 지금은 **Fisher 무작위화 검정(Fisher Randomization Test, FRT)**이라 부릅니다.
+
+이 장은 CRE 아래에서 FRT의 기본 아이디어를 보여 줍니다.
+
+## 3.2 Fisher 무작위화 검정 (FRT)
+
+#### 예리한 귀무가설
+
+Fisher(1935)는 다음 귀무가설을 검정하는 데 관심이 있었습니다.
+
+::: {.overflow-auto}
+
+$$
+H_{0\textup{F}} : Y_i(1) = Y_i(0) \ \text{ for all units } i = 1, \ldots, n.
+$$
+
+:::
+
+곧 모든 단위에서 처치가 결과를 전혀 바꾸지 않는다는 가설입니다.
+
+* Rubin(1980)은 이를 **예리한 귀무가설(sharp null hypothesis)**이라 불렀습니다. 관측 데이터로부터 모든 잠재적 결과를 결정할 수 있다는 뜻에서입니다. 이 가설 아래에서는 $\boldsymbol{Y}(1) = \boldsymbol{Y}(0) = \boldsymbol{Y}$이고, 여기서 $\boldsymbol{Y} = (Y_1, \ldots, Y_n)$은 관측 결과 벡터입니다.
+* **강한 귀무가설(strong null hypothesis)**이라고도 부릅니다(예: Wu and Ding, 2021).
+
+#### 검정통계량과 무작위화 분포
+
+개념적으로, $H_{0\textup{F}}$ 아래에서 FRT는 관측 데이터의 함수인 **어떤 검정통계량(test statistic)**에 대해서도 작동합니다.
+
+::: {.overflow-auto}
+
+$$
+T = T(\boldsymbol{Z}, \boldsymbol{Y}). \tag{3.1}
+$$
+
+:::
+
+이것이 작동하는 이유는 다음과 같습니다.
+
+* $H_{0\textup{F}}$ 아래에서 관측 결과 벡터 $\boldsymbol{Y}$는 고정되어 있으므로, 검정통계량 $T$의 **유일한 무작위 요소는 처치 벡터 $\boldsymbol{Z}$**입니다.
+* $\boldsymbol{Z}$의 분포는 실험자가 정하고, 그것이 다시 $H_{0\textup{F}}$ 아래에서 $T$의 분포를 정합니다.
+* 이것이 $p$-값을 계산하는 근거입니다. 자세한 내용은 아래와 같습니다.
+
+CRE에서 $\boldsymbol{Z}$는 다음 집합 위의 균등분포를 따릅니다.
+
+::: {.overflow-auto}
+
+$$
+\{\boldsymbol{z}^1, \ldots, \boldsymbol{z}^M\}
+$$
+
+:::
+
+여기서 $M = \binom{n}{n_1}$이고, $\boldsymbol{z}^m$들은 $n_1$개의 1과 $n_0$개의 0을 갖는 가능한 모든 벡터입니다. 예를 들어 $n = 5$, $n_1 = 3$이면 $M = \binom{5}{3} = 10$개의 벡터를 다음과 같이 나열할 수 있습니다.
+
+```r
+permutation10 = function(n, n1){
+ M  = choose(n, n1)            # 가능한 배정의 수
+ treat.index = combn(n, n1)    # 처치군 단위 번호의 모든 조합 (열마다 하나)
+ Z = matrix(0, n, M)
+ for(m in 1:M){
+   treat  = treat.index[, m]
+   Z[treat, m] = 1             # m번째 배정에서 처치군 단위에 1을 넣음
+ }
+ Z
+}
+
+permutation10(5, 3)
+```
+
+```text
+     [,1] [,2] [,3] [,4] [,5] [,6] [,7] [,8] [,9] [,10]
+[1,]    1    1    1    1    1    1    0    0    0     0
+[2,]    1    1    1    0    0    0    1    1    1     0
+[3,]    1    0    0    1    1    0    1    1    0     1
+[4,]    0    1    0    1    0    1    1    0    1     1
+[5,]    0    0    1    0    1    1    0    1    1     1
+```
+
+행은 단위 $1, \ldots, 5$이고 열은 가능한 배정 $\boldsymbol{z}^1, \ldots, \boldsymbol{z}^{10}$입니다. `combn(5, 3)`이 처치군에 들어갈 단위 번호 세 개의 조합을 사전식 순서로 나열하므로, 1열은 단위 1 · 2 · 3이, 10열은 단위 3 · 4 · 5가 처치를 받는 배정입니다(이 포스트의 보충).
+
+그 결과 $T$는 다음 집합 위의 균등분포를 따릅니다(값이 중복될 수 있습니다).
+
+::: {.overflow-auto}
+
+$$
+\{T(\boldsymbol{z}^1, \boldsymbol{Y}), \ldots, T(\boldsymbol{z}^M, \boldsymbol{Y})\}.
+$$
+
+:::
+
+곧, **$T$의 분포는 CRE의 설계 덕분에 알려져 있습니다.** 이 $T$의 분포를 **무작위화 분포(randomization distribution)**라 부르겠습니다.
+
+#### Fisher의 $p$-값
+
+$T$의 값이 클수록 더 극단적이라면, 다음 **꼬리 확률(tail probability)**로 검정통계량이 무작위화 분포에 비추어 얼마나 극단적인지를 잴 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+p_{\textup{FRT}} = M^{-1} \sum_{m=1}^{M} I\{T(\boldsymbol{z}^m, \boldsymbol{Y}) \geq T(\boldsymbol{Z}, \boldsymbol{Y})\}, \tag{3.2}
+$$
+
+:::
+
+Fisher는 이를 $p$-값이라 불렀습니다. Figure 3.1은 $p_{\textup{FRT}}$의 계산 과정을 보여 줍니다.
+
+![Figure 3.1: FRT의 계산 과정을 나타낸 도식입니다. 왼쪽 끝의 $(\boldsymbol{Z}, \boldsymbol{Y}) \Rightarrow T(\boldsymbol{Z}, \boldsymbol{Y})$는 실제로 실현된 처치 벡터와 관측 결과 벡터로 관측 검정통계량을 계산하는 단계입니다. 여기서 뻗어 나간 회색 화살표 세 개가 가운데 열의 $(\boldsymbol{z}^1, \boldsymbol{Y}) \Rightarrow T(\boldsymbol{z}^1, \boldsymbol{Y})$, $(\boldsymbol{z}^2, \boldsymbol{Y}) \Rightarrow T(\boldsymbol{z}^2, \boldsymbol{Y})$, $(\boldsymbol{z}^M, \boldsymbol{Y}) \Rightarrow T(\boldsymbol{z}^M, \boldsymbol{Y})$로 이어지고, 둘째와 마지막 사이의 세로 점은 나머지 배정들을 줄여 적은 것입니다. 가운데 열은 관측 결과 벡터 $\boldsymbol{Y}$를 그대로 둔 채, 곧 예리한 귀무가설 아래에서 고정된 결과를 그대로 쓰면서, 처치 벡터만 가능한 $M$개의 배정 $\boldsymbol{z}^m$으로 바꿔 가며 검정통계량을 다시 계산한다는 뜻입니다. 가운데 열에서 나온 회색 화살표 세 개는 오른쪽 끝에 적힌 식 (3.2)의 $p_{\textup{FRT}}$로 모이며, 다시 계산한 $M$개의 값 가운데 관측값 이상인 것의 비율이 식 (3.2)의 $p$-값이라는 것을 나타냅니다.](./images/figure01_frt_illustration.png)
+
+#### 유한 표본 정확성
+
+식 (3.2)의 $p_{\textup{FRT}}$는 **어떤 검정통계량**과 **어떤 결과 생성 과정(outcome-generating process)**에도 작동합니다. 또 어떤 실험으로도 자연스럽게 확장되며, 이는 이후 장들에서 거듭 다룰 주제입니다. 중요한 점은, $p_{\textup{FRT}}$가 $H_{0\textup{F}}$ 아래에서 다음 의미로 **유한 표본에서 정확(finite-sample exact)**하다는 것입니다.
+
+::: {.overflow-auto}
+
+$$
+\textup{pr}(p_{\textup{FRT}} \leq u) \leq u \quad \text{for all} \quad 0 \leq u \leq 1. \tag{3.3}
+$$
+
+:::
+
+원서 각주 2는 이 정의를 다음과 같이 설명합니다.
+
+* 이것이 수리통계학에서 $p$-값의 표준적 정의입니다. 부등호는 흔히 검정통계량의 **이산성(discreteness)** 때문에 생기며, 등호가 성립하면 $p$-값은 귀무가설 아래에서 $\textup{Uniform}(0, 1)$을 따릅니다.
+* $F(\cdot)$를 $T(\boldsymbol{Z}, \boldsymbol{Y})$의 분포함수라 합시다. 실제로는 계단함수이지만, 실수 전체에서 값을 갖는 연속 확률변수의 분포함수인 것처럼 연속이고 순증가한다고 가정합시다. 그러면 $p_{\textup{FRT}} = 1 - F(T)$이고 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\textup{pr}(p_{\textup{FRT}} \leq u) &= \textup{pr}\{1 - F(T) \leq u\} \\
+&= \textup{pr}\{T \geq F^{-1}(1 - u)\} \\
+&= 1 - F(F^{-1}(1 - u)) \\
+&= u.
+\end{aligned}
+$$
+
+:::
+
+둘째 등호는 $F$가 순증가라서 $F(T) \geq 1 - u$와 $T \geq F^{-1}(1 - u)$가 같기 때문이고, 셋째 등호는 $F$가 연속이라서 $\textup{pr}(T \geq t) = 1 - F(t)$이기 때문입니다(이 포스트의 보충). 실제로는 $T$가 이산적이어서 증명에 몇 가지 기술적 문제가 생기고, 그 때문에 등식 대신 부등식이 나옵니다. 저자는 그 기술적 세부를 문제 3.1로 남겨 둡니다.
+
+#### 몬테카를로 근사
+
+실제로는 $M$이 너무 큰 경우가 많습니다. 예를 들어 $n = 100$, $n_1 = 50$이면 $M > 10^{29}$이어서(정확히는 $\binom{100}{50} \approx 1.01 \times 10^{29}$, 이 포스트의 보충), 처치 벡터의 가능한 값을 모두 나열하는 것은 계산상 불가능합니다. 그래서 흔히 $p_{\textup{FRT}}$를 **몬테카를로(Monte Carlo)**로 근사합니다. 구체적으로는 처치 벡터의 가능한 값들에서 단순 무작위 추출을 하거나, 동치로 $\boldsymbol{Z}$를 무작위로 순열하여 다음과 같이 근사합니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{p}_{\textup{FRT}} = R^{-1} \sum_{r=1}^{R} I\{T(\boldsymbol{z}^r, \boldsymbol{Y}) \geq T(\boldsymbol{Z}, \boldsymbol{Y})\}, \tag{3.4}
+$$
+
+:::
+
+여기서 $\boldsymbol{z}^r$들은 $\boldsymbol{Z}$의 $R$개 무작위 순열입니다.
+
+* 식 (3.4)의 $p$-값은 $R$이 커질수록 몬테카를로 오차가 빠르게 줄어듭니다. 문제 3.2를 보십시오.
+* 식 (3.4)의 계산에 $\boldsymbol{Z}$의 순열이 들어가므로, CRE의 맥락에서 FRT는 때때로 **순열 검정(permutation test)**이라 불립니다.
+* 그러나 더 복잡한 실험에서는 FRT의 아이디어가 순열 검정보다 더 일반적입니다.
+
+## 3.3 검정통계량의 표준적 선택 (Canonical choices of the test statistic)
+
+앞의 논의에서 보았듯, FRT는 검정통계량을 어떻게 고르든 유한 표본에서 정확한 $p$-값을 줍니다. 이것이 FRT의 특징입니다. 그러나 이 특징이 **검정통계량을 아무렇게나 고르는 것을 부추겨서는 안 됩니다.** 직관적으로, $H_{0\textup{F}}$가 깨질 수 있는 방식에 대한 정보를 주는 검정통계량을 골라야 합니다. 아래에서 몇 가지 표준적 선택을 살펴봅니다.
+
+#### 예 3.1 평균 차이 (Difference-in-means)
+
+**평균 차이 통계량(difference-in-means statistic)**은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{\tau} = \hat{\bar{Y}}(1) - \hat{\bar{Y}}(0)
+$$
+
+:::
+
+여기서 두 항은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\hat{\bar{Y}}(1) &= n_1^{-1} \sum_{Z_i = 1} Y_i = n_1^{-1} \sum_{i=1}^{n} Z_i Y_i, \\
+\hat{\bar{Y}}(0) &= n_0^{-1} \sum_{Z_i = 0} Y_i = n_0^{-1} \sum_{i=1}^{n} (1 - Z_i) Y_i.
+\end{aligned}
+$$
+
+:::
+
+$\hat{\bar{Y}}(1)$은 처치 아래 결과의 표본평균이고, $\hat{\bar{Y}}(0)$은 대조 아래 결과의 표본평균입니다. $H_{0\textup{F}}$ 아래에서 $\hat{\tau}$의 평균은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+E(\hat{\tau}) = n_1^{-1} \sum_{i=1}^{n} E(Z_i) Y_i - n_0^{-1} \sum_{i=1}^{n} E(1 - Z_i) Y_i = 0
+$$
+
+:::
+
+CRE에서는 각 단위가 처치를 받을 확률이 $E(Z_i) = n_1/n$이므로, 두 항이 모두 $\bar{Y} = n^{-1}\sum_{i=1}^n Y_i$가 되어 상쇄됩니다(이 포스트의 보충). 분산은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\textup{var}(\hat{\tau}) &= \textup{var}\left\{ n_1^{-1} \sum_{i=1}^{n} Z_i Y_i - n_0^{-1} \sum_{i=1}^{n} (1 - Z_i) Y_i \right\} \\
+&= \textup{var}\left( \frac{n}{n_0} \frac{1}{n_1} \sum_{i=1}^{n} Z_i Y_i \right) \\
+&=_{*} \frac{n^2}{n_0^2} \left( 1 - \frac{n_1}{n} \right) \frac{s^2}{n_1} \\
+&= \frac{n}{n_1 n_0} s^2,
+\end{aligned}
+$$
+
+:::
+
+여기서 $=_{*}$는 단순 무작위 표본추출(simple random sampling)에 관한 부록 Lemma A3.2에서 나오며, $\bar{Y}$와 $s^2$는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\bar{Y} = n^{-1} \sum_{i=1}^{n} Y_i, \qquad s^2 = (n - 1)^{-1} \sum_{i=1}^{n} (Y_i - \bar{Y})^2.
+$$
+
+:::
+
+::: {.callout-tip}
+## 분산 유도의 단계 (이 포스트의 보충)
+
+* **둘째 등호.** $\sum_{i=1}^n (1 - Z_i) Y_i$는 $\sum_{i=1}^n Y_i - \sum_{i=1}^n Z_i Y_i$이므로 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{\tau} = \left( \frac{1}{n_1} + \frac{1}{n_0} \right) \sum_{i=1}^{n} Z_i Y_i - \frac{1}{n_0} \sum_{i=1}^{n} Y_i = \frac{n}{n_0} \frac{1}{n_1} \sum_{i=1}^{n} Z_i Y_i - \frac{1}{n_0} \sum_{i=1}^{n} Y_i.
+$$
+
+:::
+
+$H_{0\textup{F}}$ 아래에서 $\sum_{i=1}^n Y_i$는 상수이므로 분산에서 빠집니다.
+
+* **셋째 등호 ($=_{*}$).** CRE에서 처치군은 $n$개 단위에서 크기 $n_1$의 단순 무작위 표본을 비복원으로 뽑은 것입니다. 고정된 수 $c_1, \ldots, c_n$에서 크기 $n_1$의 단순 무작위 표본을 뽑으면 표본평균의 분산은 $(1 - n_1/n) S_c^2 / n_1$이고, 여기서 $S_c^2 = (n - 1)^{-1}\sum_{i=1}^n (c_i - \bar{c})^2$입니다(유한 모집단 수정이 붙은 표준 결과이며, 원문의 $=_{*}$ 단계가 쓰는 형태입니다). $c_i = Y_i$로 두면 $n_1^{-1}\sum_{i=1}^n Z_i Y_i$의 분산은 $(1 - n_1/n) s^2/n_1$이고, 앞의 계수 $(n/n_0)^2$를 곱하면 셋째 줄이 됩니다.
+* **넷째 등호.** $1 - n_1/n = n_0/n$이므로 $\frac{n^2}{n_0^2} \cdot \frac{n_0}{n} \cdot \frac{s^2}{n_1} = \frac{n}{n_1 n_0} s^2$입니다.
+:::
+
+더 나아가, 부록 Lemma A3.4의 **유한 모집단 중심극한정리(finite population central limit theorem)**에 의해 $\hat{\tau}$의 무작위화 분포는 근사적으로 정규분포입니다. 곧 다음이 분포수렴의 뜻으로 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\frac{\hat{\tau}}{\sqrt{\frac{n}{n_1 n_0} s^2}} \to \textup{N}(0, 1) \tag{3.5}
+$$
+
+:::
+
+$H_{0\textup{F}}$ 아래에서 $s^2$는 고정되어 있으므로, FRT의 검정통계량으로 다음을 쓰는 것은 $\hat{\tau}$를 쓰는 것과 동치입니다.
+
+::: {.overflow-auto}
+
+$$
+\frac{\hat{\tau}}{\sqrt{\frac{n}{n_1 n_0} s^2}}
+$$
+
+:::
+
+이 통계량은 위에서 보았듯 점근적으로 정규분포를 따르므로, 근사 $p$-값을 계산할 수 있습니다. 동치인 이유는 양의 상수로 나누어도 식 (3.2)의 지시함수 안 비교가 하나도 바뀌지 않아 $p_{\textup{FRT}}$가 똑같기 때문입니다(이 포스트의 보충).
+
+#### 고전적 이표본 $t$-검정과의 관계
+
+관측 데이터는 $\{Y_i : Z_i = 1\}$과 $\{Y_i : Z_i = 0\}$이므로, 이 문제는 본질적으로 **이표본 문제(two-sample problem)**입니다. 결과가 IID 정규분포라는 가정 아래에서(부록 A1.4.1절), 등분산을 가정한 고전적 이표본 $t$-검정은 다음에 기반합니다.
+
+::: {.overflow-auto}
+
+$$
+\frac{\hat{\tau}}{\sqrt{\frac{n}{n_1 n_0 (n - 2)} \left[ \sum_{Z_i = 1} \{Y_i - \hat{\bar{Y}}(1)\}^2 + \sum_{Z_i = 0} \{Y_i - \hat{\bar{Y}}(0)\}^2 \right]}} \sim t_{n-2}. \tag{3.6}
+$$
+
+:::
+
+약간의 대수(문제 3.8)로 다음 전개를 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+(n - 1) s^2 = \sum_{Z_i = 1} \{Y_i - \hat{\bar{Y}}(1)\}^2 + \sum_{Z_i = 0} \{Y_i - \hat{\bar{Y}}(0)\}^2 + \frac{n_1 n_0}{n} \hat{\tau}^2. \tag{3.7}
+$$
+
+:::
+
+이 전개로 FRT와 $t$-검정의 관계를 읽을 수 있습니다.
+
+* 표본 크기 $n$이 크면 $\textup{N}(0, 1)$과 $t_{n-2}$의 차이, 그리고 $n - 1$과 $n - 2$의 차이를 무시할 수 있습니다.
+* 또한 $H_{0\textup{F}}$ 아래에서 $\hat{\tau}$는 $0$으로 확률수렴하므로, $n_1 n_0 \hat{\tau}^2 / n$은 점근적으로 무시할 수 있습니다.
+* 따라서 $H_{0\textup{F}}$ 아래에서 예 3.1의 근사 $p$-값은 등분산을 가정한 고전적 이표본 $t$-검정의 $p$-값과 가깝습니다. 후자는 `t.test`에 `var.equal = TRUE`를 주어 계산할 수 있습니다.
+* $\tau$가 $0$이 아닌 대립가설 아래에서는, 위 전개의 추가 항 $\frac{n_1 n_0}{n} \hat{\tau}^2$ 때문에 FRT가 보통의 $t$-검정보다 **검정력이 낮아질 수 있습니다.**
+
+추가 항의 크기를 가늠하면 다음과 같습니다(이 포스트의 보충). $H_{0\textup{F}}$ 아래에서 $E(\hat{\tau}) = 0$이고 $\textup{var}(\hat{\tau}) = n s^2/(n_1 n_0)$이므로 $E\{n_1 n_0 \hat{\tau}^2 / n\} = s^2$입니다. 곧 평균적으로 전체 제곱합 $(n - 1) s^2$ 가운데 $1/(n - 1)$만큼만 차지하므로 $n$이 크면 무시할 수 있습니다. 반면 대립가설 아래에서 $\hat{\tau}$가 $0$이 아닌 값에 머물면 이 항은 $n$에 비례해 커져 $s^2$를 부풀립니다.
+
+#### 합동 분산과 Behrens–Fisher 문제
+
+위 논의에 따르면, $\hat{\tau}$를 쓰는 FRT는 사실상 두 집단 사이의 **이분산성(heteroskedasticity)**을 무시한 **합동 분산(pooled variance)**을 쓰는 셈입니다. 고전 통계학에서는 결과가 이분산 정규분포인 이표본 문제를 **Behrens–Fisher 문제**라 부릅니다(부록 A1.4.1절). Behrens–Fisher 문제에서 표준적으로 고르는 검정통계량 하나가 아래의 스튜던트화 통계량입니다.
+
+#### 예 3.2 스튜던트화 통계량 (Studentized statistic)
+
+**스튜던트화 통계량(studentized statistic)**은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+t_{\textup{unequal}} = \frac{\hat{\bar{Y}}(1) - \hat{\bar{Y}}(0)}{\sqrt{\frac{\hat{S}^2(1)}{n_1} + \frac{\hat{S}^2(0)}{n_0}}},
+$$
+
+:::
+
+여기서 두 분산 추정치는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{S}^2(1) = (n_1 - 1)^{-1} \sum_{Z_i = 1} \{Y_i - \hat{\bar{Y}}(1)\}^2, \qquad \hat{S}^2(0) = (n_0 - 1)^{-1} \sum_{Z_i = 0} \{Y_i - \hat{\bar{Y}}(0)\}^2
+$$
+
+:::
+
+이들은 각각 처치 아래와 대조 아래 관측 결과의 표본분산입니다. $H_{0\textup{F}}$ 아래에서 유한 모집단 중심극한정리는 다시 $t$가 점근적으로 정규분포임을 함축합니다. 곧 분포수렴의 뜻으로 $t \to \textup{N}(0, 1)$입니다. 원문은 정의에서 $t_{\textup{unequal}}$이라 쓰고 이 문장부터 첨자 없이 $t$라 쓰는데, 같은 통계량입니다(이 포스트의 안내). 이로부터 근사 $p$-값을 계산할 수 있으며, 그 값은 `t.test`에 `var.equal = FALSE`를 주어 얻는 $p$-값과 가깝습니다.
+
+::: {.callout-important}
+## FRT는 정규성 없이도 전통적 $t$-검정을 정당화합니다
+
+**매우 중요한 한 가지 점**은, 밑에 깔린 분포가 정규분포가 아니더라도 FRT가 `t.test`에 `var.equal = TRUE`를 주든 `var.equal = FALSE`를 주든 전통적 $t$-검정을 정당화한다는 것입니다.
+
+* 표준 통계학 교과서는 $t$-검정을 정규성 가정으로 동기부여하지만, 그 가정은 너무 강합니다.
+* 다행히 **유한 모집단 중심극한정리가 성립하는 한** $t$-검정 절차를 그대로 쓸 수 있습니다.
+* 중심극한정리를 믿지 않더라도, $\hat{\tau}$와 $t$를 FRT의 검정통계량으로 써서 **유한 표본에서 정확한 $p$-값**을 얻을 수 있습니다.
+:::
+
+이 스튜던트화 통계량은 8장에서 다른 관점으로 다시 동기부여합니다. 그 이론은 FRT에서 $t$를 쓰는 것이 두 집단 사이의 이분산성에 더 강건함을 보여 줍니다.
+
+다음 검정통계량은 꼬리가 두꺼운(heavy-tailed) 결과 데이터에서 생기는 **이상치(outliers)에 강건**합니다.
+
+#### 예 3.3 Wilcoxon 순위합 (Wilcoxon rank sum)
+
+평균 차이 통계량은 원래 결과를 그대로 쓰므로, 그 표본분포가 결과의 2차 적률에 의존합니다. 그래서 이상치에 민감합니다. 또 하나의 널리 쓰이는 검정통계량은 **합친 관측 결과의 순위(ranks)**에 기반합니다. $R_i$를 합친 표본 $\boldsymbol{Y}$에서 $Y_i$의 순위라 합시다.
+
+::: {.overflow-auto}
+
+$$
+R_i = \#\{j : Y_j \leq Y_i\}.
+$$
+
+:::
+
+**Wilcoxon 순위합 통계량(Wilcoxon rank sum statistic)**은 처치 아래 순위의 합입니다.
+
+::: {.overflow-auto}
+
+$$
+W = \sum_{i=1}^{n} Z_i R_i.
+$$
+
+:::
+
+이 통계량에 대해서는 다음을 짚어 둡니다.
+
+* 대수를 간단히 하기 위해 결과에 **동점(ties)이 없다**고 가정합니다. 다만 FRT 자체는 동점이 있든 없든 적용할 수 있습니다. 동점이 있는 경우는 Lehmann(1975, Chapter 1 Section 4)을 보십시오.
+* 합친 표본의 순위 합은 $1 + 2 + \cdots + n = n(n + 1)/2$로 고정되어 있으므로, Wilcoxon 통계량은 처치와 대조에서의 **순위 평균의 차이와 동치**입니다.
+
+실제로 대조군의 순위 합은 $n(n+1)/2 - W$이므로, 순위 평균의 차이는 다음과 같이 $W$의 증가하는 일차함수입니다(이 포스트의 보충).
+
+::: {.overflow-auto}
+
+$$
+\frac{W}{n_1} - \frac{n(n+1)/2 - W}{n_0} = \frac{n}{n_1 n_0} W - \frac{n(n+1)}{2 n_0}.
+$$
+
+:::
+
+$H_{0\textup{F}}$ 아래에서 $R_i$들은 고정되어 있으므로, $W$의 평균은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+E(W) = \sum_{i=1}^{n} E(Z_i) R_i = \frac{n_1}{n} \sum_{i=1}^{n} i = \frac{n_1}{n} \times \frac{n(n + 1)}{2} = \frac{n_1 (n + 1)}{2}
+$$
+
+:::
+
+분산은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\textup{var}(W) &= \textup{var}\left( n_1 \frac{1}{n_1} \sum_{i=1}^{n} Z_i R_i \right) \\
+&=_{*} n_1^2 \left( 1 - \frac{n_1}{n} \right) \frac{1}{n_1} \frac{1}{n - 1} \sum_{i=1}^{n} \left( R_i - \frac{n + 1}{2} \right)^2 \\
+&= \frac{n_1 n_0}{n(n - 1)} \sum_{i=1}^{n} \left( i - \frac{n + 1}{2} \right)^2 \\
+&= \frac{n_1 n_0}{n(n - 1)} \left\{ \sum_{i=1}^{n} i^2 - n \left( \frac{n + 1}{2} \right)^2 \right\} \\
+&= \frac{n_1 n_0}{n(n - 1)} \left\{ \frac{n(n + 1)(2n + 1)}{6} - n \left( \frac{n + 1}{2} \right)^2 \right\} \\
+&= \frac{n_1 n_0 (n + 1)}{12},
+\end{aligned}
+$$
+
+:::
+
+여기서 $=_{*}$는 Lemma A3.2에서 나옵니다. 각 단계는 다음과 같습니다(이 포스트의 보충).
+
+* **$=_{*}$:** $n_1^{-1}\sum_{i=1}^n Z_i R_i$는 고정된 수 $R_1, \ldots, R_n$에서 뽑은 크기 $n_1$의 단순 무작위 표본의 평균이므로, 예 3.1과 같은 공식에 $c_i = R_i$를 넣습니다. 동점이 없으면 $R_i$들은 $1, \ldots, n$의 순열이라 평균이 $(n + 1)/2$입니다.
+* **셋째 줄:** $n_1^2 (1 - n_1/n)/n_1 = n_1 n_0/n$이고, $R_i$들이 $1, \ldots, n$의 순열이므로 합을 $i$에 대한 합으로 바꿀 수 있습니다.
+* **넷째 줄:** $c = (n + 1)/2$라 하면 $\sum_{i=1}^n i = nc$이므로 $\sum_{i=1}^n (i - c)^2 = \sum_{i=1}^n i^2 - nc^2$입니다.
+* **마지막 줄:** 중괄호 안은 $n(n+1)(2n+1)/6 - n(n+1)^2/4$이고, 이를 정리하면 $n(n+1)(n-1)/12$입니다. 여기에 $\frac{n_1 n_0}{n(n-1)}$을 곱하면 $\frac{n_1 n_0 (n+1)}{12}$입니다.
+
+더 나아가, $H_{0\textup{F}}$ 아래에서 유한 모집단 중심극한정리에 의해 무작위화 분포는 근사적으로 정규분포입니다. 곧 다음이 분포수렴의 뜻으로 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\frac{\sum_{i=1}^{n} Z_i R_i - \frac{n_1 (n + 1)}{2}}{\sqrt{\frac{n_1 n_0 (n + 1)}{12}}} \to \textup{N}(0, 1) \tag{3.8}
+$$
+
+:::
+
+원문은 이 문장에서 "$\hat{\tau}$의 무작위화 분포"가 근사적으로 정규분포라고 적었지만, 식 (3.8)이 다루는 것은 $W = \sum_{i=1}^n Z_i R_i$이므로 $W$의 무작위화 분포로 읽어야 합니다(이 포스트의 안내).
+
+* 식 (3.8)로 점근 검정을 할 수 있습니다.
+* R의 함수 `wilcox.test`는 통계량 $W - n_1(n_1 + 1)/2$에 기반해 정확 $p$-값과 점근 $p$-값을 모두 계산할 수 있습니다.
+* Lehmann(1975)은 몇 가지 점근 분석으로, $W$를 쓰는 FRT가 폭넓은 데이터 생성 과정에서 **적당한 검정력**을 가짐을 보였습니다.
+
+#### 예 3.4 Kolmogorov–Smirnov 통계량 (Kolmogorov–Smirnov statistic)
+
+처치는 결과에 여러 방식으로 영향을 줄 수 있습니다. 그래서 처치 결과와 대조 결과를 **경험 분포(empirical distributions)**로 요약하는 것이 자연스러워 보입니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{F}_1(y) = n_1^{-1} \sum_{i=1}^{n} Z_i I(Y_i \leq y), \qquad \hat{F}_0(y) = n_0^{-1} \sum_{i=1}^{n} (1 - Z_i) I(Y_i \leq y).
+$$
+
+:::
+
+이 두 경험 분포를 비교하면 유명한 **Kolmogorov–Smirnov 통계량**을 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+D = \max_{y} \left| \hat{F}_1(y) - \hat{F}_0(y) \right|.
+$$
+
+:::
+
+$D$의 분포를 유도하는 것은 어려운 수학 문제입니다. 표본 크기가 크면 그 분포함수는 다음으로 수렴합니다.
+
+::: {.overflow-auto}
+
+$$
+\textup{pr}\left( \frac{n_1 n_0}{n} D \leq x \right) \to \frac{\sqrt{2\pi}}{x} \sum_{j=1}^{\infty} e^{-(2j-1)^2 \pi^2 / (8x^2)},
+$$
+
+:::
+
+이를 바탕으로 점근 $p$-값을 계산합니다(Van der Vaart, 2000). R에서 `ks.test`는 정확 $p$-값과 점근 $p$-값을 모두 계산할 수 있습니다.
+
+원문의 왼쪽 확률은 $\frac{n_1 n_0}{n} D$로 인쇄되어 있지만, 오른쪽 극한(Kolmogorov 분포)에 수렴하는 표준적인 척도는 $\sqrt{\frac{n_1 n_0}{n}}\, D$입니다. 예를 들어 $n_1 = 200$, $n_0 = 300$으로 두 집단이 같은 분포에서 나올 때 $D$를 2만 번 모의실험해 보면, $\sqrt{n_1 n_0 / n}\, D \leq 1.36$의 비율은 약 $0.956$으로 극한값 약 $0.951$에 가깝지만, 제곱근 없는 $\frac{n_1 n_0}{n} D$는 가장 작은 값도 $3.2$여서 $1.36$ 이하인 경우가 한 번도 없었습니다(이 포스트의 안내).
+
+## 3.4 LaLonde 실험 데이터 사례 연구 (A case study of the LaLonde experimental data)
+
+#### 데이터
+
+LaLonde(1986)의 **실험 데이터**로 FRT를 예시합니다. 데이터는 `Matching` 패키지(Sekhon, 2011)에 들어 있습니다.
+
+```r
+library(Matching)
+data(lalonde)
+z = lalonde$treat   # 처치 지시변수 (1 = 처치, 0 = 대조)
+y = lalonde$re78    # 결과: 1978년 실질 소득
+```
+
+Figure 3.2는 처치 아래와 대조 아래 결과의 히스토그램을 보여 줍니다.
+
+![Figure 3.2: LaLonde 실험 데이터에서 결과의 히스토그램입니다. 가로축은 1978년 실질 소득(real earnings in 1978, 0부터 40000까지), 세로축은 밀도(density, 눈금 값은 표시되지 않음)이며, 원문 캡션대로 흰 막대(검은 테두리)가 처치군, 회색 막대가 대조군입니다. 회색 막대는 흰 막대의 절반 정도 폭으로 그려져 있습니다. 두 분포 모두 소득 0 근처의 첫 막대가 가장 높고(특히 대조군), 오른쪽으로 40000 가까이까지 긴 꼬리가 이어져 정규분포와는 거리가 멉니다. 세로 실선은 처치군 평균(treatment mean)으로 6000을 조금 넘는 곳에, 세로 점선은 대조군 평균(control mean)으로 4000과 5000 사이에 있어 처치군 평균이 더 큽니다. 결과 분포가 이처럼 정규분포와 거리가 먼데도 처음 세 검정통계량의 정규 근사가 꽤 잘 작동한다는 이 절 뒤쪽의 설명(Figure 3.3)에서 이 모양이 의미를 가집니다.](./images/figure02_lalonde_outcome_histograms.png)
+
+#### 관측 검정통계량
+
+다음 코드는 기존 함수들로 검정통계량의 관측값을 계산합니다.
+
+```r
+# 등분산 t-통계량 (예 3.1의 평균 차이에 대응)
+tauhat = t.test(y[z == 1], y[z == 0],
+                var.equal = TRUE)$statistic
+tauhat
+```
+
+```text
+       t
+2.835321
+```
+
+```r
+# 이분산 t-통계량 (예 3.2의 스튜던트화 통계량)
+student = t.test(y[z == 1], y[z == 0],
+                var.equal = FALSE)$statistic
+student
+```
+
+```text
+       t
+2.674146
+```
+
+```r
+# Wilcoxon 순위합 통계량 (예 3.3)
+W = wilcox.test(y[z == 1], y[z == 0])$statistic
+W
+```
+
+```text
+      W
+27402.5
+```
+
+```r
+# Kolmogorov–Smirnov 통계량 (예 3.4)
+D = ks.test(y[z == 1], y[z == 0])$statistic
+D
+```
+
+```text
+        D
+0.1321206
+```
+
+::: {.callout-tip}
+## 관측값 읽기 (이 포스트의 보충)
+
+* **`tauhat`은 $\hat{\tau}$ 자체가 아니라 식 (3.6)의 등분산 $t$-통계량입니다.** 그래도 FRT의 $p$-값은 $\hat{\tau}$를 쓸 때와 똑같습니다. $H_{0\textup{F}}$ 아래에서 $s^2$가 고정되어 있으므로, 식 (3.7)에 따라 식 (3.6)의 분모 안 제곱합은 $(n-1)s^2 - n_1 n_0 \hat{\tau}^2/n$이고, 등분산 $t$-통계량은 양의 상수 $a, b, c$에 대해 $\hat{\tau}/\sqrt{a(b - c\hat{\tau}^2)}$ 꼴이 됩니다. 이 함수는 집단 내 제곱합이 양수인 범위에서 $\hat{\tau}$의 순증가함수이므로, 식 (3.2)의 비교 결과가 하나도 바뀌지 않습니다.
+* **`W`가 정수가 아닌 $27402.5$인 것은 동점 때문입니다.** 예 3.3에서 말했듯 `wilcox.test`의 통계량은 $W - n_1(n_1 + 1)/2$이고, 동점이 없으면 정수입니다. R은 동점에 평균 순위를 주므로 반정수가 나올 수 있으며, Figure 3.2에서 보듯 소득 0 근처에 관측이 몰려 있는 이 데이터에는 동점이 있습니다. 이 형태의 통계량은 $H_{0\textup{F}}$ 아래 평균이 $n_1(n+1)/2 - n_1(n_1+1)/2$, 곧 $n_1 n_0/2$입니다.
+:::
+
+#### 무작위화 분포의 몬테카를로 근사
+
+처치 벡터를 무작위로 순열하면 검정통계량들의 무작위화 분포를 몬테카를로로 근사할 수 있습니다. 그 결과를 네 벡터 `Tauhat`, `Student`, `Wilcox`, `Ks`에 저장합니다.
+
+```r
+MC = 10^4
+Tauhat   = rep(0, MC)
+Student  = rep(0, MC)
+Wilcox   = rep(0, MC)
+Ks       = rep(0, MC)
+for(mc in 1:MC)
+{
+       zperm       = sample(z)   # 처치 벡터의 무작위 순열 하나
+       Tauhat[mc]  = t.test(y[zperm == 1], y[zperm == 0],
+                            var.equal = TRUE)$statistic
+       Student[mc] = t.test(y[zperm == 1], y[zperm == 0],
+                            var.equal = FALSE)$statistic
+       Wilcox[mc]  = wilcox.test(y[zperm == 1], y[zperm == 0])$statistic
+       Ks[mc]      = ks.test(y[zperm == 1], y[zperm == 0])$statistic
+}
+```
+
+FRT에 기반한 단측 $p$-값은 모두 $0.05$보다 작습니다.
+
+```r
+# 순열 통계량이 관측값 이상인 비율 (식 (3.4))
+exact.pv = c(mean(Tauhat >= tauhat),
+             mean(Student >= student),
+             mean(Wilcox >= W),
+             mean(Ks >= D))
+round(exact.pv, 3)
+```
+
+```text
+[1] 0.002 0.002 0.006 0.040
+```
+
+변수 이름은 `exact.pv`이지만, 이 값들은 $R = 10^4$개의 무작위 순열로 계산한 식 (3.4)의 몬테카를로 근사 $\hat{p}_{\textup{FRT}}$입니다. 코드에 난수 시드가 없으므로 다시 실행하면 값이 조금 달라질 수 있으며, 문제 3.2의 결과에 따르면 그 몬테카를로 표준편차는 $\sqrt{1/(4R)} = 0.005$ 이하입니다(이 포스트의 안내).
+
+#### 점근 $p$-값
+
+몬테카를로를 쓰지 않고 점근 $p$-값을 계산할 수도 있으며, 이 값들도 모두 $0.05$보다 작습니다.
+
+```r
+asym.pv = c(t.test(y[z == 1], y[z == 0],
+                   var.equal = TRUE)$p.value,
+            t.test(y[z == 1], y[z == 0],
+                   var.equal = FALSE)$p.value,
+            wilcox.test(y[z == 1], y[z == 0])$p.value,
+            ks.test(y[z == 1], y[z == 0])$p.value)
+round(asym.pv, 3)
+```
+
+```text
+[1] 0.005 0.008 0.011 0.046
+```
+
+두 묶음의 $p$-값이 다른 것은 **점근 근사** 때문이기도 하고, `t.test`와 `wilcox.test`의 기본 설정이 **양측 검정**이기 때문이기도 합니다.
+
+#### 무작위화 분포를 그림으로
+
+Figure 3.3은 네 검정통계량의 무작위화 분포 히스토그램과 각각의 관측값을 보여 줍니다.
+
+![Figure 3.3: LaLonde 실험 데이터에서 네 검정통계량의 무작위화 분포를 2×2 패널로 보인 그림입니다. 각 패널의 회색 히스토그램이 무작위화 분포, 세로 실선이 관측값입니다. 왼쪽 위는 등분산 t-통계량(가로축 이름 t_eqvar, 눈금 −2부터 4까지)으로 세로선이 약 2.8에, 오른쪽 위는 이분산 스튜던트화 통계량(t_uneqvar, 눈금 −4부터 2까지)으로 세로선이 약 2.7에, 왼쪽 아래는 Wilcoxon 통계량(W, 눈금 20000부터 28000까지)으로 세로선이 약 27400에, 오른쪽 아래는 Kolmogorov–Smirnov 통계량(D, 눈금 0.05부터 0.20까지)으로 세로선이 약 0.13에 있으며, 이는 앞 코드의 관측값 2.835, 2.674, 27402.5, 0.132와 맞습니다. 처음 세 패널에는 정규 근사 밀도가 검은 곡선으로 겹쳐 있고 히스토그램을 잘 따라가며, D 패널에는 곡선이 없고 히스토그램이 오른쪽 꼬리가 긴 비대칭 모양입니다. 네 패널 모두 관측값이 분포의 오른쪽 꼬리에 있어 단측 FRT p-값이 작다는 것을 눈으로 보여 줍니다.](./images/figure03_randomization_distributions.png)
+
+* 처음 세 검정통계량에서는 결과 데이터의 분포가 정규분포와 거리가 먼데도 **정규 근사가 꽤 잘 작동**합니다.
+* 일반적으로 Figure 3.3 같은 그림은 예리한 귀무가설을 검정하는 데 매우 분명한 정보를 줍니다.
+* 최근 Bind and Rubin(2020)은 논문 제목에서 "가능하면 Fisher 정확 $p$-값을 보고하고 그 밑에 깔린 귀무 무작위화 분포를 보여라(when possible, report a Fisher-exact p-value and display its underlying null randomization distribution)"라고 제안합니다.
+
+## 3.5 무작위 실험과 FRT의 역사 몇 가지 (Some history of randomized experiments and FRT)
+
+### 3.5.1 James Lind의 실험 (James Lind's experiment)
+
+#### 괴혈병 실험
+
+James Lind(1716–1794)는 스코틀랜드의 한 의사이자 영국 해군(Royal Navy)에서 **해군 위생(naval hygiene)**을 개척한 사람 가운데 하나였습니다. 그의 시대에 **괴혈병(scurvy)**은 선원들의 주요 사망 원인 가운데 하나였습니다. 그는 세부 사항을 명확히 기록한 가장 초기의 무작위 실험 가운데 하나를 수행했고, 비타민 C가 발견되기 전에 감귤류 과일이 괴혈병을 치료한다고 결론지었습니다.
+
+Lind(1753)는 괴혈병 환자 12명을 6개 집단에 배정한 다음 무작위 실험을 기술했습니다. 약간 단순화하면 6개 집단은 다음과 같습니다.
+
+1. 두 명은 매일 사과주(cider) 1쿼트를 받았습니다.
+2. 두 명은 황산 25방울을 하루 세 번 받았습니다.
+3. 두 명은 식초 두 숟가락을 하루 세 번 받았습니다.
+4. 두 명은 매일 바닷물 반 파인트를 받았습니다.
+5. 두 명은 매일 오렌지 두 개와 레몬 한 개를 받았습니다.
+6. 두 명은 매일 매운 반죽(spicy paste)과 보리 물(barley water) 한 잔을 받았습니다.
+
+엿새 뒤 다섯째 집단의 환자는 회복했지만, 다른 집단의 환자는 회복하지 못했습니다.
+
+#### 2×2 표로 단순화하기
+
+처치를 단위 $i$가 감귤류 과일을 받았는지로 단순화하고,
+
+::: {.overflow-auto}
+
+$$
+Z_i = 1(\text{unit } i \text{ received citrus fruits})
+$$
+
+:::
+
+결과를 단위 $i$가 엿새 뒤 회복했는지로 단순화하면,
+
+::: {.overflow-auto}
+
+$$
+Y_i = 1(\text{unit } i \text{ recovered after six days}),
+$$
+
+:::
+
+다음 2×2 표를 얻습니다.
+
+::: {.table-responsive}
+
+|           | $Y_i = 1$ | $Y_i = 0$ |
+|:----------|:---------:|:---------:|
+| $Z_i = 1$ | 2         | 0         |
+| $Z_i = 0$ | 0         | 10        |
+
+:::
+
+이는 이 실험에서 관측할 수 있는 **가장 극단적인 2×2 표**이고, 데이터는 감귤류 과일이 괴혈병 치료에 양의 효과를 가진다는 강한 증거를 담고 있습니다. 그렇다면 통계적으로 이 증거의 강도를 어떻게 잴까요?
+
+FRT의 논리를 따르면, 처치가 아무 효과도 없을 때($H_{0\textup{F}}$ 아래) 이 극단적인 2×2 표가 나올 확률은 다음과 같고, 이것이 $p_{\textup{FRT}}$입니다.
+
+::: {.overflow-auto}
+
+$$
+\frac{1}{\binom{12}{2}} = \frac{1}{66} = 0.015
+$$
+
+:::
+
+$H_{0\textup{F}}$ 아래에서는 놀라운 결과로 보이므로, 유의수준 $0.05$에서 $H_{0\textup{F}}$를 쉽게 기각할 수 있습니다.
+
+이 계산은 다음과 같이 읽을 수 있습니다(이 포스트의 보충). $H_{0\textup{F}}$ 아래에서 회복한 두 명은 어떤 처치를 받았든 회복했을 것이므로 $\boldsymbol{Y}$가 고정됩니다. 12명 가운데 감귤류 과일을 받을 두 명을 고르는 $\binom{12}{2} = 66$가지 배정 가운데, 위 표가 나오는 것은 감귤류 과일을 받은 두 명이 정확히 회복한 두 명인 경우 하나뿐입니다. 이 표보다 더 극단적인 표는 없으므로 $p_{\textup{FRT}} = 1/66 \approx 0.0152$입니다.
+
+### 3.5.2 차 맛보는 숙녀 (Lady tasting tea)
+
+#### 실험
+
+Fisher(1935)는 다음의 유명한 **차 맛보는 숙녀(Lady Tasting Tea)** 실험을 기술했습니다. 원서 각주 3에 따르면, 이 이름은 Salsburg(2001)가 쓴 현대 통계학사 책의 제목이 되었습니다.
+
+* 한 숙녀가 밀크티를 만드는 두 방법, 곧 우유를 먼저 넣는 방법과 차를 먼저 넣는 방법을 구별할 수 있다고 주장했습니다. 대부분의 사람에게는 이상하게 들릴 수 있는 주장입니다.
+* 통계학자인 Fisher는 숙녀가 두 방법을 구별할 수 있는지 검정하는 실험을 설계했습니다.
+* 그는 차 8잔을 만들었는데, 4잔은 우유를 먼저, 나머지 4잔은 차를 먼저 넣었습니다. 그리고 이 8잔을 무작위 순서로 숙녀에게 내놓고, 우유를 먼저 넣은 4잔을 골라 달라고 했습니다.
+
+최종 실험 결과는 다음 2×2 표로 요약할 수 있습니다.
+
+::: {.table-responsive}
+
+|                        | 우유 먼저 (숙녀의 판단) | 차 먼저 (숙녀의 판단) | 열 합계 (column sum) |
+|:-----------------------|:-------------:|:-------------:|:--------:|
+| 우유 먼저 (Fisher의 준비) | $X$           | $4 - X$       | 4        |
+| 차 먼저 (Fisher의 준비)   | $4 - X$       | $X$           | 4        |
+| 행 합계 (row sum)        | 4             | 4             | 8        |
+
+:::
+
+원문은 마지막 열을 column sum, 마지막 행을 row sum이라 이름 붙였지만, 마지막 열에 있는 값은 각 행의 합(Fisher가 준비한 종류별 4잔)이고 마지막 행에 있는 값은 각 열의 합(숙녀가 고른 종류별 4잔)입니다(이 포스트의 안내).
+
+#### $p$-값
+
+$X$는 $0, 1, 2, 3, 4$일 수 있습니다. 실제 실험에서는 $X = 4$였고, 이는 가장 극단적인 데이터로서 숙녀가 밀크티를 만드는 두 방법을 구별할 수 있었음을 강하게 시사합니다. 다시 묻자면, 이 증거의 강도를 어떻게 잴까요?
+
+숙녀가 차이를 구별할 수 없다는 귀무가설 아래에서는, 가능한 $\binom{8}{4} = 70$가지 순서 가운데 오직 하나만 $X = 4$인 2×2 표를 냅니다. 따라서 $p$-값은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+p_{\textup{FRT}} = \frac{1}{70} = 0.014.
+$$
+
+:::
+
+유의수준 $0.05$에서 귀무가설을 기각합니다.
+
+### 3.5.3 실험에 관한 Fisher의 두 원칙 (Two Fisherian principles for experiments)
+
+#### 첫째 원칙: 무작위화
+
+3.5.1절과 3.5.2절의 두 예에서 $p_{\textup{FRT}}$는 실험의 무작위화로 정당화됩니다. 이것이 실험에 관한 **Fisher의 첫째 원칙, 무작위화(randomization)**를 부각합니다.
+
+#### 둘째 원칙: 반복
+
+나아가 위 두 실험은 어떤 의미에서 통계적으로 의미 있는 결과를 낼 수 있는 **가장 작은 실험**입니다.
+
+* Lind가 여섯 집단에 환자를 한 명씩만 배정했다면, 가능한 가장 작은 $p$-값은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\frac{1}{\binom{6}{1}} = \frac{1}{6} = 0.167;
+$$
+
+:::
+
+Fisher가 차를 6잔만 만들어 3잔은 우유를 먼저, 나머지 3잔은 차를 먼저 넣었다면, 가능한 가장 작은 $p$-값은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\frac{1}{\binom{6}{3}} = \frac{1}{20} = 0.05.
+$$
+
+:::
+
+이 경우에는 유의수준 $0.05$에서 귀무가설을 결코 기각할 수 없습니다. 이것이 실험에 관한 **Fisher의 둘째 원칙, 반복(replications)**을 부각합니다. 여기서 "기각할 수 없다"는 것은 $p$-값이 $0.05$보다 **작아야** 기각한다는 관례로 읽어야 하며, $1/20$이 정확히 $0.05$이므로 그 관례 아래에서는 기각되지 않습니다(이 포스트의 안내).
+
+5장은 실험에 관한 Fisher의 셋째 원칙인 **블록화(blocking)**를 다룹니다.
+
+## 3.6 논의 (Discussion)
+
+### 3.6.1 다른 예리한 귀무가설과 신뢰구간 (Other sharp null hypotheses and confidence intervals)
+
+#### 일반적인 예리한 귀무가설 $H_0(\boldsymbol{\tau})$
+
+위에서는 예리한 귀무가설 $H_{0\textup{F}}$에 초점을 맞췄습니다. 사실 FRT의 논리는 **다른 예리한 귀무가설**에도 작동합니다. 예를 들어 알려진 벡터 $\boldsymbol{\tau} = (\tau_1, \ldots, \tau_n)$에 대해 다음을 검정할 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+H_0(\boldsymbol{\tau}) : Y_i(1) - Y_i(0) = \tau_i \ \text{ for all } i = 1, \ldots, n
+$$
+
+:::
+
+* $H_0(\boldsymbol{\tau})$ 아래에서는 개별 인과효과가 모두 알려져 있으므로, 관측 데이터로 **결측 잠재적 결과를 모두 대체(impute)**할 수 있습니다.
+* 잠재적 결과가 알려져 있으면, 어떤 검정통계량의 분포든 처치 배정 메커니즘이 완전히 결정합니다.
+* 그러므로 해당하는 $p_{\textup{FRT}}$를 $\boldsymbol{\tau}$의 함수로 계산할 수 있으며, 이를 $p_{\textup{FRT}}(\boldsymbol{\tau})$로 씁니다.
+
+대체 공식은 $Y_i(1) = Y_i + (1 - Z_i)\tau_i$, $Y_i(0) = Y_i - Z_i \tau_i$입니다. 관측된 쪽은 그대로 두고 관측되지 않은 쪽을 $\tau_i$만큼 옮긴 것입니다(이 포스트의 보충).
+
+#### 쌍대성으로 얻는 신뢰집합
+
+가능한 모든 $\boldsymbol{\tau}$를 지정할 수 있다면 $p_{\textup{FRT}}(\boldsymbol{\tau})$들을 차례로 계산할 수 있습니다. **가설검정과 신뢰집합의 쌍대성(duality)**(부록 A1.2.5절)에 따라, 평균 인과효과에 대한 $(1 - \alpha)$ 수준 신뢰집합을 다음과 같이 얻을 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+\left\{ \tau = n^{-1} \sum_{i=1}^{n} \tau_i : p_{\textup{FRT}}(\boldsymbol{\tau}) \geq \alpha \right\}.
+$$
+
+:::
+
+이 전략은 개념적으로는 간단하지만, 가능한 $\boldsymbol{\tau}$의 수가 매우 많아서 실제로는 복잡합니다.
+
+* 이진 결과라는 특수한 경우에 대해서는 Rigdon and Hudgens(2015)와 Li and Ding(2016)이 FRT에 기반해 $\tau$의 신뢰구간을 만드는, 계산이 가능한 접근을 제안했습니다.
+* 일반적인 비유계(unbounded) 결과에서는 이 전략이 흔히 계산상 불가능합니다.
+
+#### 상수 효과 가설 $H_0(c)$
+
+표준적인 단순화 하나는 **개별 인과효과가 상수**인 예리한 귀무가설의 부분 집합을 고려하는 것입니다. 알려진 상수 $c$에 대해 다음을 생각합니다.
+
+::: {.overflow-auto}
+
+$$
+H_0(c) : Y_i(1) - Y_i(0) = c \ \text{ for all } i = 1, \ldots, n
+$$
+
+:::
+
+$c$가 주어지면 $p_{\textup{FRT}}(c)$를 계산할 수 있습니다. 쌍대성에 따라 평균 인과효과에 대한 $(1 - \alpha)$ 수준 신뢰집합을 다음과 같이 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+\{c : p_{\textup{FRT}}(c) \geq \alpha\}.
+$$
+
+:::
+
+* 이 절차는 1차원 탐색만 필요하므로 **계산이 가능합니다.**
+* 그러나 개별 인과효과가 상수라는 가정이 너무 강하고, 특히 **이진 결과에서는 성립하지 않는다**는 비판을 흔히 받습니다.
+
+이진 결과에서는 $Y_i(1) - Y_i(0)$이 $-1$, $0$, $1$ 가운데 하나뿐이므로, $c$가 이 세 값이 아니면 $H_0(c)$는 성립할 수 없고, 예컨대 $c = 1$이면 모든 단위에서 $Y_i(1) = 1$, $Y_i(0) = 0$이어야 합니다(이 포스트의 보충).
+
+### 3.6.2 다른 검정통계량 (Other test statistics)
+
+FRT는 **어떤 무작위 실험에서든 어떤 검정통계량으로든** 적용할 수 있는 하나의 일반 전략입니다. 3.3절에서 검정통계량의 예를 여럿 들었지만, 사실 검정통계량의 정의는 훨씬 더 일반적일 수 있습니다.
+
+* 예를 들어 $i$번째 행이 단위 $i$의 $X_i$($i = 1, \ldots, n$)인 처치 전 공변량 행렬 $\boldsymbol{X}$가 있으면, 검정통계량 $T(\boldsymbol{Z}, \boldsymbol{Y}, \boldsymbol{X})$를 처치 벡터 · 결과 벡터 · 공변량 행렬의 함수로 둘 수 있습니다.
+* 문제 3.6이 그런 예를 줍니다.
+
+원서 각주 4에 따르면, 인과추론에서는 $X_i$가 **처치의 영향을 받지 않을 때** $X_i$를 **공변량(covariate)**이라 부릅니다. 곧 공변량이 두 잠재적 결과 $X_i(1)$과 $X_i(0)$을 갖는다면 $X_i(1) = X_i(0)$을 만족해야 합니다. 표준 통계학 책은 처치와 공변량을 흔히 구별하지 않는데, 둘 다 결과에 대한 회귀모형의 오른쪽에 나타나기 때문입니다. 그런 통계 모형에서는 둘 다 공변량이라 불립니다. 이 책은 처치와 공변량이 인과추론에서 서로 다른 역할을 하므로 둘을 구별합니다.
+
+### 3.6.3 맺음말 (Final remarks)
+
+#### FRT는 이 책의 실험들을 넘어 작동합니다
+
+일반적인 실험에서는 $\boldsymbol{Z}$의 확률분포가 $n_1$개의 1과 $n_0$개의 0의 가능한 모든 순열 위에서 균등하지 않습니다. 그러나 그 분포는 **실험자가 완전히 알고 있습니다.** 그러므로 언제나 그 분포를 모의실험할 수 있고, 이는 다시 예리한 귀무가설 아래에서 어떤 검정통계량의 분포든 함축합니다. 유한 표본에서 정확한 $p$-값은 식 (3.2)에서 나옵니다.
+
+분포가 균등하지 않을 때는 식 (3.2)의 단순 평균 $M^{-1}\sum_{m}$을 각 배정의 확률로 가중한 합 $\sum_{m} \textup{pr}(\boldsymbol{Z} = \boldsymbol{z}^m)\, I\{\cdot\}$으로 바꿔 읽으면 됩니다(이 포스트의 보충).
+
+저자는 이후 장들에서 다른 실험들을 다루며, FRT가 이 책에서 다루는 특정 실험들을 넘어서도 작동한다는 점을 강조합니다.
+
+#### 검정통계량의 선택과 검정력
+
+FRT는 어떤 검정통계량으로도 작동합니다. 그러나 이것이 데이터 분석에서 검정통계량을 어떻게 고를지라는 실제적 질문에 답해 주지는 **않습니다.** 원문은 이 문장을 "this does answer"로 적었지만, 앞뒤 맥락상 "does not answer"의 뜻으로 읽어야 합니다(이 포스트의 안내).
+
+* 예리한 귀무가설에 비추어 놀라운 결과를 찾는 것이 목표라면, **대립가설 아래에서 높은 검정력(power)**을 내는 검정통계량을 고르는 것이 바람직합니다.
+* 일반적으로 검정력은 대립가설에 달려 있으므로, 어떤 검정통계량도 검정력 면에서 다른 모든 통계량을 압도할 수 없습니다.
+* 3.3절의 네 검정통계량은 서로 다른 대립가설에서 동기부여되었습니다. 예를 들어 $\hat{\tau}$와 $t$는 평균 처치효과(average treatment effect)가 $0$이 아닌 대립가설에서, $W$는 이상치가 있는 상수 인과효과의 대립가설에서 동기부여되었습니다.
+* **작업 대립가설(working alternative hypothesis)**을 지정하면 검정통계량을 만드는 데 흔히 도움이 됩니다. 다만 FRT의 타당성을 보장하기 위해 그 가설이 정확할 필요는 없습니다.
+* 문제 3.6과 3.7은 작업 대립가설이나 통계 모형으로 검정통계량을 만드는 아이디어를 보여 줍니다.
+
+## 3.7 연습문제 (Homework Problems)
+
+### 문제 3.1 $p_{\textup{FRT}}$의 정확성 (Exactness of $p_{\textup{FRT}}$)
+
+식 (3.2)를 증명하십시오.
+
+원문은 "Prove (3.2)"라고 적었지만, 식 (3.2)는 $p_{\textup{FRT}}$의 정의이고 문제 제목과 원서 각주 2가 가리키는 정확성 성질은 식 (3.3)이므로, 식 (3.3)을 증명하라는 뜻으로 읽어야 합니다(이 포스트의 안내).
+
+::: {.callout-tip}
+## 단서 (이 포스트의 보충)
+
+$H_{0\textup{F}}$ 아래에서 $\boldsymbol{Y}$는 고정되어 있고 $\boldsymbol{Z}$는 $\{\boldsymbol{z}^1, \ldots, \boldsymbol{z}^M\}$ 위에서 균등합니다. 생존함수를 다음과 같이 두면 $G$는 비증가함수이고 $p_{\textup{FRT}} = G(T)$입니다.
+
+::: {.overflow-auto}
+
+$$
+G(t) = M^{-1}\sum_{m=1}^{M} I\{T(\boldsymbol{z}^m, \boldsymbol{Y}) \geq t\} = \textup{pr}(T \geq t)
+$$
+
+:::
+
+* $u$를 고정하고, $T$가 가질 수 있는 (유한 개의) 값 가운데 $G(t) \leq u$인 것들의 집합을 $A$라 합시다. $A$가 비어 있으면 $\textup{pr}(p_{\textup{FRT}} \leq u) = 0 \leq u$입니다.
+* $A$가 비어 있지 않으면 그 최솟값을 $t^*$라 합니다. $T$의 가능한 값 $t$에 대해, $t \geq t^*$이면 $G(t) \leq G(t^*) \leq u$이고, $t < t^*$이면 최솟값의 정의에 따라 $G(t) > u$입니다. 따라서 $\{G(T) \leq u\} = \{T \geq t^*\}$입니다.
+
+그러므로 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\textup{pr}(p_{\textup{FRT}} \leq u) = \textup{pr}(T \geq t^*) = G(t^*) \leq u.
+$$
+
+:::
+:::
+
+### 문제 3.2 $\hat{p}_{\textup{FRT}}$의 몬테카를로 오차 (Monte Carlo error of $\hat{p}_{\textup{FRT}}$)
+
+데이터가 주어지면 $p_{\textup{FRT}}$는 고정된 수이지만, 식 (3.4)의 몬테카를로 추정량 $\hat{p}_{\textup{FRT}}$는 확률적입니다. 다음을 보이십시오.
+
+::: {.overflow-auto}
+
+$$
+E_{\textup{mc}}(\hat{p}_{\textup{FRT}}) = p_{\textup{FRT}} \quad \text{and} \quad \textup{var}_{\textup{mc}}(\hat{p}_{\textup{FRT}}) \leq \frac{1}{4R},
+$$
+
+:::
+
+여기서 첨자 "mc"는 몬테카를로에서 오는 무작위성을 뜻합니다. 곧 $\boldsymbol{z}^r$들이 $\boldsymbol{Z}$의 가능한 모든 값에서 독립적으로 뽑은 $R$개의 무작위 추출이므로 $\hat{p}_{\textup{FRT}}$가 확률적이라는 뜻입니다.
+
+참고: $\boldsymbol{Z}$가 확률적이므로 $p_{\textup{FRT}}$도 확률적입니다. 그러나 이 문제에서는 데이터를 조건으로 두므로 $p_{\textup{FRT}}$가 고정된 수가 됩니다. $\hat{p}_{\textup{FRT}}$는 $\boldsymbol{z}^r$들이 $\boldsymbol{Z}$의 무작위 순열이기 때문에 확률적입니다.
+
+문제 3.2는 $\hat{p}_{\textup{FRT}}$가 몬테카를로 무작위성에 대해 $p_{\textup{FRT}}$의 불편 추정량이라는 것을 보이고 $\hat{p}_{\textup{FRT}}$의 분산에 상한을 줍니다. Luo et al.(2021, Theorem 2)은 몬테카를로 오차에 대한 더 정교한 상한을 줍니다.
+
+### 문제 3.3 유한 표본에서 타당한 $p_{\textup{FRT}}$의 몬테카를로 근사 (A finite-sample valid Monte Carlo approximation of $p_{\textup{FRT}}$)
+
+$\hat{p}_{\textup{FRT}}$는 $p_{\textup{FRT}}$의 불편 추정량이지만, 유한한 $R$에서는 몬테카를로 오차 때문에 모든 $u \in (0, 1)$에 대해 $\textup{pr}(\hat{p}_{\textup{FRT}} \leq u) \leq u$라는 의미의 **타당한 $p$-값이 아닐 수 있습니다.** 다음과 같이 수정한 몬테카를로 근사는 타당합니다. Phipson and Smyth(2010)가 순열 검정에서 이 기법을 지적했습니다. 다음을 정의합니다.
+
+::: {.overflow-auto}
+
+$$
+\tilde{p}_{\textup{FRT}} = \frac{1 + \sum_{r=1}^{R} I\{T(\boldsymbol{z}^r, \boldsymbol{Y}) \geq T(\boldsymbol{Z}, \boldsymbol{Y})\}}{1 + R}
+$$
+
+:::
+
+여기서 $\boldsymbol{z}^r$들은 $\boldsymbol{Z}$의 $R$개 무작위 순열입니다. 임의의 $R$에 대해 몬테카를로 근사 $\tilde{p}_{\textup{FRT}}$가 모든 $u \in (0, 1)$에 대해 $\textup{pr}(\tilde{p}_{\textup{FRT}} \leq u) \leq u$라는 의미에서 언제나 **유한 표본에서 타당한 $p$-값**임을 보이십시오.
+
+힌트: 문제 3.3의 주장을 증명하는 데 다음 두 가지 기본 확률 결과를 쓸 수 있습니다.
+
+* 첫째, $p_1 \geq p_2$인 두 이항 확률변수 $X_1 \sim \textup{Binomial}(R, p_1)$과 $X_2 \sim \textup{Binomial}(R, p_2)$에 대해, 모든 $x$에서 $\textup{pr}(X_1 \leq x) \leq \textup{pr}(X_2 \leq x)$입니다.
+* 둘째, $p \sim \textup{Uniform}(0, 1)$이고 $X \mid p \sim \textup{Binomial}(R, p)$이면, 주변적으로 $X$는 $\{0, 1, \ldots, R\}$ 위의 균등 확률변수입니다.
+
+::: {.callout-tip}
+## 단서 (이 포스트의 보충)
+
+$X = \sum_{r=1}^R I\{T(\boldsymbol{z}^r, \boldsymbol{Y}) \geq T(\boldsymbol{Z}, \boldsymbol{Y})\}$라 합시다. $\boldsymbol{z}^r$들은 $\boldsymbol{Z}$의 가능한 모든 값 위에서 균등하게 독립적으로 뽑히므로, 데이터가 주어졌을 때 각 지시함수는 식 (3.2)에 따라 성공 확률이 $p_{\textup{FRT}}$인 베르누이 확률변수이고 $X \sim \textup{Binomial}(R, p_{\textup{FRT}})$입니다. 또 $\tilde{p}_{\textup{FRT}} \leq u$는 $X \leq x$ ($x = u(1 + R) - 1$)와 같습니다.
+
+* 첫째 사실에 따라 $g(p) = \textup{pr}\{\textup{Binomial}(R, p) \leq x\}$는 $p$의 비증가함수입니다.
+* 식 (3.3)은 $p_{\textup{FRT}}$가 $U \sim \textup{Uniform}(0, 1)$보다 확률적으로 작지 않다(stochastically no smaller)는 뜻이므로, 비증가함수 $g$에 대해 $E\{g(p_{\textup{FRT}})\} \leq E\{g(U)\}$입니다.
+* 둘째 사실에 따라 $E\{g(U)\}$는 $\{0, 1, \ldots, R\}$ 위의 균등 확률변수가 $x$ 이하일 확률이므로, $x \geq 0$이면 그 확률이 $(\lfloor x \rfloor + 1)/(R + 1)$이고 이는 $(x + 1)/(R + 1) = u$ 이하이며, $x < 0$이면 $0$입니다.
+
+따라서 $\textup{pr}(\tilde{p}_{\textup{FRT}} \leq u) = E\{g(p_{\textup{FRT}})\} \leq u$입니다.
+:::
+
+### 문제 3.4 Fisher의 정확 검정 (Fisher's exact test)
+
+이진 결과를 갖는 CRE를 생각하고, 데이터가 다음 2×2 표로 요약된다고 합시다.
+
+::: {.table-responsive}
+
+|         | $Y = 1$    | $Y = 0$    | 합계    |
+|:--------|:----------:|:----------:|:-------:|
+| $Z = 1$ | $n_{11}$   | $n_{10}$   | $n_1$   |
+| $Z = 0$ | $n_{01}$   | $n_{00}$   | $n_0$   |
+
+:::
+
+$H_{0\textup{F}}$ 아래에서 어떤 검정통계량이든 $n_{11}$과 그 밖의 무작위가 아닌 고정 상수들의 함수이고, $n_{11}$의 정확한 분포가 **초기하분포(Hypergeometric)**임을 보이십시오. 초기하분포의 모수를 명시하십시오.
+
+참고: Barnard(1947)와 Ding and Dasgupta(2016)는 이진 결과를 갖는 CRE에서 Fisher의 정확 검정(부록 A1.3.1절에서 복습)과 FRT가 동치임을 지적했습니다.
+
+::: {.callout-tip}
+## 단서 (이 포스트의 보충)
+
+$H_{0\textup{F}}$ 아래에서 $\boldsymbol{Y}$가 고정되므로 $n_{\cdot 1} = n_{11} + n_{01} = \sum_{i=1}^n Y_i$가 고정되고, $n_1$, $n_0$은 설계로 고정됩니다. 그러면 $n_{10} = n_1 - n_{11}$, $n_{01} = n_{\cdot 1} - n_{11}$, $n_{00} = n_0 - n_{\cdot 1} + n_{11}$이므로 표의 네 칸이 모두 $n_{11}$과 고정된 주변합으로 정해지고, 표로 계산하는 통계량은 $n_{11}$의 함수입니다. $n_{11} = \sum_{i=1}^n Z_i Y_i$는 $Y_i = 1$인 단위 $n_{\cdot 1}$개를 포함한 $n$개 단위에서 처치군 $n_1$개를 비복원으로 뽑았을 때 그 안에 든 $Y_i = 1$ 단위의 수이므로, 모집단 크기 $n$, 성공 개수 $n_{\cdot 1}$, 추출 개수 $n_1$의 초기하분포를 따릅니다.
+
+::: {.overflow-auto}
+
+$$
+\textup{pr}(n_{11} = k) = \binom{n_{\cdot 1}}{k} \binom{n - n_{\cdot 1}}{n_1 - k} \Big/ \binom{n}{n_1}.
+$$
+
+:::
+:::
+
+### 문제 3.5 차 맛보는 숙녀에 대한 추가 계산 (More details for lady tasting tea)
+
+3.5.2절을 떠올려 보십시오. $k = 0, 1, 2, 3, 4$에 대해 $\textup{pr}(X = k)$를 계산하십시오.
+
+### 문제 3.6 공변량을 조정한 FRT (Covariate-adjusted FRT)
+
+이 문제는 3.6.2절을 더 자세히 다룹니다.
+
+3.4절은 FRT로 LaLonde 실험 데이터를 재분석했습니다. R 코드 `FRTLalonde.R`은 네 검정통계량으로 FRT를 구현했습니다. 추가 공변량이 있으면 FRT는 적어도 다음 두 전략으로 더 일반화될 수 있습니다. 잠재적 결과 틀 아래에서 모든 잠재적 결과와 공변량은 고정된 수입니다.
+
+* **첫째**, 선형회귀의 잔차에 기반한 검정통계량을 쓸 수 있습니다. 결과를 공변량에 선형회귀하여 잔차를 얻습니다(곧 잔차를 의사(pseudo) "결과"로 취급합니다). 그런 다음 잔차를 바탕으로 네 검정통계량을 정의합니다. 이 네 새 검정통계량으로 FRT를 수행하고, 해당 $p$-값들을 보고하십시오.
+* **둘째**, 결과를 처치와 공변량에 선형회귀했을 때의 처치 계수를 검정통계량으로 정의할 수 있습니다. 이 검정통계량으로 FRT를 수행하고, 해당 $p$-값을 보고하십시오.
+
+위 두 전략에서 나온 다섯 개의 $p$-값은 왜 유한 표본에서 정확합니까? 정당화하십시오.
+
+### 문제 3.7 일반화 선형모형을 쓰는 FRT (FRT with a generalized linear model)
+
+문제 3.6과 같은 데이터셋을 쓰되, 결과를 `re78`이 양수인지를 나타내는 이진 지시변수로 바꾸십시오. 결과를 처치와 공변량에 로지스틱 회귀(logistic regression)하십시오. 처치 계수는 유의합니까? $p$-값은 얼마입니까? 처치 계수를 검정통계량으로 하는 FRT의 $p$-값을 계산하십시오.
+
+### 문제 3.8 대수적 세부 사항 (An algebraic detail)
+
+식 (3.7)을 확인하십시오.
+
+### 문제 3.9 추천 읽을거리 (Recommended reading)
+
+Bind and Rubin(2020)은 복잡한 실험을 분석할 때 $p$-값을 쓰고 그에 대응하는 무작위화 분포를 함께 보여 줄 것을 주장하는 최근의 한 논문입니다.
+
+## 정리하며 (Closing Remarks)
+
+이 장의 논리 사슬을 표 하나로 요약하면 다음과 같습니다.
+
+::: {.table-responsive}
+
+| 단계 | 내용 | 근거 |
+|:------|:----------------------|:-------|
+| **① 설계** | CRE는 $n_1$개의 1과 $n_0$개의 0을 갖는 $\binom{n}{n_1}$가지 배정 각각을 같은 확률로 고르며, 잠재적 결과를 고정된 것으로 보거나 조건으로 둡니다. Fisher는 무작위화가 평균적으로 비교 가능한 집단을 만들고 통계적 추론의 합리적 근거가 된다고 보았습니다 | 3.1절, Definition 3.1 |
+| **② 예리한 귀무가설** | $H_{0\textup{F}}$ 아래에서는 관측 결과로 모든 잠재적 결과가 정해지므로, 검정통계량 $T(\boldsymbol{Z}, \boldsymbol{Y})$의 유일한 무작위 요소가 처치 벡터이고, 그 분포인 무작위화 분포가 설계로 알려집니다 | 3.2절, 식 (3.1) |
+| **③ Fisher의 $p$-값** | 큰 값이 더 극단적인 통계량이라면 무작위화 분포에서 관측값 이상인 비율 $p_{\textup{FRT}}$가 Fisher의 $p$-값이며, 어떤 검정통계량과 결과 생성 과정에서도 $H_{0\textup{F}}$ 아래 유한 표본에서 정확합니다. $M$이 너무 크면 흔히 무작위 순열로 몬테카를로 근사를 하며, 그래서 CRE의 맥락에서는 때때로 순열 검정이라고도 부릅니다 | 식 (3.2)–(3.4), Figure 3.1 |
+| **④ 검정통계량의 선택** | 이 정확성이 검정통계량을 아무렇게나 고르는 것을 부추겨서는 안 되며, $H_{0\textup{F}}$가 깨질 수 있는 방식에 대한 정보를 주는 통계량을 골라야 합니다. 평균 차이 $\hat{\tau}$, 스튜던트화 통계량 $t$, Wilcoxon 순위합 $W$, Kolmogorov–Smirnov 통계량 $D$가 표준적 선택이며, 앞의 셋은 $H_{0\textup{F}}$ 아래 유한 모집단 중심극한정리로 점근 정규성을 얻습니다. $H_{0\textup{F}}$ 아래에서 $\hat{\tau}$의 근사 $p$-값은 등분산 $t$-검정의 $p$-값과 가깝고, $\tau$가 $0$이 아닌 대립가설 아래에서는 FRT의 검정력이 $t$-검정보다 낮아질 수 있습니다. $t$를 쓰는 FRT는 이분산성에 더 강건하고(8장), $W$는 꼬리가 두꺼운 데이터의 이상치에 강건합니다 | 3.3절, 예 3.1–3.4, 식 (3.5)–(3.8) |
+| **⑤ $t$-검정의 정당화** | FRT는 정규성 가정 없이도, 유한 모집단 중심극한정리가 성립하는 한 전통적 $t$-검정을 정당화하며, 그 정리를 믿지 않더라도 같은 통계량으로 정확한 $p$-값을 얻을 수 있습니다 | 3.3절 |
+| **⑥ LaLonde 실험** | 네 통계량의 단측 FRT $p$-값(몬테카를로 근사)은 $0.002$, $0.002$, $0.006$, $0.040$, 점근 $p$-값은 $0.005$, $0.008$, $0.011$, $0.046$으로 모두 $0.05$보다 작았습니다. 두 묶음의 차이는 점근 근사와 `t.test` · `wilcox.test`의 기본 양측 검정 때문이며, 결과 분포가 정규와 멀어도 처음 세 통계량의 정규 근사는 꽤 잘 작동했습니다 | 3.4절, Figure 3.2–3.3 |
+| **⑦ 역사와 원칙** | Lind의 괴혈병 실험($1/66 \approx 0.015$)과 차 맛보는 숙녀($1/70 \approx 0.014$)의 $p_{\textup{FRT}}$는 실험의 무작위화로 정당화되며, 이는 Fisher의 첫째 원칙인 무작위화를 부각합니다. 두 실험은 어떤 의미에서 통계적으로 의미 있는 결과를 낼 수 있는 가장 작은 실험이어서, 더 작았다면 가장 작은 $p$-값이 $1/6$, $1/20$이 되어 $0.05$ 수준에서 기각할 수 없었습니다. 이는 둘째 원칙인 반복을 부각하며, 셋째 원칙인 블록화는 5장에서 다룹니다 | 3.5절 |
+| **⑧ 확장** | FRT의 논리는 다른 예리한 귀무가설 $H_0(\boldsymbol{\tau})$, $H_0(c)$에도 작동하고, 쌍대성으로 평균 인과효과의 신뢰집합을 얻을 수 있습니다. 다만 $H_0(\boldsymbol{\tau})$는 가능한 $\boldsymbol{\tau}$가 매우 많아 일반적인 비유계 결과에서는 흔히 계산상 불가능하고, $H_0(c)$는 계산은 가능하지만 상수 효과 가정이 너무 강하다는 비판을 흔히 받습니다. 검정통계량은 공변량을 포함할 수 있고, 배정 분포가 균등하지 않아도 실험자가 그 분포를 알므로 FRT가 작동합니다. 어떤 검정통계량도 검정력 면에서 다른 모든 통계량을 압도할 수는 없으며, 작업 대립가설을 지정하면 검정통계량을 만드는 데 흔히 도움이 되지만 그 가설이 정확할 필요는 없습니다 | 3.6절 |
+
+:::

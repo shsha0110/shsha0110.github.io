@@ -1,6 +1,6 @@
 ---
 title: "Chapter 07. Causal Inference via Directed Acyclical Graphs and Nonlinear Structural Equation Models"
-description: "선형성 가정을 버린 비모수 구조방정식 모형(ASEM)과 방향성 비순환 그래프(DAG)로 인과추론을 하는 법을 정리합니다. 401(k) 예에서 DAG를 마르코프 모형과 구조방정식 모형으로 읽고, fix 개입이 만드는 반사실 DAG(SWIG)에서 d-분리로 조건부 무시가능성을 이끌어 내는 법과 사실 DAG의 뒷문 기준을 비교하며, d-분리가 조건부 독립을 함의한다는 전역 마르코프 성질의 증명과 충실성 · 인과 발견의 한계까지 다룹니다."
+description: "선형성 가정을 버린 비모수 비순환 구조방정식 모형(ASEM)과 방향성 비순환 그래프(DAG)로 인과추론을 하는 법을 정리하고, 401(k) 예에서 DAG를 마르코프 모형과 구조방정식 모형으로 읽고, fix 개입이 만드는 반사실 DAG(SWIG)에서 d-분리로 조건부 무시가능성을 이끌어 내는 법과 사실 DAG의 뒷문 기준을 비교하며, d-분리가 조건부 독립을 함의한다는 전역 마르코프 성질의 증명과 충실성 · 인과 발견의 한계까지 다룹니다."
 author: "유성현"
 categories: [Causal Inference]
 aliases:
@@ -14,7 +14,7 @@ format:
 order: 7
 ---
 
-> 본 포스트는 MIT의 **Victor Chernozhukov**, Chicago Booth의 **Christian Hansen**, Cornell University의 **Nathan Kallus**, Hamburg University의 **Martin Spindler**, Stanford University의 **Vasilis Syrgkanis**가 함께 쓴 *Applied Causal Inference Powered by ML and AI* (Online, Version 0.1.2, 2026년 3월 22일판; https://causalml-book.org/) Chapter 7 *Causal Inference via Directed Acyclical Graphs and Nonlinear Structural Equation Models* (원서 172–199쪽, 장 끝 참고문헌 198–199쪽 포함)를 바탕으로 재구성한 것입니다. 절 번호와 정의 · 정리 · 보조정리 · 예 · 비고 · 식 · 그림 번호는 원문을 따르고, 원서 여백의 각주는 해당 자리에 "원서 각주 N"으로 밝혀 옮겼으며, 원문이 번호로 인용한 문헌은 장 끝 참고문헌을 찾아 저자와 연도로 적었습니다. 원문의 정의 · 정리 상자는 콜아웃으로 옮겼고, 한 절에 상자가 많은 7.3절에서는 이어지는 상자 몇 개를 한 콜아웃에 묶었습니다. 원문에 없는 유도와 설명은 "(이 포스트의 보충)", 원문을 읽는 법에 대한 안내는 "(이 포스트의 안내)"로 표시했습니다.
+> 본 포스트는 MIT의 **Victor Chernozhukov**, Chicago Booth의 **Christian Hansen**, Cornell University의 **Nathan Kallus**, Hamburg University의 **Martin Spindler**, Stanford University의 **Vasilis Syrgkanis**가 함께 쓴 *Applied Causal Inference Powered by ML and AI* (Online, Version 0.1.2, 2026년 3월 22일판; https://causalml-book.org/) Chapter 7 *Causal Inference via Directed Acyclical Graphs and Nonlinear Structural Equation Models* (원서 172–199쪽, 장 끝 참고문헌 198–199쪽 포함)를 바탕으로 재구성한 것입니다. 절 번호와 정의 · 정리 · 보조정리 · 예 · 비고 · 식 · 그림 번호는 원문을 따르고, 원서 여백의 각주는 해당 자리에 "원서 각주 N"으로 밝혀 옮겼으며, 원문이 번호로 인용한 문헌은 장 끝 참고문헌을 찾아 저자와 연도로 적었습니다. 원문의 정의 · 정리 · 보조정리 상자와 7.B절의 테두리 상자(전역 마르코프 성질)는 콜아웃으로 옮겼고, 한 절에 상자가 많은 7.3절에서는 이어지는 상자 몇 개를 한 콜아웃에 묶었으며, 7.4절의 테두리 상자(SWIG에서의 d-분리를 설명하는 상자)는 본문으로 옮겼습니다. 원문에 없는 유도와 설명은 "(이 포스트의 보충)", 원문을 읽는 법에 대한 안내는 "(이 포스트의 안내)"로 표시했습니다.
 
 ## 한 줄 요약 (TL;DR)
 
@@ -80,7 +80,7 @@ SEM은 변수를 생성하는 재귀적 방정식 체계를 정의합니다. 이
 
 현대 SEM과 인과적 방향성 비순환 그래프(DAG) 뒤에 있는 주요 아이디어를 배우는 가장 좋은 방법은 구체적인 예를 끝까지 따라가 보는 것입니다.
 
-### 401(k) 적격성이 금융 자산에 주는 영향 (The Impact of 401(k) Eligibility on Financial Wealth)
+### 401(k) 적격성이 금융자산에 주는 영향 (The Impact of 401(k) Eligibility on Financial Wealth)
 
 401(k)는 노동자가 임금의 일부를(흔히 세전으로) 투자 계좌에 적립할 수 있게 해 주는 미국의 고용주 후원 퇴직 연금 제도이며, 때로는 고용주가 적립금에 맞춰 대응 기여를 해 줍니다. Figure 7.1은 이 문제에 대한 가능한 인과 다이어그램 하나를 보여 줍니다.
 
@@ -258,7 +258,7 @@ $$
 
 빠뜨린 기업 특성 $F$는 잠재적 결과와 처치 $D$ 사이에 의존을 만들어, $X$는 통제하지만 $F$는 통제하지 않는 연구에 문제가 됩니다.
 
-* 원서 각주 5: 이런 경우에도 누락 변수 편향을 연구하고 그 범위를 제한할 수는 있습니다. 이후 장들과 Chernozhukov, Cinelli, Newey, Sharma, Syrgkanis (2023)를 보십시오.
+* 원서 각주 5: 이런 경우에도 생략 변수 편향을 연구하고 그 범위를 제한할 수는 있습니다. 이후 장들과 Chernozhukov, Cinelli, Newey, Sharma, Syrgkanis (2023)를 보십시오.
 * **(이 포스트의 보충)** 이유는 $F$가 $D$와 $Y(d)$ 모두의 원인이라는 데 있습니다. $X$를 고정해도 $F$는 $D = f_D(F, X, \epsilon_D)$와 $M(d) = f_M(d, F, X, \epsilon_M)$에 함께 들어가므로, $D$를 알면 $F$에 대한 정보가 생기고 이것이 $M(d)$를 거쳐 $Y(d)$에 대한 정보가 됩니다.
 
 **d-분리 (그래프) 논증 (D-Separation (Graphical) Argument).** 반사실 DAG에서 $Y(d)$는 $M(d)$, $X$, 고정 노드 $d$에서 입력을 받습니다.
@@ -274,7 +274,7 @@ $$
 * d-분리와 조건부 독립 사이의 동등성에 따라 $Y(d) \perp\!\!\!\perp D \mid F, X$라고 결론 내립니다.
 * 원서 각주 7: d-분리와 조건부 독립의 동등성을 **전역 마르코프 성질(Global Markov property)**이라 하며, DAG 이론의 근본적 결과입니다.
 * **(이 포스트의 안내)** 원문 본문과 각주 7은 "동등성"이라고 쓰지만, 전역 마르코프 성질은 한 방향, 곧 d-분리가 조건부 독립을 함의한다는 것뿐입니다(Theorem 7.3.2). 역은 일반적으로 성립하지 않으며(7.C절의 충실성), 여기서 결론을 내리는 데도 이 한 방향만 쓰입니다.
-* **(이 포스트의 안내)** 그림 7.1 · 7.2와 SEM에서 $D$의 부모는 $F$와 $X$뿐이며, $U$는 $F$와 $X$를 거쳐서만 $D$에 영향을 줍니다. 또 위 세 경로는 원문이 밝히듯 예이며, $D \leftarrow X \rightarrow M(d) \rightarrow Y(d)$처럼 다른 경로도 있지만 모두 $D$ 바로 옆에서 $F$나 $X$를 지나므로 같은 방식으로 막힙니다. networkx의 d-분리 함수로 이 SWIG를 점검하면 $\{F, X\}$는 $D$와 $Y(d)$를 d-분리하지만 $\{X\}$, $\{F\}$, $\{U, X\}$는 그렇지 않습니다.
+* **(이 포스트의 안내)** Figures 7.1–7.2와 SEM에서 $D$의 부모는 $F$와 $X$뿐이며, $U$는 $F$와 $X$를 거쳐서만 $D$에 영향을 줍니다. 또 위 세 경로는 원문이 밝히듯 예이며, $D \leftarrow X \rightarrow M(d) \rightarrow Y(d)$처럼 다른 경로도 있지만 모두 $D$ 바로 옆에서 $F$나 $X$를 지나므로 같은 방식으로 막힙니다. networkx의 d-분리 함수로 이 SWIG를 점검하면 $\{F, X\}$는 $D$와 $Y(d)$를 d-분리하지만 $\{X\}$, $\{F\}$, $\{U, X\}$는 그렇지 않습니다.
 
 **뒷문 차단 (그래프) 논증 (Backdoor Blocking (Graphical) Argument).** $D$가 $Y$에 주는 평균 인과효과를 식별하는 또 다른 접근은 반사실 DAG 대신 원래 DAG를 씁니다. 다만 이 원리는 사실 J. Pearl(Pearl 1995)이 위에서 말한 형태의 반사실 DAG에서 이끌어 낸 것이라는 점을 짚어 둡니다.
 
@@ -406,7 +406,7 @@ $$
 
 여기서 함수 $\{f_j\}$를 그 계수 벡터와 동일시합니다. 선형 ASEM에서는 독립 오차라는 요구를 무상관 오차로 완화할 수 있습니다.
 
-**Definition 7.3.5 (구조적/잠재적 반응 과정, Structural /Potential Response Processes)** $\mathsf{G} = (V, E)$에 대응하는 ASEM의 구조적 잠재 반응 과정은
+**Definition 7.3.5 (구조적/잠재적 반응 과정, Structural /Potential Response Processes)** $\mathsf{G} = (V, E)$에 대응하는 ASEM의 구조적 잠재적 반응 과정은
 
 ::: {.overflow-auto}
 
@@ -825,6 +825,8 @@ J. Pearl이 기념비적인 Biometrika 논문(Pearl 1995)에서 개척한 틀을
 | **Notebook 7.7.2 (DAGs II)** | R 패키지 "dosearch"로 Pearl의 예(Figure 7.7)를 분석합니다. 이 패키지는 인과 질의에 대한 식별 답을 자동으로 찾아 주며, 다른 자료원, 표본 선택, 표준 틀에서 벗어나는 다른 경우 아래에서도 이런 질의에 답할 수 있게 해 줍니다. Python 노트북은 R의 "dosearch" 패키지를 Python으로 불러와 같은 일을 합니다. | [R: Dosearch](https://colab.research.google.com/github/CausalAIBook/MetricsMLNotebooks/blob/main/CM3/r-dosearch.irnb) · [Python: Dosearch](https://colab.research.google.com/github/CausalAIBook/MetricsMLNotebooks/blob/main/CM3/python-dosearch.ipynb) |
 
 :::
+
+* **(이 포스트의 안내)** Notebook 7.7.1이 말하는 "다음 장의 분석"은 이 판에서 바로 다음 장인 8장(비선형 회귀)이 아니라, 같은 두 노트북을 Notebook 11.4.1로 다시 싣는 11장의 보정 집합 분석으로 읽으면 됩니다.
 
 ---
 

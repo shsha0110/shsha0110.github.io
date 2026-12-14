@@ -1,0 +1,963 @@
+---
+title: "Chapter 23. An Econometric Perspective"
+description: "도구변수를 선형회귀에 기반한 전통적 계량경제학 관점에서 다시 보는 장으로, OLS의 사영 관점과 데이터 생성 모형 관점을 구분해 내생적 회귀변수를 정의하고, 선형 도구변수 모형에서 정확 식별일 때의 적률 추정량(이진 도구변수 · 이진 처치이면 21장의 식별 공식과 같아 CACE를 회복함)과 과대식별일 때의 2단계 최소제곱 · 강건 분산 추정량을 유도한 뒤, 도구변수 하나 · 내생적 처치 하나인 경우의 간접 최소제곱과의 수치적 동치, 약한 도구변수에 더 강건한 검정 뒤집기 신뢰구간, Card(1993) 데이터 재분석을 다룹니다."
+author: "유성현"
+categories: [Causal Inference]
+aliases:
+  - "../../../../Causal/book/A First Course in Causal Inference/23.An Econometric Perspective/index.html"
+  - "../../../book/A First Course in Causal Inference/23.An Econometric Perspective/index.html"
+format:
+  html:
+    toc: true
+    number-sections: false
+    code-fold: show
+    math: true
+order: 23
+---
+
+> 본 포스트는 **Peng Ding**의 *A First Course in Causal Inference* (arXiv:2305.18793v1 [stat.ME], 2023; 저자가 University of California, Berkeley에서 맡아 온 "Causal Inference" 강의의 노트) Chapter 23 *An Econometric Perspective* (원서 279–292쪽, PDF 297–310쪽)를 바탕으로 재구성한 것입니다. 이 장은 Part V *Instrumental variables*(도구변수)의 셋째 장입니다. 절 · 식 · 정의 · 정리 · 예 · 그림 번호와 연습문제 번호는 원문을 따르며, 이 장에는 원서 각주가 없습니다. 23.3절의 번호 없는 인과 그래프는 번호를 붙이지 않고 "23.3절의 인과 그래프"로 불렀습니다. R 코드는 프롬프트 기호(`>`, `+`)를 떼어 실행 가능한 형태로 옮기고 출력은 바로 아래에 따로 보였으며, 한국어 주석은 이 포스트가 덧붙인 것입니다(원문의 주석은 `## Card Data`와 `## correct se by changing the residuals` 둘). 유효한 도구변수의 세 조건과 21장 가정의 대응, 예 23.2의 세 이유와 세 조건의 대응, 모집단 OLS 계수의 유도와 OLS가 일치적이거나 일치적이지 않은 이유, 절편이 있을 때 식 (23.3)이 무상관 조건이 되는 이유, 스칼라 경우의 공분산 계산과 이진 $Z$의 회귀계수가 평균의 차이인 이유, 식 (23.6)–(23.9)의 중간 단계와 TSLS 일치성의 확률극한, 두 잔차의 차이, 23.6절과 정확 식별의 연결, 축약형 오차 조건과 비 공식의 근거, 약한 도구변수에서 비 공식이 불안정한 이유, 검정 뒤집기 신뢰구간의 논리, Card 데이터 코드 읽기와 Figure 23.3의 봉우리 · 구간 비대칭 수치, 문제 23.1–23.3의 단서는 이 포스트가 덧붙인 보충이고, Figure 23.2 (b)의 부제를 읽는 법, 23.5절의 "$X$"가 $D$의 오식이라는 것, 정리 21.1과 따름정리 21.1의 관계, $\check{D}_i$의 뜻, $z_\alpha$와 R 코드의 1.96, Card 데이터의 공변량 설명과 코드의 차이, `hccm`의 기본 유형에 대한 설명은 이 포스트가 덧붙인 안내입니다.
+
+## 한 줄 요약 (TL;DR)
+
+> **"회귀변수가 내생적이면 보통최소제곱(OLS)은 일치적이지 않지만, 오차항과 상관이 없으면서 처치와는 상관된 도구변수 $Z$가 있으면 적률 조건 $E(\varepsilon Z) = 0$으로 선형 모형의 계수를 일치 추정할 수 있습니다."**
+>
+> 21 · 22장이 실험적 관점에서 도구변수를 다룬 데 이어, 이 장은 선형회귀에 기반한 전통적인 계량경제학 관점을 제시합니다. OLS를 사영으로 보면 $E(D\varepsilon) = 0$이 정의상 성립하지만, $Y = D^\top\beta + \varepsilon$을 참 데이터 생성 모형으로 보면 $E(D\varepsilon) \neq 0$일 수 있고(내생성), 이때 OLS 추정량은 일치적이지 않을 수 있습니다. 선형 도구변수 모형은 그 대신 $E(\varepsilon Z) = 0$을 요구하는데, 이 조건은 관측할 수 없는 $\varepsilon$을 포함하므로 일반적으로 검정할 수 없습니다. $Z$와 $D$의 차원이 같으면 적률 추정량 $\hat{\beta}_{\textup{IV}}$를 쓰고(이진 $Z$와 이진 $D$이면 21장의 식별 공식과 같아 잠재적 결과 틀 아래에서 CACE를 회복합니다), $Z$의 차원이 더 크면 2단계 최소제곱(TSLS)을 쓰며, 그 강건 분산은 2단계 OLS의 잔차가 아니라 $Y_i - \hat{\beta}_{\textup{TSLS}}^\top D_i$로 계산합니다. 도구변수 하나와 내생적 처치 하나가 있으면 TSLS는 축약형 계수의 비인 간접 최소제곱과 수치적으로 같아서 $\gamma_1$이 $0$에 가까운 약한 도구변수에서 유한 표본 성질이 나쁘다는 것이 분명해지고, 축약형으로 검정을 뒤집어 얻는 신뢰구간이 Wald형 신뢰구간보다 더 강건합니다. Card(1993) 데이터에서 TSLS는 점추정치 $0.132$와 95% 신뢰구간 $[0.026, 0.237]$을, 검정 뒤집기는 $[0.028, 0.282]$를 줍니다.
+
+## 23. 계량경제학의 관점에서 본 도구변수 (An Econometric Perspective)
+
+21장과 22장은 **실험적 관점(experimental perspective)**에서 도구변수(instrumental variable, IV) 방법을 논의했습니다. Figure 23.1은 그 논의 밑에 깔린 직관을 보여 줍니다.
+
+![Figure 23.1: 도구변수의 인과 다이어그램(Causal diagram for IV)입니다. 아래 줄에는 왼쪽부터 도구변수 $Z$, 실제로 받은 처치 $D$, 결과 $Y$가 놓이고, 위쪽에는 $D$와 $Y$ 사이의 교란변수 $U$가 있습니다. 화살표는 네 개로, 아래 줄의 가로 화살표 $Z \to D$와 $D \to Y$, 그리고 위에서 내려오는 $U \to D$와 $U \to Y$입니다. $Z$에서 $Y$로 곧바로 가는 화살표가 없으므로 $Z$는 $D$를 통해서만 $Y$에 영향을 주고, $Z$와 $U$를 잇는 화살표도 없으므로 $Z$는 교란변수 $U$와 독립입니다. $U$ 때문에 $D$와 $Y$의 단순 비교는 교란되지만, 이 그림의 가정을 만족하는 변수 $Z$를 찾아 $D$가 $Y$에 미치는 인과효과를 식별하려는 것이 이 장의 출발점입니다.](./images/figure01_causal_diagram_iv.png)
+
+**비순응이 있는 권장 설계(encouragement design with noncompliance)**에서는 $Z$가 무작위로 배정되므로, $Z$는 실제로 받은 처치 $D$와 결과 $Y$ 사이의 교란변수 $U$와 독립입니다.
+
+* 중요한 점은, 처치 배정 $Z$가 결과 $Y$에 **직접 효과를 전혀 갖지 않는다**는 것입니다.
+* $Z$는 실제로 받은 처치 $D$를 통해서만 결과 $Y$에 영향을 준다는 의미에서, $D$에 대한 **도구변수** 역할을 합니다.
+* 이 도구변수는 **실험자가 만들어 낸 것**입니다.
+
+그러나 많은 응용에서는 무작위화가 불가능합니다. 그렇다면 처치와 결과 사이에 **미측정 교란(unmeasured confounding)**이 있을 때 어떻게 인과추론을 할 수 있을까요? 계량경제학에서 나온 영리한 아이디어는 권장 설계의 상황을 흉내 내는 **자연 실험(natural experiments)**을 찾는 것입니다. 미측정 교란이 있을 때 $D$가 $Y$에 미치는 인과효과를 식별하기 위해, Figure 23.1의 다이어그램이 담은 가정을 만족하는 다른 변수 $Z$를 찾을 수 있습니다. 변수 $Z$는 다음 조건을 만족해야 합니다.
+
+::: {.callout-note}
+## 유효한 도구변수의 조건
+
+1. 미측정 교란과 독립이 되도록, **무작위화된 것에 가까워야** 합니다.
+2. **$D$의 분포를 바꿔야** 합니다.
+3. **결과 $Y$에 직접 영향을 주지 않아야** 합니다.
+
+이 조건이 모두 성립하면 $Z$는 **유효한 도구변수(valid IV)**입니다.
+:::
+
+21장의 용어로 보면, 조건 1은 무작위화(가정 21.1)에, 조건 3은 **배제 제약(exclusion restriction)**에 해당하고, 조건 2는 정리 21.1의 $\tau_D \neq 0$처럼 $Z$가 $D$를 실제로 움직여야 한다는 요구입니다(이 포스트의 보충).
+
+이 장은 도구변수에 대한 **전통적인 계량경제학 관점(traditional econometrics perspective)**을 제시하며, 이 관점은 **선형회귀(linear regression)**에 기반합니다. Imbens and Angrist(1994)와 Angrist et al.(1996)은 이 관점과 21 · 22장의 실험적 관점 사이의 연결을 분명히 밝혀 근본적인 기여를 했습니다. 저자는 예에서 시작해 더 많은 대수적 세부 사항으로 나아갑니다.
+
+## 23.1 도구변수를 쓴 연구의 예 (Examples of studies with IVs)
+
+인과추론을 위한 도구변수를 찾는 일은 **과학이라기보다 기술(art)**에 가깝습니다. 뒤 절들의 대수적 세부 사항은 통계학에서 가장 복잡한 축에 들지 않습니다. 그러나 실증 연구에서 도구변수를 찾는 일은 **근본적으로 어렵습니다**. 아래는 유명한 예 몇 가지입니다.
+
+### 예 23.1: 권장 설계
+
+권장 설계에서 $Z$는 무작위로 배정된 처치, $D$는 최종적으로 받은 처치, $Y$는 결과입니다. 21장에서 논의했듯이, Figure 23.1에 담긴 도구변수 가정은 **이중 눈가림 시험(double-blind trials)**에서 그럴듯합니다. 이것이 도구변수의 **이상적인 경우**입니다.
+
+### 예 23.2: 베트남 전쟁기의 징병 추첨
+
+Hearst et al.(1986)은 베트남 전쟁기 **징병 추첨(draft lottery)**에서 추첨 번호가 낮았던 남성들의 이후 사망률이 더 높았다고 보고하고, 이를 군 복무의 부정적 효과로 돌렸습니다. Angrist(1990)는 더 나아가 베트남 전쟁기 징병 추첨에서 추첨 번호가 낮았던 남성들의 이후 소득이 더 낮았다고 보고하고, 역시 이를 군 복무의 부정적 효과로 돌렸습니다. 이런 설명이 그럴듯한 이유는 다음과 같습니다.
+
+* 추첨 번호는 무작위로 생성되었습니다.
+* 추첨 번호가 낮은 남성은 군 복무를 할 가능성이 더 컸습니다.
+* 추첨 번호가 이후의 사망률이나 소득에 영향을 주었을 가능성은 낮습니다.
+
+곧 Figure 23.1이 그럴듯합니다. 세 이유는 차례로 앞의 세 조건(무작위화에 가까움, $D$의 분포를 바꿈, $Y$에 직접 영향 없음)에 대응합니다(이 포스트의 보충). Angrist et al.(1996)은 도구변수 틀로 이 데이터를 재분석했습니다. 여기서 추첨 번호가 도구변수, 군 복무가 처치, 사망률 또는 소득이 결과입니다.
+
+### 예 23.3: 출생 분기
+
+Angrist and Krueger(1991)는 **출생 분기(quarter of birth)**를 도구변수로 써서, 교육 연수(years of schooling)가 소득에 주는 수익을 연구했습니다. 출생 분기는 **유사 무작위화(pseudo randomization)**되어 있으므로 이 도구변수는 그럴듯합니다. 출생 분기가 교육 연수에 영향을 준 이유는 두 가지입니다.
+
+1. 대부분의 주가 학생이 여섯 살이 되는 역년(calendar year)에 입학하도록 요구했습니다.
+2. 의무교육법(compulsory schooling laws)은 대개 학생이 열여섯 번째 생일 전까지 학교에 남아 있도록 요구했습니다.
+
+더 중요하게는, 출생 분기가 소득에 직접 영향을 주지 않았다는 것이 그럴듯합니다.
+
+### 예 23.4: 형제자매의 성별 구성
+
+Angrist and Evans(1998)는 **형제자매의 성별 구성(sibling sex composition)**을 도구변수로 써서, 가족 규모가 어머니의 고용과 노동에 미치는 효과를 연구했습니다. 형제자매의 성별 구성은 유사 무작위화되어 있으므로 이 도구변수는 그럴듯합니다. 게다가 미국에서 같은 성별의 두 자녀를 둔 부모는 다른 성별의 두 자녀를 둔 부모보다 셋째 아이를 가질 가능성이 더 큽니다. 형제자매의 성별 구성이 어머니의 고용과 노동에 직접 영향을 주지 않는다는 것도 그럴듯합니다.
+
+### 예 23.5: 대학 근접성
+
+Card(1993)는 **대학 근접성(college proximity)**의 지역적 변이를 도구변수로 써서, 교육이 임금에 미치는 효과를 연구했습니다. 특히 $Z$는 대상자가 2년제 대학 근처에서 자랐는지, 4년제 대학 근처에서 자랐는지를 나타내는 가변수(dummy variables)를 담습니다. 이 연구는 고전적이지만, 도구변수의 예로는 **좋지 않은 예일 수도 있습니다**. 부모가 어디에 살지 고르는 것이 무작위가 아닐 수 있고, 더구나 대상자가 어디서 자랐는지가 이후의 임금에 중요할 수 있기 때문입니다.
+
+### 예 23.6: 멘델 무작위화
+
+Voight et al.(2012)은 **멘델 무작위화(Mendelian randomization)**에 기반해, 혈장 **고밀도 지단백(high-density lipoprotein, HDL) 콜레스테롤**이 심장마비 위험에 미치는 인과효과를 연구했습니다. 그들은 몇몇 **단일 염기 다형성(single-nucleotide polymorphisms, SNPs)**을 HDL의 유전적 도구변수로 썼습니다. 이 SNP들은 멘델의 두 번째 법칙(Mendel's second law)에 의해 HDL과 심장마비 사이의 미측정 교란변수에 대해 무작위이고, HDL을 통해서만 심장마비에 영향을 줍니다. 멘델 무작위화는 25장에서 더 자세히 다룹니다.
+
+## 23.2 보통최소제곱의 간단한 복습 (Brief Review of the Ordinary Least Squares)
+
+도구변수에 대한 계량경제학적 관점을 논의하기 전에, 먼저 통계학의 **보통최소제곱(ordinary least squares, OLS)**을 복습합니다(부록 A2 참조). 이는 통계학의 표준 주제입니다. 그러나 OLS에는 서로 다른 수학적 정식화가 있고, **어느 정식화를 택하느냐가 해석에 중요합니다.**
+
+### 첫째 관점: 사영
+
+첫째 관점은 **사영(projection)**에 기반합니다. 이차 적률이 유한한 임의의 확률변수 쌍 $(D, Y)$에 대해, 모집단 OLS 계수를 다음과 같이 정의합니다.
+
+::: {.overflow-auto}
+
+$$
+\beta = \arg\min_b E(Y - D^\top b)^2 = E(DD^\top)^{-1}E(DY),
+$$
+
+:::
+
+그리고 잔차를 $\varepsilon = Y - D^\top\beta$로 정의합니다. 정의에 의해 $Y$는 다음과 같이 분해되고,
+
+::: {.overflow-auto}
+
+$$
+Y = D^\top\beta + \varepsilon, \tag{23.1}
+$$
+
+:::
+
+이 분해는 반드시 다음을 만족합니다.
+
+::: {.overflow-auto}
+
+$$
+E(D\varepsilon) = 0.
+$$
+
+:::
+
+목적함수 $E(Y - D^\top b)^2$를 $b$로 미분해 $0$으로 두면 $-2E\{D(Y - D^\top b)\} = 0$, 곧 $E(DD^\top)b = E(DY)$이므로 $E(DD^\top)$가 가역이면 위의 $\beta$를 얻습니다. 이 $\beta$를 넣으면 $E(D\varepsilon) = E(DY) - E(DD^\top)\beta = 0$이므로, 첫째 관점에서 $E(D\varepsilon) = 0$은 가정이 아니라 $\beta$를 정의한 방식에서 나오는 결과입니다(이 포스트의 보충).
+
+$(D_i, Y_i)_{i=1}^n \overset{\textup{IID}}{\sim} (D, Y)$에 기반한 $\beta$의 OLS 추정량은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{\beta} = \left(\sum_{i=1}^n D_iD_i^\top\right)^{-1}\sum_{i=1}^n D_iY_i.
+$$
+
+:::
+
+다음이 성립하므로,
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\hat{\beta} &= \left(\sum_{i=1}^n D_iD_i^\top\right)^{-1}\sum_{i=1}^n D_i(D_i^\top\beta + \varepsilon_i) \\
+&= \beta + \left(\sum_{i=1}^n D_iD_i^\top\right)^{-1}\sum_{i=1}^n D_i\varepsilon_i,
+\end{aligned}
+$$
+
+:::
+
+$E(\varepsilon D) = 0$이라는 사실에서 $\hat{\beta}$가 $\beta$의 **일치추정량**임을 보일 수 있습니다. $\textup{cov}(\hat{\beta})$에 대한 고전적인 **EHW 강건 분산 추정량**은 다음과 같고,
+
+::: {.overflow-auto}
+
+$$
+\hat{V}_{\textup{EHW}} = \left(\sum_{i=1}^n D_iD_i^\top\right)^{-1}\left(\sum_{i=1}^n \hat{\varepsilon}_i^2D_iD_i^\top\right)\left(\sum_{i=1}^n D_iD_i^\top\right)^{-1},
+$$
+
+:::
+
+여기서 $\hat{\varepsilon}_i = Y_i - D_i^\top\hat{\beta}$는 잔차입니다.
+
+### 둘째 관점: 데이터 생성 모형
+
+둘째 관점은
+
+::: {.overflow-auto}
+
+$$
+Y = D^\top\beta + \varepsilon \tag{23.2}
+$$
+
+:::
+
+를 **데이터 생성 과정(data generating process)의 참 모형**으로 다루는 것입니다. 곧 확률변수 $(D, \varepsilon)$이 주어지면, 선형 방정식 (23.2)에 따라 $Y$를 생성합니다.
+
+* 중요한 점은, 이 데이터 생성 과정에서 $\varepsilon$과 $D$가 $E(D\varepsilon) \neq 0$이라는 의미에서 **상관될 수 있다**는 것입니다. Figure 23.2가 그런 예를 보여 줍니다.
+* 이것이 모집단 OLS의 정의에 의해 $E(\varepsilon D) = 0$이 성립하는 첫째 관점과의 **근본적인 차이**입니다.
+* 그 결과 OLS 추정량은 **일치적이지 않을 수 있습니다**. 곧 $\hat{\beta}$는 다음과 같이 확률수렴합니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{\beta} \to \beta + E(DD^\top)^{-1}E(D\varepsilon) \neq \beta.
+$$
+
+:::
+
+::: {.callout-tip}
+## 두 관점에서 $\hat{\beta}$의 확률극한 (이 포스트의 보충)
+
+위의 분해를 $n$으로 나누어 쓰면 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{\beta} = \beta + \left(n^{-1}\sum_{i=1}^n D_iD_i^\top\right)^{-1}\left(n^{-1}\sum_{i=1}^n D_i\varepsilon_i\right).
+$$
+
+:::
+
+큰 수의 법칙에 의해 $n^{-1}\sum D_iD_i^\top \to E(DD^\top)$이고 $n^{-1}\sum D_i\varepsilon_i \to E(D\varepsilon)$이므로, $E(DD^\top)$가 가역이면 $\hat{\beta} \to \beta + E(DD^\top)^{-1}E(D\varepsilon)$입니다.
+
+* **첫째 관점**에서는 $E(D\varepsilon) = 0$이 정의상 성립하므로 $\hat{\beta} \to \beta$, 곧 일치추정량입니다.
+* **둘째 관점**에서는 $E(D\varepsilon) \neq 0$일 수 있고, 그러면 극한에 $E(DD^\top)^{-1}E(D\varepsilon) \neq 0$이라는 편향이 남습니다. 같은 식 $Y = D^\top\beta + \varepsilon$이어도 $\beta$를 무엇으로 정의하느냐에 따라 결론이 달라지는 것입니다.
+:::
+
+![Figure 23.2: 내생적 회귀변수의 서로 다른 표현(Different representations of the endogenous regressor)을 위아래 두 그래프로 보인 그림입니다. 위쪽 (a)는 마름모꼴로, 맨 위의 $U$에서 왼쪽의 $D$와 오른쪽의 오차항 $\varepsilon$으로 화살표가 하나씩 내려가고, $D$와 $\varepsilon$에서 맨 아래의 $Y$로 화살표가 하나씩 모여 모두 네 개의 화살표 $U \to D$, $U \to \varepsilon$, $D \to Y$, $\varepsilon \to Y$가 있습니다. 부제 $E(D\varepsilon) \neq 0$이 말하듯, $D$와 $\varepsilon$이 공통 원인 $U$를 가지므로 서로 상관됩니다. 아래쪽 (b)는 부제가 marginalized over $\varepsilon$인 삼각형으로, 맨 위의 $\varepsilon$에서 왼쪽 아래의 $D$와 오른쪽 아래의 $Y$로 화살표가 하나씩 내려가고 $D \to Y$ 가로 화살표가 있어 모두 세 개의 화살표가 있습니다. (b)에는 $U$가 없고 $\varepsilon$이 $D$를 직접 가리키므로, (a)에서 $U$를 거쳐 생기던 $D$와 $\varepsilon$의 상관을 화살표 $\varepsilon \to D$ 하나로 줄여 그린 표현입니다. 두 그래프 모두, 식 (23.2)를 참 모형으로 보는 둘째 관점에서는 회귀변수 $D$가 오차항과 상관될 수 있어 첫째 관점의 $E(D\varepsilon) = 0$이 자동으로 성립하지 않는다는 것을 보여 줍니다.](./images/figure02_endogenous_regressor_representations.png)
+
+(b)의 부제는 "marginalized over $\varepsilon$"이지만 그래프에서 사라진 변수는 $U$이고 $\varepsilon$은 남아 있으므로, $U$를 주변화해 없애고 그 영향을 $\varepsilon$과 $D$ 사이의 화살표로 나타낸 표현으로 읽을 수 있습니다(이 포스트의 안내).
+
+### 내생성과 외생성
+
+저자는 이 절을 (23.2)에 기반한 **내생적(endogenous)** 회귀변수와 **외생적(exogenous)** 회귀변수의 정의로 마무리합니다. 다만 계량경제학에서 이들의 정의가 하나로 정해져 있지는 않습니다.
+
+::: {.callout-note}
+## 정의 23.1
+
+$E(\varepsilon D) \neq 0$이면 회귀변수 $D$를 **내생적**이라 하고, $E(\varepsilon D) = 0$이면 회귀변수 $D$를 **외생적**이라 합니다.
+:::
+
+정의 23.1의 용어는 계량경제학의 표준 용어입니다. $E(\varepsilon D) \neq 0$일 때 **내생성(endogeneity)**이 있다고도 하고, $E(\varepsilon D) = 0$일 때 **외생성(exogeneity)**이 있다고도 합니다.
+
+* OLS의 첫째 관점에서는 정의상 $E(\varepsilon D) = 0$이므로, 내생성과 외생성이라는 개념이 아무 역할도 하지 않습니다.
+* 첫째 관점을 가진 통계학자들은 보통 내생성과 외생성이라는 표기를 낯설게 여기고, 그 결과 도구변수라는 아이디어도 부자연스럽게 여깁니다.
+* 도구변수에 대한 계량경제학적 관점을 이해하려면 **OLS의 둘째 관점으로 옮겨 가야 합니다.**
+
+## 23.3 선형 도구변수 모형 (Linear Instrumental Variable Model)
+
+$D$가 내생적이면 OLS 추정량은 일치적이지 않습니다. $\beta$의 일치추정량을 만들려면 **추가 정보**를 써야 합니다. 저자는 다음 **선형 도구변수 모형(linear IV model)**에 초점을 맞춥니다.
+
+::: {.callout-note}
+## 정의 23.2 (선형 도구변수 모형, linear IV model)
+
+다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+Y = D^\top\beta + \varepsilon,
+$$
+
+:::
+
+여기에 다음 조건이 붙습니다.
+
+::: {.overflow-auto}
+
+$$
+E(\varepsilon Z) = 0. \tag{23.3}
+$$
+
+:::
+:::
+
+정의 23.2의 선형 도구변수 모형은 다음 인과 그래프로 나타낼 수 있습니다.
+
+![23.3절의 인과 그래프(원문에 번호와 캡션이 없음): 정의 23.2의 선형 도구변수 모형을 나타낸 그래프입니다. 아래 줄에는 왼쪽부터 $Z$, $D$, $Y$가 놓이고 가로 화살표 $Z \to D$와 $D \to Y$가 이들을 잇습니다. 위쪽에는 오차항 $\varepsilon$이 있고, 여기서 $D$와 $Y$로 화살표가 하나씩 내려가 모두 네 개의 화살표가 있습니다. Figure 23.1의 교란변수 $U$ 자리에 오차항 $\varepsilon$이 들어간 모양으로, $\varepsilon \to D$는 $D$가 내생적일 수 있음($E(\varepsilon D) \neq 0$)을, $Z$와 $\varepsilon$을 잇는 화살표가 없다는 것은 적률 조건 $E(\varepsilon Z) = 0$을, $Z$에서 $Y$로 가는 직접 화살표가 없다는 것은 $Z$가 $Y$의 식에 들어가지 않고 $D$를 통해서만 $Y$와 이어진다는 것을 나타냅니다. 실험의 도구변수 그림을 선형 모형의 언어로 옮겨 놓은 그림입니다.](./images/figure03_linear_iv_model_graph.png)
+
+위의 선형 도구변수 모형은 $E(\varepsilon D) \neq 0$을 허용하는 대신, 다른 **적률 조건(moment condition)** (23.3)을 요구합니다.
+
+* 절편을 포함해 $E(\varepsilon) = 0$이 되게 하면, 새 조건은 $Z$가 오차항 $\varepsilon$과 **상관이 없다**는 것을 말합니다.
+* 그러나 무작위로 생성한 잡음은 무엇이든 $\varepsilon$과 상관이 없으므로, $Z$가 $\beta$를 추정하는 데 쓸모 있으려면 **추가 조건**이 성립해야 합니다.
+* 직관적으로 그 추가 조건은 **$Z$가 $D$와 상관되어 있을 것**을 요구하며, 더 기술적인 세부 사항은 아래에서 다룹니다.
+
+절편을 포함한다는 것은 23.6절에서 $D$를 $(1, D, X)$로, $Z$를 $(1, Z, X)$로 바꾸는 것처럼 $D$와 $Z$에 상수 $1$을 성분으로 넣는다는 뜻으로 읽을 수 있습니다. 그러면 (23.3)의 상수 성분이 $E(\varepsilon) = 0$을 주고, 나머지 성분에서 $\textup{cov}(\varepsilon, Z) = E(\varepsilon Z) - E(\varepsilon)E(Z) = 0$이 따릅니다. 추가 조건의 기술적인 형태는 23.4절의 "$E(ZD^\top)$가 완전 계수"와 23.5절의 "$E(ZD^\top)$가 열 완전 계수"라는 조건입니다(이 포스트의 보충).
+
+::: {.callout-warning}
+## 조건 (23.3)은 일반적으로 검정할 수 없습니다
+
+수학적 요구 (23.3)은 단순해 보입니다. 그러나 (23.3)을 만족하는 변수 또는 변수들 $Z$를 찾는 것은 실증 연구의 **핵심 과제**입니다. 조건 (23.3)은 관측할 수 없는 $\varepsilon$을 포함하므로, **일반적으로 검정할 수 없습니다(generally untestable).**
+:::
+
+## 23.4 정확 식별의 경우 (The Just-Identified Case)
+
+먼저 $Z$와 $D$의 차원이 같고 $E(ZD^\top)$가 **완전 계수(full rank)**인 경우를 생각합니다. 조건 $E(\varepsilon Z) = 0$은 다음을 함의합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+E\{Z(Y - D^\top\beta)\} = 0 &\implies E(ZY) = E(ZD^\top)\beta \\
+&\implies \beta = E(ZD^\top)^{-1}E(ZY)
+\end{aligned}
+$$
+
+:::
+
+여기서 마지막 단계는 $E(ZD^\top)$가 퇴화하지 않을 때 성립합니다. OLS는 $E(\varepsilon D) = 0$인 특수한 경우, 곧 **$D$ 자신이 자기 자신의 도구변수 역할을 하는** 경우입니다. 이로부터 얻는 **적률 추정량(moment estimator)**은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{\beta}_{\textup{IV}} = \left(\sum_{i=1}^n Z_iD_i^\top\right)^{-1}\sum_{i=1}^n Z_iY_i. \tag{23.4}
+$$
+
+:::
+
+### 절편이 있고 $D$와 $Z$가 스칼라인 단순한 경우
+
+절편이 있고 $D$와 $Z$가 스칼라인 단순한 경우에는 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\left\{
+\begin{aligned}
+& Y = \alpha + \beta D + \varepsilon, \\
+& E(\varepsilon) = 0, \quad \textup{cov}(\varepsilon, Z) = 0,
+\end{aligned}
+\right.
+$$
+
+:::
+
+이는 다음을 함의합니다.
+
+::: {.overflow-auto}
+
+$$
+\textup{cov}(Z, Y) = \beta\,\textup{cov}(Z, D) \implies \beta = \frac{\textup{cov}(Z, Y)}{\textup{cov}(Z, D)}.
+$$
+
+:::
+
+첫 등식은 다음 전개에서 마지막 항이 $0$이기 때문입니다.
+
+::: {.overflow-auto}
+
+$$
+\textup{cov}(Z, Y) = \textup{cov}(Z, \alpha + \beta D + \varepsilon) = \beta\,\textup{cov}(Z, D) + \textup{cov}(Z, \varepsilon)
+$$
+
+:::
+
+둘째 단계에는 $\textup{cov}(Z, D) \neq 0$, 곧 23.3절이 말한 "$Z$가 $D$와 상관되어 있을 것"이라는 추가 조건이 필요합니다(이 포스트의 보충).
+
+분자와 분모를 $\textup{var}(Z)$로 표준화하면 다음을 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+\beta = \frac{\textup{cov}(Z, Y)/\textup{var}(Z)}{\textup{cov}(Z, D)/\textup{var}(Z)},
+$$
+
+:::
+
+이는 $Y$와 $D$를 각각 $Z$에 OLS로 적합했을 때 $Z$의 계수의 비와 같습니다. $Z$가 이진이면 이 계수들은 평균의 차이이고, $\beta$는 다음으로 줄어듭니다.
+
+::: {.overflow-auto}
+
+$$
+\beta = \frac{E(Y \mid Z = 1) - E(Y \mid Z = 0)}{E(D \mid Z = 1) - E(D \mid Z = 0)}.
+$$
+
+:::
+
+::: {.callout-important}
+## 이진 도구변수와 이진 처치에서는 CACE를 회복합니다
+
+이 식은 정리 21.1의 식별 공식과 같습니다. 곧 이진 도구변수 $Z$와 이진 처치 $D$가 있으면, 도구변수 추정량은 잠재적 결과 틀 아래에서 **순응자 평균 인과효과(complier average causal effect, CACE)**를 회복합니다. 이는 Imbens and Angrist(1994)와 Angrist et al.(1996)의 핵심 결과입니다.
+:::
+
+21장에서 정리 21.1은 단조성과 배제 제약(가정 21.2–21.3) 아래에서 $\tau_D \neq 0$이면 $\tau_\textup{c} = \tau_Y/\tau_D$를 주고, 위와 같은 조건부 평균의 비 형태는 무작위화(가정 21.1)까지 더한 따름정리 21.1에 적혀 있습니다. 원문이 말하는 "정리 21.1의 식별 공식"은 이 둘을 합친 결과로 읽으면 됩니다(이 포스트의 안내).
+
+::: {.callout-tip}
+## 이진 $Z$의 회귀계수는 평균의 차이입니다 (이 포스트의 보충)
+
+$p = \textup{pr}(Z = 1) \in (0, 1)$, $\mu_z = E(Y \mid Z = z)$라 두면 $E(ZY) = p\mu_1$이고 $E(Y) = p\mu_1 + (1 - p)\mu_0$이므로 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\textup{cov}(Z, Y) = E(ZY) - E(Z)E(Y) = p\mu_1 - p\{p\mu_1 + (1 - p)\mu_0\} = p(1 - p)(\mu_1 - \mu_0).
+$$
+
+:::
+
+$\textup{var}(Z) = p(1 - p)$이므로 $\textup{cov}(Z, Y)/\textup{var}(Z) = \mu_1 - \mu_0$입니다. $D$에 대해서도 똑같이 계산하면 분모가 $E(D \mid Z = 1) - E(D \mid Z = 0)$이 됩니다.
+:::
+
+## 23.5 과대식별의 경우 (The Over-Identified Case)
+
+23.4절의 논의는 **정확 식별(just-identified)**의 경우에 초점을 맞춥니다.
+
+### 과소식별
+
+$Z$의 차원이 $X$보다 낮고 $E(ZD^\top)$가 열 완전 계수가 아니면, 방정식 $E(ZY) = E(ZD^\top)\beta$의 해가 무수히 많습니다. 이것이 **과소식별(under-identified)**의 경우로, $Z$가 있어도 계수 $\beta$를 유일하게 정할 수 없습니다. 이는 이 책의 범위를 넘는 어려운 경우입니다. 실제로는 **내생적 회귀변수의 수만큼은 도구변수가 있어야** 합니다.
+
+원문은 "$Z$의 차원이 $X$보다 낮고"라고 적었지만, 이 절에서 $Z$와 비교하는 대상은 $D$이므로 $X$를 $D$로 읽어야 합니다. $Z$가 $k$차원이고 $D$가 $p$차원이면 $E(ZD^\top)$는 $k \times p$ 행렬이어서, $k < p$일 때는 열 완전 계수가 될 수 없습니다(이 포스트의 안내).
+
+### 과대식별과 2단계 최소제곱
+
+$Z$의 차원이 $D$보다 높고 $E(ZD^\top)$가 열 완전 계수이면, $E(ZY) = E(ZD^\top)\beta$에서 $\beta$를 정하는 방법이 여럿 있습니다. 게다가 다음 표본 대응식은 방정식의 수가 미지 모수의 수보다 많으므로 **해가 아예 없을 수도 있습니다**.
+
+::: {.overflow-auto}
+
+$$
+n^{-1}\sum_{i=1}^n Z_iY_i = n^{-1}\sum_{i=1}^n Z_iD_i^\top\beta
+$$
+
+:::
+
+이 경우의 계산 요령이 **2단계 최소제곱(two-stage least squares, TSLS)** 추정량입니다(Theil, 1953; Basmann, 1957). 두 단계로 이루어진 영리한 계산 요령입니다.
+
+::: {.callout-note}
+## 정의 23.3 (2단계 최소제곱, two-stage least squares)
+
+$Z$를 도구변수로 하는 $D$의 계수의 TSLS 추정량을 다음과 같이 정의합니다.
+
+1. $D$를 $Z$에 OLS로 적합하고 적합값 $\hat{D}_i$를 얻습니다($i = 1, \ldots, n$). $D_i$가 벡터이면 성분별 OLS로 $\hat{D}_i$를 얻습니다. 적합 벡터들을 행이 $\hat{D}_i^\top$인 행렬 $\hat{D}$에 모읍니다.
+2. $Y$를 $\hat{D}$에 OLS로 적합하고 계수 $\hat{\beta}_{\textup{TSLS}}$를 얻습니다.
+:::
+
+### TSLS가 작동하는 이유
+
+TSLS가 왜 작동하는지 보려면 대수가 더 필요합니다. 더 명시적으로 쓰면 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\hat{\beta}_{\textup{TSLS}} &= \left(\sum_{i=1}^n \hat{D}_i\hat{D}_i^\top\right)^{-1}\sum_{i=1}^n \hat{D}_iY_i \\
+&= \left(\sum_{i=1}^n \hat{D}_i\hat{D}_i^\top\right)^{-1}\sum_{i=1}^n \hat{D}_i(D_i^\top\beta + \varepsilon_i) \\
+&= \left(\sum_{i=1}^n \hat{D}_i\hat{D}_i^\top\right)^{-1}\sum_{i=1}^n \hat{D}_iD_i^\top\beta + \left(\sum_{i=1}^n \hat{D}_i\hat{D}_i^\top\right)^{-1}\sum_{i=1}^n \hat{D}_i\varepsilon_i.
+\end{aligned} \tag{23.5}
+$$
+
+:::
+
+1단계 OLS 적합은 $D_i = \hat{D}_i + \check{D}_i$와 함께 다음을 보장합니다.
+
+::: {.overflow-auto}
+
+$$
+\sum_{i=1}^n \hat{D}_i\check{D}_i^\top = 0 \tag{23.6}
+$$
+
+:::
+
+여기서 우변은 $D_i$와 같은 차원의 영(零) 정사각행렬입니다. $\check{D}_i = D_i - \hat{D}_i$는 1단계 OLS의 잔차로, 원문은 이 기호를 따로 정의하지 않고 쓰다가 문제 23.3의 정의 23.5에서 잔차라고 밝힙니다(이 포스트의 안내). 직교성 (23.6)은 다음을 함의하고,
+
+::: {.overflow-auto}
+
+$$
+\sum_{i=1}^n \hat{D}_iD_i^\top = \sum_{i=1}^n \hat{D}_i\hat{D}_i^\top,
+$$
+
+:::
+
+이는 다시 다음을 함의합니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{\beta}_{\textup{TSLS}} = \beta + \left(\sum_{i=1}^n \hat{D}_i\hat{D}_i^\top\right)^{-1}\sum_{i=1}^n \hat{D}_i\varepsilon_i. \tag{23.7}
+$$
+
+:::
+
+1단계 OLS 적합은 또한 다음을 보장하고,
+
+::: {.overflow-auto}
+
+$$
+\hat{D}_i = \hat{\Gamma}^\top Z_i \tag{23.8}
+$$
+
+:::
+
+이는 다음을 함의합니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{\beta}_{\textup{TSLS}} = \beta + \left\{\hat{\Gamma}^\top\left(n^{-1}\sum_{i=1}^n Z_iZ_i^\top\right)\hat{\Gamma}\right\}^{-1}\hat{\Gamma}^\top\left(n^{-1}\sum_{i=1}^n Z_i\varepsilon_i\right). \tag{23.9}
+$$
+
+:::
+
+::: {.callout-tip}
+## 식 (23.6)–(23.9)의 중간 단계 (이 포스트의 보충)
+
+**식 (23.6).** $\check{D}_i$는 $D_i$를 $Z_i$에 적합한 OLS의 잔차이므로, 정규방정식에서 $\sum_{i=1}^n Z_i\check{D}_i^\top = 0$입니다. $\hat{D}_i = \hat{\Gamma}^\top Z_i$이므로 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\sum_{i=1}^n \hat{D}_i\check{D}_i^\top = \hat{\Gamma}^\top\sum_{i=1}^n Z_i\check{D}_i^\top = 0.
+$$
+
+:::
+
+**식 (23.7).** 다음 등식 때문에 (23.5)의 셋째 줄 첫 항이 정확히 $\beta$가 됩니다.
+
+::: {.overflow-auto}
+
+$$
+\sum_{i=1}^n \hat{D}_iD_i^\top = \sum_{i=1}^n \hat{D}_i(\hat{D}_i + \check{D}_i)^\top = \sum_{i=1}^n \hat{D}_i\hat{D}_i^\top.
+$$
+
+:::
+
+**식 (23.9).** (23.8)을 넣으면 다음을 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+\sum_{i=1}^n \hat{D}_i\hat{D}_i^\top = \hat{\Gamma}^\top\left(\sum_{i=1}^n Z_iZ_i^\top\right)\hat{\Gamma}, \qquad \sum_{i=1}^n \hat{D}_i\varepsilon_i = \hat{\Gamma}^\top\sum_{i=1}^n Z_i\varepsilon_i.
+$$
+
+:::
+
+역행렬 안과 밖에 $n^{-1}$을 하나씩 넣으면 서로 상쇄되므로 (23.9)를 얻습니다.
+
+**확률극한.** 문제 23.1의 $\hat{\Gamma}$는 $\Gamma = E(ZZ^\top)^{-1}E(ZD^\top)$로 수렴하므로, (23.9)의 중괄호 안은 $E(DZ^\top)E(ZZ^\top)^{-1}E(ZD^\top)$로 수렴합니다. 이 행렬은 $E(ZZ^\top)$가 가역이고 $E(ZD^\top)$가 열 완전 계수일 때 가역이며, 바로 이것이 23.3절이 말한 추가 조건의 기술적인 형태입니다.
+:::
+
+### 일치성과 $\hat{\beta}_{\textup{IV}}$와의 관계
+
+(23.9)에서 $n^{-1}\sum_{i=1}^n Z_i\varepsilon_i$의 확률극한이 $E(Z\varepsilon) = 0$이므로, **TSLS 추정량의 일치성**을 볼 수 있습니다. 또 (23.9)를 써서 $Z$와 $D$의 차원이 같으면 $\hat{\beta}_{\textup{TSLS}}$가 23.4절에서 정의한 $\hat{\beta}_{\textup{IV}}$와 **수치적으로 같다**는 것도 보일 수 있는데, 이는 문제 23.1로 남겨 둡니다.
+
+### 표준오차
+
+(23.7)에 기반해 다음과 같이 표준오차를 얻을 수 있습니다. 먼저 잔차 $\hat{\varepsilon}_i = Y_i - \hat{\beta}_{\textup{TSLS}}^\top D_i$를 구하고, 강건 분산 추정량을 다음과 같이 구합니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{V}_{\textup{TSLS}} = \left(\sum_{i=1}^n \hat{D}_i\hat{D}_i^\top\right)^{-1}\left(\sum_{i=1}^n \hat{\varepsilon}_i^2\hat{D}_i\hat{D}_i^\top\right)\left(\sum_{i=1}^n \hat{D}_i\hat{D}_i^\top\right)^{-1}.
+$$
+
+:::
+
+::: {.callout-warning}
+## 2단계 OLS의 잔차가 아닙니다
+
+중요한 점은, $\hat{\varepsilon}_i$가 2단계 OLS의 잔차 $Y_i - \hat{\beta}_{\textup{TSLS}}^\top\hat{D}_i$가 **아니라는** 것입니다. 그래서 $\hat{V}_{\textup{TSLS}}$는 2단계 OLS에서 얻는 강건 분산 추정량과 다릅니다.
+:::
+
+두 잔차는 다음만큼 다릅니다(이 포스트의 보충).
+
+::: {.overflow-auto}
+
+$$
+Y_i - \hat{\beta}_{\textup{TSLS}}^\top\hat{D}_i = \hat{\varepsilon}_i + \hat{\beta}_{\textup{TSLS}}^\top\check{D}_i
+$$
+
+:::
+
+(23.7)의 오차 항에 들어 있는 것은 구조 방정식의 오차 $\varepsilon_i = Y_i - D_i^\top\beta$이므로, 이를 추정하려면 $\hat{D}_i$가 아닌 실제 $D_i$를 넣은 잔차를 써야 합니다(이 포스트의 보충).
+
+## 23.6 특수한 경우: 하나의 내생적 처치와 하나의 도구변수 (A Special Case: A Single IV for a Single Endogenous Treatment)
+
+이 절은 도구변수 하나와 내생적 처치 하나가 있는 단순한 경우에 초점을 맞춥니다. 응용이 넓은 경우입니다. 다음 **구조 방정식(structural equations)**을 생각합니다.
+
+::: {.overflow-auto}
+
+$$
+\left\{
+\begin{aligned}
+Y_i &= \beta_0 + \beta_1D_i + \beta_2^\top X_i + \varepsilon_i, \\
+D_i &= \gamma_0 + \gamma_1Z_i + \gamma_2^\top X_i + \varepsilon_{2i},
+\end{aligned}
+\right. \tag{23.10}
+$$
+
+:::
+
+* $D_i$는 관심 처치 변수를 나타내는 **스칼라 내생적 회귀변수**입니다(곧 $E(\varepsilon_iD_i) \neq 0$).
+* $Z_i$는 $D_i$에 대한 **스칼라 도구변수**입니다(곧 $E(\varepsilon_iZ_i) = 0$).
+* $X_i$는 그 밖의 **외생적 회귀변수**들을 담습니다(곧 $E(\varepsilon_iX_i) = 0$).
+
+이는 $D$를 $(1, D, X)$로, $Z$를 $(1, Z, X)$로 바꾼 특수한 경우입니다. 두 벡터의 차원이 같으므로 23.4절의 정확 식별 경우에 해당하고, 문제 23.1 (2)에 따라 TSLS와 $\hat{\beta}_{\textup{IV}}$가 같은 값을 줍니다(이 포스트의 보충).
+
+### 23.6.1 2단계 최소제곱 (Two-stage least squares)
+
+정의 23.3의 TSLS 추정량은 다음 형태로 단순해집니다.
+
+::: {.callout-note}
+## 정의 23.4 (내생적 회귀변수가 하나인 TSLS, TSLS with a single endogenous regressor)
+
+(23.10)에 기반한 TSLS 추정량은 다음 두 단계로 이루어집니다.
+
+1. $D$를 $(1, Z, X)$에 OLS로 적합하고 적합값 $\hat{D}_i$를 얻습니다($i = 1, \ldots, n$).
+2. $Y$를 $(1, \hat{D}, X)$에 OLS로 적합하고 계수 $\hat{\beta}_{\textup{TSLS}}$를, 특히 $\hat{D}$의 계수 $\hat{\beta}_{1,\textup{TSLS}}$를 얻습니다.
+:::
+
+### 23.6.2 간접 최소제곱 (Indirect least squares)
+
+구조 방정식 (23.10)은 다음을 함의합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+Y_i &= \beta_0 + \beta_1(\gamma_0 + \gamma_1Z_i + \gamma_2^\top X_i + \varepsilon_{2i}) + \beta_2^\top X_i + \varepsilon_i \\
+&= (\beta_0 + \beta_1\gamma_0) + \beta_1\gamma_1Z_i + (\beta_2 + \beta_1\gamma_2)^\top X_i + (\varepsilon_i + \beta_1\varepsilon_{2i}).
+\end{aligned}
+$$
+
+:::
+
+$\Gamma_0 = \beta_0 + \beta_1\gamma_0$, $\Gamma_1 = \beta_1\gamma_1$, $\Gamma_2 = \beta_2 + \beta_1\gamma_2$, $\varepsilon_{1i} = \varepsilon_i + \beta_1\varepsilon_{2i}$로 정의하면 다음 방정식들을 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+\left\{
+\begin{aligned}
+Y_i &= \Gamma_0 + \Gamma_1Z_i + \Gamma_2^\top X_i + \varepsilon_{1i}, \\
+D_i &= \gamma_0 + \gamma_1Z_i + \gamma_2^\top X_i + \varepsilon_{2i},
+\end{aligned}
+\right. \tag{23.11}
+$$
+
+:::
+
+이를 **축약형(reduced form)**이라 부릅니다. 관심 모수는 두 계수의 비와 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\beta_1 = \Gamma_1/\gamma_1.
+$$
+
+:::
+
+축약형에서 좌변은 종속변수 $Y$와 $D$이고, 우변은 다음을 만족하는 외생 변수 $Z$와 $X$입니다.
+
+::: {.overflow-auto}
+
+$$
+E(Z\varepsilon_{1i}) = E(Z\varepsilon_{2i}) = 0, \qquad E(X\varepsilon_{1i}) = E(X\varepsilon_{2i}) = 0.
+$$
+
+:::
+
+더 중요한 점은, **OLS가 축약형의 계수에 대해 일치추정량을 준다**는 것입니다.
+
+$\Gamma_1 = \beta_1\gamma_1$이므로 비 공식 $\beta_1 = \Gamma_1/\gamma_1$에는 $\gamma_1 \neq 0$이 필요합니다. 또 $\varepsilon_{1i} = \varepsilon_i + \beta_1\varepsilon_{2i}$이므로, $\varepsilon_{2i}$에 대한 두 조건이 성립하면 $\varepsilon_{1i}$에 대한 조건은 (23.10)의 $E(\varepsilon_iZ_i) = E(\varepsilon_iX_i) = 0$에서 따릅니다. $\varepsilon_{2i}$에 대한 조건은 (23.10)의 둘째 식을 $D$를 $(1, Z, X)$에 사영한 모집단 OLS 분해로 볼 때 23.2절 첫째 관점에 의해 정의상 성립합니다(이 포스트의 보충).
+
+축약형 (23.11)은 두 OLS 계수 $\hat{\Gamma}_1$과 $\hat{\gamma}_1$의 비가 $\beta_1$의 합리적인 추정량임을 시사합니다. 이를 **간접 최소제곱(indirect least squares, ILS)** 추정량이라 부릅니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{\beta}_{1,\textup{ILS}} \equiv \hat{\Gamma}_1/\hat{\gamma}_1.
+$$
+
+:::
+
+흥미롭게도, 이 추정량은 (23.10) 아래에서 TSLS 추정량과 수치적으로 같습니다.
+
+::: {.callout-note}
+## 정리 23.1
+
+내생적 처치 하나와 도구변수 하나가 있으면 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{\beta}_{1,\textup{ILS}} = \hat{\beta}_{1,\textup{TSLS}}.
+$$
+
+:::
+:::
+
+정리 23.1은 **대수적 사실**입니다. Imbens(2014)의 A.3절이 증명 없이 이를 지적했고, 저자는 증명을 문제 23.2로 넘깁니다.
+
+* **비 공식은 약한 도구변수, 곧 $\gamma_1$이 $0$에 가까울 때 TSLS 추정량의 유한 표본 성질이 나쁘다는 것을 분명히 보여 줍니다.**
+* $\hat{\gamma}_1$이 분모에 있으므로, $\gamma_1$이 $0$에 가까우면 $\hat{\gamma}_1$의 작은 표본 변동이나 부호 변화가 비 $\hat{\Gamma}_1/\hat{\gamma}_1$을 크게 흔듭니다(이 포스트의 보충).
+
+### 23.6.3 약한 도구변수 (Weak IV)
+
+다음 추론 절차는 더 단순하고, 더 투명하며, **약한 도구변수에 더 강건합니다**. 다만 계산량은 더 많습니다. 축약형 (23.11)은 다음도 함의합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+Y_i - bD_i ={}& (\Gamma_0 - b\gamma_0) + (\Gamma_1 - b\gamma_1)Z_i \\
+&+ (\Gamma_2 - b\gamma_2)^\top X_i + (\varepsilon_{1i} - b\varepsilon_{2i}).
+\end{aligned} \tag{23.12}
+$$
+
+:::
+
+참값 $b = \beta_1$에서는 $Z_i$의 계수가 반드시 $0$이어야 합니다. 이 단순한 사실은 $H_0(b): \beta_1 = b$에 대한 검정들을 뒤집어(inverting tests) $\beta_1$의 신뢰구간을 만드는 방법을 시사합니다.
+
+::: {.overflow-auto}
+
+$$
+\{b : |t_Z(b)| \leq z_\alpha\},
+$$
+
+:::
+
+여기서 $t_Z(b)$는 EHW 표준오차를 쓴 (23.12)의 OLS 적합에서 $Z$의 계수에 대한 $t$-통계량입니다.
+
+* 이 신뢰구간은 TSLS 추정량에 기반한 **Wald형 신뢰구간보다 더 강건**합니다.
+* 이는 21장에서 논의한 **Fieller–Anderson–Rubin 신뢰구간**과 비슷합니다.
+* 이 절차에서는 TSLS 추정량이 필요 없고, 더 나아가 (23.10) 아래에서 $\beta_1 = 0$을 검정하는 것이 목표라면 축약형에 기반한 $Y$의 OLS 적합만 돌리면 됩니다.
+
+::: {.callout-tip}
+## 검정 뒤집기 신뢰구간의 논리 (이 포스트의 보충)
+
+* (23.12)는 (23.11)의 첫 식에서 둘째 식에 $b$를 곱해 뺀 것입니다. $Z_i$의 계수 $\Gamma_1 - b\gamma_1$은 $\Gamma_1 = \beta_1\gamma_1$이므로 $b = \beta_1$에서 정확히 $0$입니다.
+* 귀무가설 $H_0(b)$ 아래에서 $Z$의 계수가 $0$이라는 사실은 $\gamma_1$의 크기와 무관합니다. 그래서 이 검정에는 $\hat{\gamma}_1$로 나누는 단계가 없고, 약한 도구변수 때문에 비 공식이 불안정해지는 문제를 피합니다.
+* $b = 0$이면 (23.12)는 $Y$의 축약형 그 자체이고, $Z$의 계수는 $\Gamma_1$입니다. $\gamma_1 \neq 0$이면 $\beta_1 = 0$과 $\Gamma_1 = 0$이 동치이므로, $\beta_1 = 0$의 검정은 $Y$의 축약형 OLS에서 $Z$의 계수를 검정하는 것으로 충분합니다.
+:::
+
+원문은 임계값을 $z_\alpha$로 적었는데, 부록 A1.4.2절의 정의대로 표준정규분포의 $1 - \alpha/2$ 분위수입니다. 23.7절의 R 코드는 양측 $p$-값이 $0.05$ 이상인 $b$를 모으므로, 이 95% 구간에서는 $z_\alpha$ 자리에 $0.975$ 분위수 $\approx 1.96$이 들어갑니다(이 포스트의 안내).
+
+## 23.7 응용 (Application)
+
+Card(1993)는 교육이 소득에 미치는 인과효과를 추정하려고 **청년 남성 전국 종단 조사(National Longitudinal Survey of Young Men)**를 썼습니다. 데이터에는 1966년에 14세에서 24세 사이였던 남성 3010명이 들어 있고, Card(1993)는 대학 근접성의 지역적 변이를 교육에 대한 도구변수로 활용했습니다.
+
+* $Z$는 4년제 대학 근처에서 자랐는지를 나타내는 지시변수입니다.
+* $D$는 교육 연수를 잽니다.
+* 결과 $Y$는 1976년의 로그 임금으로, 4.6에서 7.8 사이의 값을 가집니다.
+* 추가 공변량은 인종, 나이와 나이의 제곱, 양친 · 편모 · 양친과 함께 사는지를 나타내는 범주형 변수, 그리고 과거의 거주 지역을 요약하는 변수들입니다.
+
+공변량 설명에 대해 몇 가지를 밝혀 둡니다(이 포스트의 안내).
+
+* 원문은 첫 공변량을 "ace"로 적었는데, "race"(인종)의 오식으로 보입니다. 아래 코드에는 `black`이 들어 있습니다.
+* 범주형 변수의 범주에는 "both parents"가 두 번 적혀 있어, 원문 그대로 옮겼습니다.
+* 아래 코드의 `X`에는 나이 대신 `exper`, `expersq`(이름으로 보아 경력과 그 제곱)가 들어 있고, 가족 형태를 나타내는 변수는 들어 있지 않습니다.
+* 예 23.5와 달리 여기서는 4년제 대학 근접 지시변수 `nearc4` 하나만 $Z$로 씁니다.
+
+```r
+library("car")   # hccm(): 이분산 강건 공분산 행렬
+
+## Card Data
+card.data = read.csv("card1995.csv")
+Y = card.data[, "lwage"]    # 결과: 1976년 로그 임금
+D = card.data[, "educ"]     # 처치: 교육 연수
+Z = card.data[, "nearc4"]   # 도구변수: 4년제 대학 근처에서 자랐는지
+X = card.data[, c("exper", "expersq", "black", "south",
+                  "smsa", "reg661", "reg662", "reg663",
+                  "reg664", "reg665", "reg666",
+                  "reg667", "reg668", "smsa66")]
+X = as.matrix(X)
+```
+
+TSLS에 기반하면 점추정치는 $0.132$이고, 95% 신뢰구간은 $[0.026, 0.237]$입니다.
+
+```r
+Dhat    = lm(D ~ Z + X)$fitted.values   # 1단계: D를 (1, Z, X)에 적합
+tslsreg = lm(Y ~ Dhat + X)              # 2단계: Y를 (1, Dhat, X)에 적합
+tslsest = coef(tslsreg)[2]              # Dhat의 계수
+## correct se by changing the residuals
+res.correct       = Y - cbind(1, D, X)%*%coef(tslsreg)   # 실제 D로 계산한 잔차
+tslsreg$residuals = as.vector(res.correct)
+tslsse = sqrt(hccm(tslsreg, type = "hc0")[2, 2])
+res = c(tslsest, tslsest - 1.96*tslsse, tslsest + 1.96*tslsse)
+names(res) = c("est", "l.ci", "u.ci")
+round(res, 3)
+```
+
+```text
+  est  l.ci  u.ci
+0.132 0.026 0.237
+```
+
+::: {.callout-tip}
+## TSLS 코드 읽기 (이 포스트의 보충)
+
+* `Dhat`은 정의 23.4의 1단계입니다. `lm`은 절편을 자동으로 넣으므로 $D$를 $(1, Z, X)$에 적합합니다.
+* `tslsreg`는 2단계이고, `coef(tslsreg)[2]`가 $\hat{D}$의 계수 $\hat{\beta}_{1,\textup{TSLS}}$입니다.
+* `res.correct`는 2단계 계수를 $\hat{D}$가 아닌 실제 $D$가 들어간 $(1, D, X)$에 곱해, 23.5절의 잔차 $\hat{\varepsilon}_i = Y_i - \hat{\beta}_{\textup{TSLS}}^\top D_i$를 만듭니다. 이 잔차를 `tslsreg`에 바꿔 끼우면 설계행렬은 $(1, \hat{D}, X)$ 그대로이고 잔차만 바뀌므로, 원문 주석대로 `hccm(..., type = "hc0")`이 $\hat{V}_{\textup{TSLS}}$를 계산하며 그 $[2, 2]$ 원소가 $\hat{\beta}_{1,\textup{TSLS}}$의 분산 추정치입니다.
+* 신뢰구간은 정규 근사에 기반한 Wald형 구간 $\hat{\beta}_{1,\textup{TSLS}} \pm 1.96 \times \textup{se}$입니다. 출력에서 거꾸로 계산하면 표준오차는 약 $(0.237 - 0.026)/3.92 \approx 0.054$입니다.
+:::
+
+Figure 23.3은 $D$의 계수에 대한 일련의 검정의 $p$-값을 보여 줍니다. 이는 검정을 뒤집어 얻은 $D$의 계수의 95% 신뢰구간도 함의하는데, 그 구간은 $[0.028, 0.282]$입니다.
+
+```r
+BetaAR   = seq(-0.1, 0.4, 0.001)   # 검정할 b의 격자
+PvalueAR = sapply(BetaAR,
+                  function(b){
+                    Y_b   = Y - b*D                        # (23.12)의 좌변
+                    ARreg = lm(Y_b ~ Z + X)
+                    coefZ = coef(ARreg)[2]                 # Z의 계수
+                    seZ   = sqrt(hccm(ARreg)[2, 2])
+                    Tstat = coefZ/seZ
+                    (1 - pnorm(abs(Tstat)))*2              # 양측 p-값
+                  })
+point.est = BetaAR[which.max(PvalueAR)]
+point.est
+```
+
+```text
+[1] 0.132
+```
+
+```r
+ARCI = range(BetaAR[PvalueAR >= 0.05])   # p-값이 0.05 이상인 b의 범위
+ARCI
+```
+
+```text
+[1] 0.028 0.282
+```
+
+![Figure 23.3: Card(1993) 데이터의 재분석(Re-analysis of Card (1993)'s data)입니다. 그림 제목은 Fieller–Anderson–Rubin interval based on Card's data이고, 가로축(coefficient of D)은 검정하는 $D$의 계수 값 $b$로 $-0.1$에서 $0.4$까지, 세로축(p-value)은 $H_0(b): \beta_1 = b$에 대한 $p$-값으로 $0$에서 $1$까지입니다. 검은 실선은 각 $b$에서 식 (23.12)의 OLS 적합으로 얻은 $p$-값 곡선으로, $b = 0.132$에서 거의 $1$에 이르는 뾰족한 봉우리를 이루고 양쪽으로 갈수록 $0$에 가까워지는데, 왼쪽보다 오른쪽에서 더 천천히 줄어듭니다. 회색 가로 점선은 $p = 0.05$ 수준이고, 회색 세로 점선 세 개는 왼쪽부터 $b = 0.028$, $0.132$, $0.282$, 곧 신뢰구간의 하한, 점추정치, 상한에 놓여 있습니다. 곡선이 가로 점선 위에 있는 $b$들이 $0.028$부터 $0.282$까지의 95% 신뢰구간을 이루며, 봉우리에서 상한까지의 거리(약 $0.150$)가 하한까지의 거리(약 $0.104$)보다 길어, 이 구간이 점추정치를 중심으로 거의 대칭인 TSLS의 Wald형 구간($0.026$부터 $0.237$까지)과 달리 오른쪽으로 더 길다는 것을 보여 줍니다.](./images/figure04_card_fieller_anderson_rubin_pvalues.png)
+
+두 방법을 비교하면, 신뢰구간의 **하한은 매우 가깝지만 상한은 약간 다릅니다**. 이는 TSLS 추정량의 분포가 **오른쪽 꼬리가 두꺼울 수 있기** 때문입니다.
+
+::: {.callout-tip}
+## 검정 뒤집기 코드와 Figure 23.3 읽기 (이 포스트의 보충)
+
+* 각 격자점 $b$에서 `Y_b = Y - b*D`를 $(1, Z, X)$에 적합하는 것이 (23.12)의 OLS 적합이고, `coef(ARreg)[2]`가 $Z$의 계수입니다. $p$-값은 $2\{1 - \Phi(|T|)\}$이므로, $p \geq 0.05$는 $|T|$가 약 $1.96$ 이하인 것과 같습니다.
+* OLS 계수는 반응변수에 대해 선형이므로, $Z$의 계수는 $\hat{\Gamma}_1 - b\hat{\gamma}_1$입니다($\hat{\Gamma}_1$과 $\hat{\gamma}_1$은 $Y$와 $D$를 각각 $(1, Z, X)$에 적합한 $Z$의 계수). 이 값은 $b = \hat{\Gamma}_1/\hat{\gamma}_1 = \hat{\beta}_{1,\textup{ILS}}$에서 정확히 $0$이 되어 $p$-값이 $1$이 되고, 정리 23.1에 의해 이 $b$는 $\hat{\beta}_{1,\textup{TSLS}}$와 같습니다. 그래서 `point.est`가 격자 간격 $0.001$ 안에서 TSLS 점추정치 $0.132$와 일치합니다.
+* `range`는 $p$-값이 $0.05$ 이상인 격자점의 최솟값과 최댓값을 취하므로, 받아들여지는 $b$의 집합이 한 구간이라는 것을 전제합니다. Figure 23.3에서는 실제로 그렇습니다.
+* 두 구간을 점추정치 $0.132$에서 재면, Wald형 구간은 아래로 $0.106$, 위로 $0.105$로 (반올림 차이를 빼면) 대칭이고, 검정 뒤집기 구간은 아래로 $0.104$, 위로 $0.150$이어서 오른쪽으로 더 깁니다.
+:::
+
+car 패키지 문서에 따르면 `hccm(ARreg)`처럼 `type`을 지정하지 않을 때의 기본값은 `"hc3"` 방식입니다. 그래서 검정 뒤집기 코드의 표준오차는 23.6.3절 본문이 말한 EHW 표준오차(TSLS 코드의 `"hc0"`)가 아니라 HC3 방식의 강건 표준오차입니다(이 포스트의 안내).
+
+## 23.8 연습문제 (Homework Problems)
+
+### 문제 23.1 23.5절의 TSLS에 대한 추가 대수 (More algebra for TSLS in Section 23.5)
+
+**(1)** (23.8)의 $\hat{\Gamma}$가 다음과 같음을 보이십시오.
+
+::: {.overflow-auto}
+
+$$
+\hat{\Gamma} = \left(\sum_{i=1}^n Z_iZ_i^\top\right)^{-1}\sum_{i=1}^n Z_iD_i^\top.
+$$
+
+:::
+
+**(2)** $Z$와 $D$의 차원이 같고 다음 두 행렬이 모두 가역이면, (23.5)에서 정의한 $\hat{\beta}_{\textup{TSLS}}$가 (23.4)에서 정의한 $\hat{\beta}_{\textup{IV}}$로 줄어듦을 보이십시오.
+
+::: {.overflow-auto}
+
+$$
+n^{-1}\sum_{i=1}^n Z_iZ_i^\top, \qquad n^{-1}\sum_{i=1}^n Z_iD_i^\top
+$$
+
+:::
+
+#### 단서 (이 포스트의 보충)
+
+* **(1)** 1단계는 $D_i$의 각 성분을 $Z_i$에 OLS로 적합하는 것이므로, $j$번째 성분의 계수는 $(\sum_{i=1}^n Z_iZ_i^\top)^{-1}\sum_{i=1}^n Z_iD_{ij}$입니다. 이 열들을 나란히 놓은 행렬이 위의 $\hat{\Gamma}$이고, $j$번째 적합값이 $Z_i^\top$과 $\hat{\Gamma}$의 $j$번째 열의 곱이므로 $\hat{D}_i = \hat{\Gamma}^\top Z_i$, 곧 (23.8)입니다.
+* **(2)** $S_{ZZ} = n^{-1}\sum_{i=1}^n Z_iZ_i^\top$, $S_{ZD} = n^{-1}\sum_{i=1}^n Z_iD_i^\top$, $S_{ZY} = n^{-1}\sum_{i=1}^n Z_iY_i$로 두면 (1)에서 $\hat{\Gamma} = S_{ZZ}^{-1}S_{ZD}$입니다. (23.5)의 첫 줄에 $\hat{D}_i = \hat{\Gamma}^\top Z_i$를 넣으면 다음을 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{\beta}_{\textup{TSLS}} = (\hat{\Gamma}^\top S_{ZZ}\hat{\Gamma})^{-1}\hat{\Gamma}^\top S_{ZY} = (S_{ZD}^\top S_{ZZ}^{-1}S_{ZD})^{-1}S_{ZD}^\top S_{ZZ}^{-1}S_{ZY}.
+$$
+
+:::
+
+$S_{ZD}$가 가역인 정사각행렬이면 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+(S_{ZD}^\top S_{ZZ}^{-1}S_{ZD})^{-1} = S_{ZD}^{-1}S_{ZZ}(S_{ZD}^\top)^{-1}
+$$
+
+:::
+
+이를 넣어 곱을 정리하면 $\hat{\beta}_{\textup{TSLS}} = S_{ZD}^{-1}S_{ZY}$가 남습니다. 이는 $n^{-1}$이 약분된 (23.4)의 $\hat{\beta}_{\textup{IV}}$입니다.
+
+### 문제 23.2 TSLS와 ILS의 동치 (Equivalence between TSLS and ILS)
+
+정리 23.1을 증명하십시오.
+
+힌트: Frisch–Waugh–Lovell 정리를 쓰십시오.
+
+#### 단서 (이 포스트의 보충)
+
+$Z_i$를 $(1, X_i)$에 OLS로 적합한 잔차를 $\tilde{Z}_i$라 합시다. FWL 정리에 의해, 축약형 (23.11)의 두 OLS에서 $Z$의 계수는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{\Gamma}_1 = \frac{\sum_{i=1}^n \tilde{Z}_iY_i}{\sum_{i=1}^n \tilde{Z}_i^2}, \qquad \hat{\gamma}_1 = \frac{\sum_{i=1}^n \tilde{Z}_iD_i}{\sum_{i=1}^n \tilde{Z}_i^2}.
+$$
+
+:::
+
+2단계에서 $\hat{D}_i = \hat{\gamma}_0 + \hat{\gamma}_1Z_i + \hat{\gamma}_2^\top X_i$를 $(1, X_i)$에 적합한 잔차는, $\hat{\gamma}_0 + \hat{\gamma}_2^\top X_i$ 부분이 $(1, X)$의 열공간에 있으므로 $\hat{\gamma}_1\tilde{Z}_i$입니다. 다시 FWL 정리에 의해, $\hat{\gamma}_1 \neq 0$이면 다음을 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat{\beta}_{1,\textup{TSLS}} = \frac{\sum_{i=1}^n \hat{\gamma}_1\tilde{Z}_iY_i}{\sum_{i=1}^n \hat{\gamma}_1^2\tilde{Z}_i^2} = \frac{\hat{\Gamma}_1}{\hat{\gamma}_1} = \hat{\beta}_{1,\textup{ILS}}.
+$$
+
+:::
+
+FWL 정리에서는 반응변수를 잔차로 바꾸지 않아도 같은 계수를 얻으므로, 분자에 $Y_i$와 $D_i$를 그대로 써도 됩니다.
+
+### 문제 23.3 선형 도구변수 모형의 통제 함수 (Control function in the linear instrumental variable model)
+
+아래 정의 23.5는 위의 정의 23.3과 나란합니다.
+
+::: {.callout-note}
+## 정의 23.5 (통제 함수, control function)
+
+통제 함수 추정량 $\hat{\beta}_{\textup{CF}}$를 다음과 같이 정의합니다.
+
+1. $D$를 $Z$에 OLS로 적합하고 잔차 $\check{D}_i$를 얻습니다($i = 1, \ldots, n$). $D_i$가 벡터이면 성분별 OLS로 $\check{D}_i$를 얻습니다. 잔차 벡터들을 행이 $\check{D}_i^\top$인 행렬 $\check{D}$에 모읍니다.
+2. $Y$를 $D$와 $\check{D}$에 OLS로 적합하고, $D$의 계수 $\hat{\beta}_{\textup{CF}}$를 얻습니다.
+:::
+
+$\hat{\beta}_{\textup{CF}} = \hat{\beta}_{\textup{TSLS}}$임을 보이십시오.
+
+비고: 정의 23.5에서 1단계의 $\check{D}$를 2단계에 대한 **통제 함수(control function)**라 부릅니다. Hausman(1978)이 이 결과를 지적했습니다. Wooldridge(2015)는 더 복잡한 모형에서의 통제 함수 방법을 더 일반적으로 논의했습니다.
+
+힌트: 문제 A2.3과 A2.4의 결과를 쓰십시오.
+
+#### 단서 (이 포스트의 보충)
+
+책의 힌트와 다른, 직접적인 길도 있습니다. 행렬 $(\hat{D}, \check{D})$가 열 완전 계수라고 합시다($D$에 $Z$와 공통인 외생 성분, 예컨대 절편이 있으면 그 성분의 잔차는 $0$이므로 그 열은 빼고 생각합니다).
+
+* $D = \hat{D} + \check{D}$이므로, 임의의 계수 $(b, c)$에 대해 $Db + \check{D}c = \hat{D}b + \check{D}(b + c)$입니다. $(b, c) \mapsto (b, b + c)$는 가역 선형변환이므로, $Y$를 $(D, \check{D})$에 적합한 OLS와 $(\hat{D}, \check{D})$에 적합한 OLS는 같은 적합값을 주고, 앞 적합의 $D$의 계수 $\hat{\beta}_{\textup{CF}}$는 뒤 적합의 $\hat{D}$의 계수와 같습니다.
+* (23.6)에 의해 $\hat{D}^\top\check{D} = 0$이므로, 직교하는 두 블록에 대한 OLS에서 $\hat{D}$의 계수는 $Y$를 $\hat{D}$ 하나에 적합한 계수 $(\hat{D}^\top\hat{D})^{-1}\hat{D}^\top Y = \hat{\beta}_{\textup{TSLS}}$와 같습니다.
+
+### 문제 23.4 데이터 분석: Efron and Feldman(1991) (Data analysis: Efron and Feldman (1991))
+
+Efron and Feldman(1991)은 잠재적 결과 틀 아래에서 비순응을 다룬 초기 연구 가운데 하나입니다. 원래의 무작위 실험인 **지질 연구 클리닉 관상동맥 1차 예방 시험(Lipid Research Clinics Coronary Primary Prevention Trial, LRC-CPPT)**은 약물 콜레스티라민(cholestyramine)이 콜레스테롤 수치에 미치는 효과를 평가하도록 설계되었습니다.
+
+* 데이터 `EF.csv`에서 첫째 열은 처치와 대조를 나타내는 이진 지시변수, 둘째 열은 명목상 콜레스티라민 용량 가운데 실제로 복용한 비율, 마지막 세 열은 콜레스테롤 수치입니다.
+* 참가자들은 자신이 콜레스티라민에 배정되었는지 위약에 배정되었는지 몰랐지만, 부작용의 차이가 처치 상태에 따른 순응 행동의 차이를 낳았을 수 있습니다.
+* 모든 참가자는 같은 기간 동안 같은 명목 용량의 약물 또는 위약을 배정받았습니다.
+* 셋째 열 $C_3$은 저콜레스테롤 식단의 이점에 대한 안내 이전에 측정했고, 넷째 열 $C_4$는 그 권고 이후이지만 콜레스티라민 또는 위약에 무작위 배정되기 전에 측정했습니다. 다섯째 열 $C_5$는 무작위 배정 이후 콜레스테롤 측정값의 평균으로, 연구의 모든 참가자에 대해 평균 7.3년에 걸친 2개월 간격 측정값을 평균한 것입니다.
+* Efron and Feldman(1991)은 콜레스테롤 수치의 변화 $C_5 - 0.25C_3 - 0.75C_4$를 최종 관심 결과로 썼습니다. 원 논문에 더 자세한 설명이 있습니다.
+
+이 데이터는 수업에서 논의한 비순응 문제보다 더 복잡합니다. 문제에 대한 자신의 이해에 기반해 분석할 수 있지만, **방법 선택의 근거를 밝혀야** 합니다. 이 문제에는 표준 정답이 없습니다.
+
+### 문제 23.5 추천 읽을거리 (Recommended reading)
+
+Imbens(2014)는 도구변수에 대한 계량경제학자의 관점을 제시했습니다.
+
+## 정리하며 (Closing Remarks)
+
+이 장의 논리 사슬을 표 하나로 요약하면 다음과 같습니다.
+
+::: {.table-responsive}
+
+| 단계 | 내용 | 근거 |
+|:------|:----------------------|:-------|
+| **① 출발점** | 권장 설계에서는 실험자가 만든 무작위 $Z$가 도구변수 역할을 하지만, 무작위화가 불가능하면 자연 실험에서 무작위화에 가깝고, $D$의 분포를 바꾸며, $Y$에 직접 영향을 주지 않는 $Z$를 찾습니다. 이 장은 선형회귀에 기반한 전통적 계량경제학 관점을 제시합니다 | 장 머리말, Figure 23.1 |
+| **② 예** | 도구변수를 찾는 일은 과학이라기보다 기술에 가깝습니다. 권장 설계(이상적인 경우), 징병 추첨, 출생 분기, 형제자매 성별 구성, 대학 근접성(좋지 않은 예일 수도 있음), 멘델 무작위화가 고전적인 예입니다 | 23.1절, 예 23.1–23.6 |
+| **③ OLS의 두 관점** | 사영으로 정의한 OLS에서는 $E(D\varepsilon) = 0$이 정의상 성립해 OLS가 일치적이지만, $Y = D^\top\beta + \varepsilon$을 참 데이터 생성 모형으로 보면 $E(D\varepsilon) \neq 0$일 수 있고 OLS는 $\beta + E(DD^\top)^{-1}E(D\varepsilon)$으로 수렴해 일치적이지 않을 수 있습니다. $E(\varepsilon D) \neq 0$이면 $D$를 내생적이라 하며, 도구변수를 이해하려면 둘째 관점으로 옮겨 가야 합니다 | 23.2절, 식 (23.1)–(23.2), 정의 23.1, Figure 23.2 |
+| **④ 선형 도구변수 모형** | $E(\varepsilon D) \neq 0$을 허용하는 대신 $E(\varepsilon Z) = 0$을 요구하고, $Z$가 $D$와 상관되어 있다는 추가 조건이 필요합니다. 조건 (23.3)은 관측할 수 없는 $\varepsilon$을 포함하므로 일반적으로 검정할 수 없습니다 | 23.3절, 정의 23.2, 식 (23.3) |
+| **⑤ 정확 식별** | $Z$와 $D$의 차원이 같고 $E(ZD^\top)$가 완전 계수이면 $\beta = E(ZD^\top)^{-1}E(ZY)$이고 적률 추정량은 $\hat{\beta}_{\textup{IV}}$입니다. 스칼라 경우 $\beta = \textup{cov}(Z, Y)/\textup{cov}(Z, D)$이며, 이진 $Z$와 이진 $D$이면 21장의 식별 공식과 같아 잠재적 결과 틀 아래에서 CACE를 회복합니다 | 23.4절, 식 (23.4) |
+| **⑥ 과대식별과 TSLS** | $Z$의 차원이 더 낮으면 과소식별이라 $\beta$를 유일하게 정할 수 없고, 더 높으면 TSLS를 씁니다. TSLS는 $E(Z\varepsilon) = 0$에서 일치적이고 정확 식별에서는 $\hat{\beta}_{\textup{IV}}$와 같으며, 강건 분산은 2단계 OLS의 잔차가 아닌 $Y_i - \hat{\beta}_{\textup{TSLS}}^\top D_i$로 계산합니다 | 23.5절, 정의 23.3, 식 (23.5)–(23.9) |
+| **⑦ TSLS와 ILS** | 도구변수 하나와 내생적 처치 하나가 있는 구조 방정식에서 축약형 계수의 비 $\hat{\Gamma}_1/\hat{\gamma}_1$인 ILS 추정량은 TSLS와 수치적으로 같으며, 이 비 공식은 $\gamma_1$이 $0$에 가까운 약한 도구변수에서 TSLS의 유한 표본 성질이 나쁘다는 것을 분명히 보여 줍니다 | 23.6.1–23.6.2절, 정의 23.4, 정리 23.1, 식 (23.10)–(23.11) |
+| **⑧ 검정 뒤집기** | 참값 $b = \beta_1$에서 $Y - bD$의 $Z$ 계수가 $0$이라는 사실로 $H_0(b)$를 검정해 뒤집은 신뢰구간은 Wald형보다 약한 도구변수에 더 강건하고 Fieller–Anderson–Rubin 신뢰구간과 비슷하며, $\beta_1 = 0$의 검정에는 $Y$의 축약형 OLS만 있으면 됩니다 | 23.6.3절, 식 (23.12) |
+| **⑨ Card 데이터** | TSLS는 점추정치 $0.132$와 95% 신뢰구간 $[0.026, 0.237]$을, 검정 뒤집기는 $[0.028, 0.282]$를 줍니다. 하한은 매우 가깝지만 상한은 약간 다른데, TSLS 추정량의 분포가 오른쪽 꼬리가 두꺼울 수 있기 때문입니다 | 23.7절, Figure 23.3 |
+| **⑩ 통제 함수** | 1단계 잔차 $\check{D}$를 2단계에 함께 넣는 통제 함수 추정량 $\hat{\beta}_{\textup{CF}}$는 TSLS와 같습니다(Hausman, 1978) | 문제 23.3, 정의 23.5 |
+
+:::

@@ -71,17 +71,19 @@ format:
 | 강의 (일반) | `posts/<과목명>/<NN>.<Topic-Kebab-Case>/index.qmd` |
 | 강의 (종료된 과목) | `posts/Archive/<과목명>/<NN>.<Topic-Kebab-Case>/index.qmd` |
 | 강의 (Causality) | `posts/Causality/lecture/<NN>.<Topic-Kebab-Case>/index.qmd` |
-| 논문 | `posts/Causality/paper/<논문 원제 전체>/index.qmd` |
-| 책 | `posts/Causality/book/<책 이름>/<NN>.<장 제목>/index.qmd` |
+| 논문 | `posts/Causality/papers/<논문 원제 전체>/index.qmd` |
+| 책 | `posts/Causality/books/<책 이름>/<NN>.<장 제목>/index.qmd` |
 
 - **기존 디렉토리가 이미 있으면 그 명명 방식을 그대로 따른다.** 새 중간 계층을 임의로 만들지 않는다.
 - **종료된 과목은 `posts/Archive/` 아래에 둔다.** 현재 `Algorithms` · `Data Mining` · `Deep Learning` · `Machine Learning` · `Optimization` 다섯 과목이 여기 있다(`Algorithms`는 2026-12-03에 옮김, 옛 주소는 `aliases`로 넘긴다). 진행 중인 과목은 `posts/` 바로 아래에 두고, 종강 후 옮긴다. `categories` 값은 아카이브 여부와 무관하게 과목명 그대로다 — `Archive`는 카테고리가 아니라 디렉토리 계층이다.
-- **디렉토리 카드 페이지 (`index.qmd`)** — 첫 페이지와 각 디렉토리는 하위 디렉토리 · 포스트를 카드로 보여 주는 목록 페이지다. 포스트를 담는 디렉토리(과목 · 책 · `Causality/lecture` · `Causality/paper`)와 그 상위 디렉토리(`Causality`, `Causality/book`, `Archive`)마다 `index.qmd`가 하나씩 있다. **새 과목 · 새 책 디렉토리를 만들 때는 그 디렉토리의 `index.qmd`를 함께 만든다.** 없으면 첫 페이지나 상위 카드 목록에 나타나지 않는다. 같은 디렉토리에 포스트를 추가할 때는 파일을 만들 필요가 없지만, **게시할 때 그 디렉토리의 `index.qmd`도 렌더해야** 카드가 생긴다(§L-1).
+- **디렉토리 카드 페이지 (`index.qmd`)** — 첫 페이지와 각 디렉토리는 하위 디렉토리 · 포스트를 카드로 보여 주는 목록 페이지다. 포스트를 담는 디렉토리(과목 · 책 · `Causality/lecture` · `Causality/papers`)와 그 상위 디렉토리(`Causality`, `Causality/books`, `Archive`)마다 `index.qmd`가 하나씩 있다. **새 과목 · 새 책 디렉토리를 만들 때는 그 디렉토리의 `index.qmd`를 함께 만든다.** 없으면 첫 페이지나 상위 카드 목록에 나타나지 않는다. 같은 디렉토리에 포스트를 추가할 때는 파일을 만들 필요가 없지만, **게시할 때 그 디렉토리의 `index.qmd`도 렌더해야** 카드가 생긴다(§L-1).
   - 형식은 기존 과목의 `index.qmd`(예: `posts/System Programming/index.qmd`)를 복사해 `title`만 바꾼다. 카드 페이지에는 `description`(제목 밑 소개 문구)을 두지 않는다(2026-12-03 사용자 요청으로 전부 제거). 강의형(`NN.주제/index.qmd`)은 `contents: "./[0-9]*/index.qmd"`, 논문 · 책 장은 `"./*/index.qmd"`. **`./`를 빼면 하위 디렉토리 전체를 재귀로 잡는다.** 페이지를 나누지 않도록 `page-size: 1000`을 둔다(Quarto 기본값 50을 넘으면 1·2페이지로 나뉜다).
-  - **책 카드 페이지(`Causality/book/<책>/index.qmd`)는 `sort: "order asc"`로 정렬한다**(2026-12-12 사용자 요청). `title asc`로 두면 "Appendix A. …"가 "Chapter 01. …"보다 앞에 온다. 그래서 책의 장 · 부록 포스트마다 디렉토리 번호와 같은 `order: N`을 둔다(부록은 마지막 장 다음 번호). Quarto는 이 값을 숫자로 비교하므로 10이 9 뒤에 온다.
+  - **책 카드 페이지(`Causality/books/<책>/index.qmd`)는 `sort: "order asc"`로 정렬한다**(2026-12-12 사용자 요청). `title asc`로 두면 "Appendix A. …"가 "Chapter 01. …"보다 앞에 온다. 그래서 책의 장 · 부록 포스트마다 디렉토리 번호와 같은 `order: N`을 둔다(부록은 마지막 장 다음 번호). Quarto는 이 값을 숫자로 비교하므로 10이 9 뒤에 온다.
   - 하위 디렉토리만 나열하는 상위 페이지는 `fields: [title]`(이름만 있는 카드), 포스트를 나열하는 페이지는 강의 · 논문 · 책 장 모두 `fields: [image, title, description]`이다(2026-12-03 통일). 카드 그림은 본문의 첫 그림을 Quarto가 자동으로 고른다. 디렉토리 이름에 콜론(`:`)이 있으면 자동 추출이 실패하므로, 그 포스트에는 YAML에 `image: "images/<첫 그림>"`을 직접 적는다. 그림이 없는 포스트는 회색 자리표시 카드로 나온다.
   - **첫 페이지는 `posts/` 바로 아래 디렉토리(최상위 디렉토리)만 카드로 나열한다**(`contents: "posts/*/index.qmd"`, 2026-12-14 사용자 요청). `posts/` 바로 아래에 새 과목을 만들면 글롭이 자동으로 잡으므로 따로 할 일이 없다. 종강한 과목은 `Archive/`로 옮긴다.
-  - **모든 카드 페이지의 카드에는 별표(☆) 버튼이 있다**(2026-12-14 사용자 요청). 별표한 카드는 그 페이지 맨 위로 올라가고, 나머지는 페이지 원래 순서(`sort`)를 지킨다. 별표는 방문자 브라우저의 localStorage에만 저장된다. 스크립트는 저장소 루트의 `_star.html`이고, **카드 페이지 `index.qmd`마다 YAML에 `include-after-body: "<루트까지 상대경로>/_star.html"`을 `page-layout` 앞에 둔다**(예: `posts/Causality/book/<책>/index.qmd`는 `"../../../../_star.html"`). 새 과목 · 새 책 카드 페이지를 만들 때 이 줄을 빼먹으면 그 페이지만 별표가 없다.
+  - **모든 카드 페이지의 카드에는 별표(☆) 버튼이 있다**(2026-12-14 사용자 요청). 별표한 카드는 그 페이지 맨 위로 올라가고, 나머지는 페이지 원래 순서(`sort`)를 지킨다. 별표는 방문자 브라우저의 localStorage에만 저장된다. 스크립트는 저장소 루트의 `_star.html`이고, **카드 페이지 `index.qmd`마다 YAML에 `include-after-body: "<루트까지 상대경로>/_star.html"`을 `page-layout` 앞에 둔다**(예: `posts/Causality/books/<책>/index.qmd`는 `"../../../../_star.html"`). 새 과목 · 새 책 카드 페이지를 만들 때 이 줄을 빼먹으면 그 페이지만 별표가 없다.
+  - **책과 논문에는 인용 정보를 `subtitle:`로 둔다**(2026-12-14 사용자 요청). 책은 책 카드 페이지(`Causality/books/<책>/index.qmd`)의 YAML에, 논문은 논문 포스트의 YAML에 `title:` 바로 아래 `subtitle: "저자 · 출판사 또는 학회 · 연도"`를 넣는다(저자 넷 이상인 논문은 `첫 저자 et al.`). 출판사 · 판 · 연도는 그 연재가 기준으로 삼은 판(서두 인용구)을 따른다. Quarto가 페이지 제목 아래에 표시하고, `Causality/books` 카드에는 책 이름 아래, `Causality/papers` 카드에는 미리보기 아래 맨 밑에 나온다(두 카드 페이지의 `fields`에 `subtitle`이 있다). **새 책 · 새 논문을 올릴 때 이 줄을 함께 쓴다.**
+  - **페이지 하단 이전/다음 링크는 포스트 페이지에만 있고, 같은 디렉토리의 포스트끼리만 잇는다**(2026-12-14 사용자 요청). `_page_nav.html`(`_quarto.yml`의 `include-after-body`)이 카드 페이지에서는 링크를 지우고, 포스트 페이지에서는 같은 디렉토리의 포스트를 디렉토리 이름 순(앞 번호 순, 논문은 알파벳순)으로 다시 세워 앞뒤만 남긴다. 첫 포스트에는 이전이, 마지막 포스트에는 다음이 없다.
 - **강의 포스트는 회차 디렉토리에 바로 둔다.** 예전에는 `05.Adjustment-Criterion/5.1/index.qmd`처럼 회차 디렉토리 안에 말단 `<N>.1` 디렉토리를 한 겹 더 두었지만, 2026-12-03 사용자 요청으로 이 겹을 모두 벗겼다(180편). 옛 `…/5.1/` 주소는 각 포스트의 `aliases`가 새 주소로 넘긴다. **새 포스트에 말단 `<N>.1` 계층을 만들지 않는다.**
   - 강의 하나가 여러 편으로 나뉜 채 남아 있는 곳(`Archive/Optimization/Convex Optimization`)은 `1.1.Introduction`, `1.2.Introduction`처럼 편 번호를 디렉토리 이름 앞에 둔다.
 - 회차 디렉토리 번호는 2자리 패딩이다(`05.Adjustment-Criterion`). 예외로 `Convex Optimization`은 `1.`·`2.`처럼 패딩하지 않은 기존 이름을 따른다.
@@ -324,7 +326,7 @@ quarto render "<포스트 디렉토리>/index.qmd"
 quarto render "<과목 디렉토리>/index.qmd"
 ```
 
-- 둘째 줄은 그 포스트를 카드로 보여 주는 과목(또는 책) 카드 페이지다. 포스트 렌더는 그 포스트와 첫 페이지만 다시 만들고 과목 카드 페이지는 갱신하지 않으므로, 빠뜨리면 새 포스트의 카드가 생기지 않는다. 새 과목 디렉토리를 만든 경우에는 상위 카드 페이지(첫 페이지 또는 `Archive`, `Causality/book` 등)도 렌더한다.
+- 둘째 줄은 그 포스트를 카드로 보여 주는 과목(또는 책) 카드 페이지다. 포스트 렌더는 그 포스트와 첫 페이지만 다시 만들고 과목 카드 페이지는 갱신하지 않으므로, 빠뜨리면 새 포스트의 카드가 생기지 않는다. 새 과목 디렉토리를 만든 경우에는 상위 카드 페이지(첫 페이지 또는 `Archive`, `Causality/books` 등)도 렌더한다.
 - 전체 사이트는 렌더하지 않는다. 훨씬 느리고, 작업 트리에 있는 다른 세션의 미완성 글까지 렌더된다.
 - **에러가 나면 여기서 멈춘다.** 커밋하지 말고 원인을 보고한다. 렌더 실패는 대개 YAML 오류나 수식 구문 오류라 고칠 수 있다.
 

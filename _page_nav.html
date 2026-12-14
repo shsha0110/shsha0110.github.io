@@ -1,0 +1,41 @@
+<script>
+// 페이지 하단 이전/다음 링크: 포스트 페이지에만 두고, 같은 디렉토리의 포스트끼리만 잇는다.
+// Quarto는 사이트 전체 사이드바 순서로 링크를 만들어서 과목 · 책 경계를 넘고, 자동 사이드바의
+// 순서도 회차 순이 아니다. 그래서 같은 디렉토리의 포스트를 디렉토리 이름(앞 번호) 순으로 다시 세운다.
+// 카드 페이지(디렉토리 페이지)와 사이드바에 없는 페이지에서는 링크를 없앤다. (_quarto.yml include-after-body)
+// 이 스크립트는 본문 아래 nav보다 앞에 들어가므로 DOMContentLoaded 뒤에 돈다.
+document.addEventListener("DOMContentLoaded", function () {
+  var nav = document.querySelector("nav.page-navigation");
+  if (!nav) return;
+  var active = document.querySelector("#quarto-sidebar a.sidebar-link.active");
+  var li = active && active.closest("li.sidebar-item");
+  if (!li || li.classList.contains("sidebar-item-section")) { nav.remove(); return; }
+  function dirName(a) {
+    var p = decodeURIComponent(new URL(a.getAttribute("href"), location.href).pathname);
+    var parts = p.replace(/index\.html$/, "").replace(/\/$/, "").split("/");
+    return parts[parts.length - 1];
+  }
+  var siblings = Array.prototype.filter.call(li.parentElement.children, function (x) {
+    return x.matches("li.sidebar-item") && !x.classList.contains("sidebar-item-section");
+  }).map(function (x) { return x.querySelector("a.sidebar-link"); }).filter(Boolean);
+  siblings.sort(function (a, b) {
+    return dirName(a).localeCompare(dirName(b), "en", { numeric: true, sensitivity: "base" });
+  });
+  var i = siblings.indexOf(active);
+  function fill(cls, a, before) {
+    var box = nav.querySelector("." + cls);
+    if (!box) return;
+    if (!a) { box.innerHTML = ""; return; }
+    var text = a.querySelector(".menu-text").textContent.trim();
+    var arrow = before ? '<i class="bi bi-arrow-left-short"></i> ' : "";
+    var after = before ? "" : ' <i class="bi bi-arrow-right-short"></i>';
+    var link = document.createElement("a");
+    link.href = a.href; link.className = "pagination-link"; link.setAttribute("aria-label", text);
+    link.innerHTML = arrow + '<span class="nav-page-text"></span>' + after;
+    link.querySelector(".nav-page-text").textContent = text;
+    box.innerHTML = ""; box.appendChild(link);
+  }
+  fill("nav-page-previous", i > 0 ? siblings[i - 1] : null, true);
+  fill("nav-page-next", i >= 0 && i < siblings.length - 1 ? siblings[i + 1] : null, false);
+});
+</script>

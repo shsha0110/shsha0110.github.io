@@ -47,7 +47,7 @@ description: Write a NEW Quarto (.qmd) blog post for the shsha0110.github.io rep
 규격을 글로 적어두는 것만으로는 전달되지 않는 미세한 결이 있다. 아래를 읽어 문체 · 서술 밀도 · 캡션 품질 · 구성 흐름을 체득한다.
 
 1. **고정 기준 포스트** (항상 읽는다)
-   `posts/Causality/paper/Local Covariate Selection for Average Causal Effect Estimation/index.qmd`
+   `posts/Causality/papers/Local Covariate Selection for Average Causal Effect Estimation/index.qmd`
 
 2. **같은 시리즈 직전 포스트** (있을 때만 읽는다)
    같은 과목 · 같은 책의 바로 앞 회차 1개. 용어 번역, 기호 표기, 번호 체계, 앞 회차에서 이미 설명한 개념을 이어받기 위함이다. 시리즈 첫 포스트이거나 단독 논문이면 생략한다.

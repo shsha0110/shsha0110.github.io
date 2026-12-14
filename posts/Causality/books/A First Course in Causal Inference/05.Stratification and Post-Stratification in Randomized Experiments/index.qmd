@@ -1,0 +1,1243 @@
+---
+title: "Chapter 05. Stratification and Post-Stratification in Randomized Experiments"
+description: "이산 공변량의 층마다 독립인 완전 무작위 실험을 수행하는 층화 무작위 실험(SRE)에서 층 안에서만 처치를 섞는 FRT와 층화 추정량 · 보수적 분산 추정량에 의한 Neyman 추론을 정리하고, 성향 점수가 층마다 같고 층이 크면 SRE의 분산이 완전 무작위 실험보다 근사적으로 크지 않음을 분산 분해로 보인 뒤, 같은 공변량을 분석 단계에서 쓰는 사후 층화를 다루며, Penn Bonus 데이터로 SRE의 FRT와 Neyman 추론을, Meinert · Chong 데이터로 사후 층화를 보여 줍니다."
+author: "유성현"
+categories: [Causal Inference]
+aliases:
+  - "../../../../Causal/book/A First Course in Causal Inference/05.Stratification and Post-Stratification in Randomized Experiments/index.html"
+  - "../../../book/A First Course in Causal Inference/05.Stratification and Post-Stratification in Randomized Experiments/index.html"
+format:
+  html:
+    toc: true
+    number-sections: false
+    code-fold: show
+    math: true
+order: 5
+---
+
+> 본 포스트는 **Peng Ding**의 *A First Course in Causal Inference* (arXiv:2305.18793v1 [stat.ME], 2023; 저자가 University of California, Berkeley에서 맡아 온 "Causal Inference" 강의의 노트) Chapter 5 *Stratification and Post-Stratification in Randomized Experiments* (원서 59–77쪽, PDF 77–95쪽)를 바탕으로 재구성한 것입니다. 절 · 식 · 정의 · 예 · 그림 번호와 연습문제 번호는 원문을 따르고, 원서 각주는 해당 자리에 "원서 각주 N"으로 밝혀 옮겼습니다. R 코드는 프롬프트 기호(`>`, `+`)를 떼어 실행 가능한 형태로 옮기고 출력은 바로 아래에 따로 보였습니다. 층별 비율 차이의 기댓값이 0인 이유, 무작위화 수의 부등식에 대한 Vandermonde 항등식 설명, 평균 인과효과의 가중평균 표현, 지시함수 표기 안내, Kolmogorov–Smirnov 가중치의 극한분포 설명, 5.2.2절의 $W_{\textup{S}}$와 $V$ 표기 · 코드의 가중치 · 원문 코드에서 정의되지 않은 `stat.obs`에 대한 안내, 단측 $p$-값 읽기, 층화 추정량의 불편성 · 분산 · 보수성 유도, 모의실험 코드 읽기와 두 번째 설정을 "first"로 적은 오식 안내, Penn Bonus 추정치의 $t$ 값 · 신뢰구간 · 기하평균 해석, 5.3.3절 분산 분해의 중간 단계와 완전제곱 유도, 식 (5.2)의 유도, Meinert 예의 수치 재현과 나이 구성 비교, Chong 예의 표 점검, 연습문제 5.1 · 5.2의 단서, 문제 5.2 제목의 오타와 문제 5.3의 $V$에 대한 안내, Project STAR 목록의 크기 점검은 이 포스트가 덧붙인 보충과 안내입니다.
+
+## 한 줄 요약 (TL;DR)
+
+> **"블록으로 묶을 수 있는 것은 묶고 나머지는 무작위화하라는 Box의 말처럼, 성향 점수가 층마다 같고 층이 클 때 공변량이 잠재적 결과를 예측하면 층화 무작위 실험은 대개 완전 무작위 실험보다 평균 인과효과를 더 정밀하게 추정합니다."**
+>
+> 완전 무작위 실험(CRE)에서는 층마다 처치군과 대조군의 구성 비율이 평균적으로만 같아서, 실제 배정에서는 차이가 0이 아닐 확률이 높고 그 크기가 꽤 클 수 있습니다. 층화 무작위 실험(SRE)은 이산 공변량의 $K$개 층 안에서 서로 독립인 $K$개의 CRE를 수행하는 설계로, FRT는 층 안에서만 처치를 섞는 조건부 무작위화 검정이 되고, Neyman 추론은 층별 평균 차이를 층 비율로 가중한 층화 추정량 $\hat\tau_{\textup{S}}$와 보수적 분산 추정량 $\hat V_{\textup{S}}$로 이루어집니다. 성향 점수가 층마다 같다고 두면 층이 클 때 CRE와 SRE의 분산 차이는 근사적으로 음이 아닌 제곱합이며, 공변량이 전혀 예측력이 없는 극단적인 경우에만 큰 표본에서의 효율 이득이 0이고 그때는 SRE가 유한 표본에서 오히려 더 나쁜 추정량을 낳을 수도 있습니다. CRE에서도 층별 처치 수 $\boldsymbol{n}$을 조건으로 두면 ($\boldsymbol{n}$의 성분 가운데 $0$인 것이 없을 때) SRE와 같아지므로 같은 공변량을 분석 단계에서 쓰는 사후 층화가 가능하고, 층이 크면 두 방법의 차이는 점근적으로 작습니다. 다만 사후 층화에서 $K$를 지나치게 키우면 어떤 층의 처치 수나 대조 수가 0이 될 가능성이 커지고, 그 수가 작거나 0이면 FRT의 검정력이 극적으로 떨어질 수 있으며 Neyman 쪽에서는 추정량을 정의할 수조차 없게 됩니다.
+
+## 5. 무작위 실험에서의 층화와 사후 층화 (Stratification and Post-Stratification in Randomized Experiments)
+
+장은 George Box의 말로 시작합니다.
+
+> 블록으로 묶을 수 있는 것은 묶고, 묶을 수 없는 것은 무작위화하라. (Block what you can and randomize what you cannot.) — George Box
+
+이것은 George Box의 말 가운데 두 번째로 유명한 것입니다. 원서 각주 1에 따르면 그의 가장 유명한 말은 "모든 모형은 틀렸지만 어떤 것은 유용하다(all models are wrong but some are useful)"입니다. 이 장은 첫머리 인용구의 뜻을 설명합니다.
+
+## 5.1 층화 (Stratification)
+
+### CRE의 층별 배정
+
+CRE는 바람직하지 않은 처치 배정을 만들어 낼 수 있습니다. 이산 공변량 $X_i \in \{1, \ldots, K\}$가 있는 **완전 무작위 실험(completely randomized experiment, CRE)**에서 출발해 보겠습니다. **층(stratum)** $k$ ($k = 1, \ldots, K$)에 속한 단위의 수와 비율을 다음과 같이 정의합니다.
+
+::: {.overflow-auto}
+
+$$
+n_{[k]} = \#\{i : X_i = k\}, \qquad \pi_{[k]} = n_{[k]}/n.
+$$
+
+:::
+
+CRE는 $n_1$개 단위를 처치군에, $n_0$개 단위를 대조군에 배정하므로, 층 $k$ 안의 처치군과 대조군 단위 수는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+n_{[k]1} = \#\{i : X_i = k, Z_i = 1\}, \qquad n_{[k]0} = \#\{i : X_i = k, Z_i = 0\}.
+$$
+
+:::
+
+* 어떤 $k$에서 $n_{[k]1}$이나 $n_{[k]0}$이 $0$일 확률은 양수입니다. 곧 어떤 층에는 처치 단위만, 또는 대조 단위만 있을 수 있습니다.
+* $n_{[k]1}$들과 $n_{[k]0}$들 가운데 $0$인 것이 하나도 없더라도, 높은 확률로 다음이 성립하고 그 크기가 꽤 클 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+\frac{n_{[k]1}}{n_1} - \frac{n_{[k]0}}{n_0} \neq 0, \tag{5.1}
+$$
+
+:::
+
+따라서 층 $k$에 속한 단위의 비율은 처치군과 대조군에서 서로 다르지만, 평균적으로는 그 차이가 $0$입니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+& E\left( \frac{n_{[k]1}}{n_1} - \frac{n_{[k]0}}{n_0} \right) \\
+&= E\left\{ n_1^{-1} \sum_{i=1}^n Z_i 1(X_i = k) - n_0^{-1} \sum_{i=1}^n (1 - Z_i) 1(X_i = k) \right\} \\
+&= 0.
+\end{aligned}
+$$
+
+:::
+
+::: {.callout-tip}
+## 평균이 0인 이유 (이 포스트의 보충)
+
+CRE에서 각 단위가 처치를 받을 확률은 $E(Z_i) = n_1/n$이고, 대조를 받을 확률은 $E(1 - Z_i) = n_0/n$입니다. 따라서 두 항의 기댓값은
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+E\left\{ n_1^{-1} \sum_{i=1}^n Z_i 1(X_i = k) \right\} &= \frac{1}{n_1} \cdot \frac{n_1}{n} \cdot n_{[k]} = \pi_{[k]}, \\
+E\left\{ n_0^{-1} \sum_{i=1}^n (1 - Z_i) 1(X_i = k) \right\} &= \frac{1}{n_0} \cdot \frac{n_0}{n} \cdot n_{[k]} = \pi_{[k]}
+\end{aligned}
+$$
+
+:::
+
+으로 같습니다. 처치군과 대조군에서의 층 $k$ 비율은 모두 평균적으로 전체의 층 비율 $\pi_{[k]}$와 같지만, 한 번의 배정에서는 식 (5.1)처럼 서로 다를 수 있습니다.
+:::
+
+### 공변량 불균형
+
+어떤 층 $X = k$에서 $n_{[k]1}/n_1 - n_{[k]0}/n_0$이 크면, 처치군과 대조군 사이에 바람직하지 않은 **공변량 불균형(covariate imbalance)**이 생깁니다.
+
+* 이런 공변량 불균형은 실험의 질을 떨어뜨립니다.
+* 결과의 차이가 처치 때문일 수도, 공변량 불균형 때문일 수도 있으므로 실험 결과를 해석하기 어려워집니다.
+
+실험에서 공변량 불균형을 능동적으로 피하려면 어떻게 해야 할까요? $n_{[k]1}$들 또는 $n_{[k]0}$들을 미리 고정해 두고 **층화 무작위 실험(stratified randomized experiment, SRE)**을 수행하면 됩니다.
+
+::: {.callout-note}
+## 정의 5.1 (SRE)
+
+이산 공변량 $X$의 $K$개 층 안에서 서로 독립인 $K$개의 CRE를 수행합니다.
+:::
+
+### 무작위화의 수와 성향 점수
+
+농업 실험에서는 SRE를 **무작위 블록 설계(randomized block design)**라고도 부르며, 이때 층을 **블록(block)**이라 부릅니다. 같은 맥락에서 **층화 무작위화(stratified randomization)**를 **블록 무작위화(block randomization)**라고도 합니다. SRE에서 무작위화의 총수는 다음과 같고, 가능한 무작위화 하나하나의 확률은 모두 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\prod_{k=1}^K \binom{n_{[k]}}{n_{[k]1}},
+$$
+
+:::
+
+층 $k$ 안에서 처치를 받는 단위의 비율은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+e_{[k]} = \frac{n_{[k]1}}{n_{[k]}},
+$$
+
+:::
+
+이 값을 **성향 점수(propensity score)**라고도 부르며, 이 책의 Part III에서 중심 역할을 할 개념입니다.
+
+SRE는 두 가지 점에서 CRE와 다릅니다. 첫째, SRE의 가능한 무작위화 전체는 CRE의 가능한 무작위화 전체의 부분집합이므로 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\prod_{k=1}^K \binom{n_{[k]}}{n_{[k]1}} < \binom{n}{n_1};
+$$
+
+:::
+
+둘째, $e_{[k]}$는 SRE에서는 고정되어 있지만 CRE에서는 확률적입니다.
+
+::: {.callout-tip}
+## 무작위화 수의 부등식 (이 포스트의 보충)
+
+CRE에서 처치군 $n_1$개를 고르는 방법을 층별 처치 수 $(m_1, \ldots, m_K)$에 따라 나눠 세면 **Vandermonde 항등식**을 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+\binom{n}{n_1} = \sum_{m_1 + \cdots + m_K = n_1} \; \prod_{k=1}^K \binom{n_{[k]}}{m_k}.
+$$
+
+:::
+
+SRE의 무작위화 수는 이 합에서 $m_k = n_{[k]1}$인 한 항뿐입니다. 층이 둘 이상이고 $0 < n_1 < n$이면 처치 수를 한 층에서 다른 층으로 옮긴 배분이 적어도 하나 더 있으므로 부등식이 엄격하게 성립합니다.
+:::
+
+### 층별 평균 인과효과
+
+모든 단위 $i$에 대해 잠재적 결과 $Y_i(1)$, $Y_i(0)$과 개별 인과효과 $\tau_i = Y_i(1) - Y_i(0)$이 있습니다. 층 $k$의 **층별 평균 인과효과(stratum-specific average causal effect)**는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\tau_{[k]} = n_{[k]}^{-1} \sum_{X_i = k} \tau_i.
+$$
+
+:::
+
+평균 인과효과는 다음과 같고, 이는 층별 평균 인과효과의 가중평균이기도 합니다.
+
+::: {.overflow-auto}
+
+$$
+\tau = n^{-1} \sum_{i=1}^n \tau_i = n^{-1} \sum_{k=1}^K \sum_{X_i = k} \tau_i = \sum_{k=1}^K \pi_{[k]} \tau_{[k]},
+$$
+
+:::
+
+마지막 등호는 $\sum_{X_i = k} \tau_i = n_{[k]} \tau_{[k]}$이고 $n_{[k]}/n = \pi_{[k]}$이기 때문입니다(이 포스트의 보충).
+
+$\tau_{[k]}$에 관심이 있다면 층 $k$ 안의 CRE에 3장과 4장의 방법을 쓰면 됩니다. 아래에서는 $\tau$에 대한 통계적 추론을 다룹니다.
+
+## 5.2 Fisher 무작위화 검정 (FRT)
+
+### 5.2.1 이론 (Theory)
+
+CRE에서의 논의와 나란히, SRE에서의 **Fisher 무작위화 검정(Fisher randomization test, FRT)**부터 시작합니다. 예리한 귀무가설은 여전히 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+H_{0\textup{F}} : Y_i(1) = Y_i(0) \textup{ for all units } i = 1, \ldots, n.
+$$
+
+:::
+
+FRT의 근본 아이디어는 어떤 무작위 실험에도 적용됩니다. $H_{0\textup{F}}$와 SRE 아래에서 분포가 알려진 검정통계량이면 무엇이든 쓸 수 있습니다. 다만 미묘한 문제 두 가지를 조심해야 합니다.
+
+* 첫째, 처치 벡터를 모의 생성할 때 처치 지시변수를 $X$의 층 안에서 섞어야(permute) 합니다. 그렇게 얻은 FRT를 **조건부 무작위화 검정(conditional randomization test)** 또는 **조건부 순열 검정(conditional permutation test)**이라 부르기도 합니다.
+* 둘째, SRE의 성격을 반영할 수 있는 검정통계량을 골라야 합니다.
+
+아래는 검정통계량의 대표적인 선택지 몇 가지입니다.
+
+#### 예 5.1: 층화 추정량 (stratified estimator)
+
+$\tau$를 추정하려는 동기에서, FRT에 다음 **층화 추정량(stratified estimator)**을 쓸 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat\tau_{\textup{S}} = \sum_{k=1}^K \pi_{[k]} \hat\tau_{[k]},
+$$
+
+:::
+
+여기서 다음 $\hat\tau_{[k]}$는 층 $k$ 안의 **층별 평균 차이(stratum-specific difference-in-means)**입니다.
+
+::: {.overflow-auto}
+
+$$
+\hat\tau_{[k]} = n_{[k]1}^{-1} \sum_{i=1}^n I(X_i = k, Z_i = 1) Y_i - n_{[k]0}^{-1} \sum_{i=1}^n I(X_i = k, Z_i = 0) Y_i
+$$
+
+:::
+
+원문은 5.1절에서 지시함수를 $1(\cdot)$로, 이 예에서는 $I(\cdot)$로 적었는데 둘은 같은 뜻입니다(이 포스트의 안내).
+
+#### 예 5.2: 스튜던트화 층화 추정량 (studentized stratified estimator)
+
+단순한 이표본 문제의 스튜던트화 통계량에서 착안해, FRT에 층화 추정량의 다음 스튜던트화 통계량을 쓸 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+t_{\textup{S}} = \frac{\hat\tau_{\textup{S}}}{\sqrt{\hat V_{\textup{S}}}}, \qquad
+\hat V_{\textup{S}} = \sum_{k=1}^K \pi_{[k]}^2 \left( \frac{\hat S_{[k]}^2(1)}{n_{[k]1}} + \frac{\hat S_{[k]}^2(0)}{n_{[k]0}} \right),
+$$
+
+:::
+
+여기서 $\hat S_{[k]}^2(1)$과 $\hat S_{[k]}^2(0)$은 각각 처치와 대조 아래 결과의 층별 표본분산입니다. 이 통계량의 정확한 형태는 5.3절에서 다룰 Neyman 관점에서 착안한 것입니다.
+
+#### 예 5.3: Wilcoxon 순위합 통계량의 결합 (combining Wilcoxon rank-sum statistics)
+
+먼저 층 $k$ 안에서 **Wilcoxon 순위합 통계량(Wilcoxon rank sum statistic)** $W_{[k]}$를 계산하고, 이를 다음과 같이 결합합니다.
+
+::: {.overflow-auto}
+
+$$
+W_{\textup{S}} = \sum_{k=1}^K c_{[k]} W_{[k]}.
+$$
+
+:::
+
+Van Elteren(1960)은 서로 다른 점근 체계와 최적성 기준에 따라 두 가지 가중 방법을 제안했습니다. 하나는 다음 가중치이고,
+
+::: {.overflow-auto}
+
+$$
+c_{[k]} = \frac{1}{n_{[k]1} n_{[k]0}},
+$$
+
+:::
+
+다른 하나는 다음 가중치입니다.
+
+::: {.overflow-auto}
+
+$$
+c_{[k]} = \frac{1}{n_{[k]} + 1}
+$$
+
+:::
+
+이 가중치들의 동기는 상당히 기술적인 것으로 보이며, 다른 가중치를 택하는 것도 합리적일 수 있습니다.
+
+#### 예 5.4: Hodges and Lehmann(1962)의 정렬 순위 통계량 (Hodges and Lehmann (1962)'s aligned rank statistic)
+
+Van Elteren(1960)의 통계량은 큰 층이 몇 개 있을 때 잘 작동합니다. 그러나 작은 층이 많을 때는 비교를 충분히 하지 못해 데이터의 정보를 잃을 수 있으므로 잘 작동하지 않습니다. Hodges and Lehmann(1962)은 결과를 표준화한 뒤 층을 가로질러 더 많은 비교를 하는 검정통계량을 제안했습니다. 그들은 먼저 결과를 다음과 같이 중심화하자고 했습니다.
+
+::: {.overflow-auto}
+
+$$
+\tilde Y_i = Y_i - \bar Y_{[k]},
+$$
+
+:::
+
+여기서 $X_i = k$일 때 $\bar Y_{[k]} = n_{[k]}^{-1} \sum_{X_i = k} Y_i$는 층별 평균입니다. 그다음 합친 결과 $(\tilde Y_1, \ldots, \tilde Y_n)$의 순위 $(\tilde R_1, \ldots, \tilde R_n)$을 구하고, 마지막으로 다음 검정통계량을 만듭니다.
+
+::: {.overflow-auto}
+
+$$
+\tilde W = \sum_{i=1}^n Z_i \tilde R_i.
+$$
+
+:::
+
+위의 검정통계량들은 SRE 아래에서 정확한 분포를 모의 생성할 수 있습니다. 그 평균과 분산을 계산해 정규 근사에 기반한 $p$-값을 얻을 수도 있습니다.
+
+저자는 한동안 찾아보았지만 SRE에 대한 Kolmogorov–Smirnov 통계량의 자세한 논의를 찾지 못했다고 밝히고, 다음을 자신의 제안으로 내놓습니다.
+
+#### 예 5.5: Kolmogorov–Smirnov 통계량 (Kolmogorov–Smirnov statistic)
+
+층 $k$ 안에서 처치와 대조 아래 결과의 경험분포 사이의 최대 차이 $D_{[k]}$를 계산합니다. 최종 검정통계량은 다음 둘 가운데 하나일 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+D_{\textup{S}} = \sum_{k=1}^K c_{[k]} D_{[k]}
+\qquad \textup{or} \qquad
+D_{\max} = \max_{1 \le k \le K} c_{[k]} D_{[k]},
+$$
+
+:::
+
+여기서 $c_{[k]} = \sqrt{n_{[k]1} n_{[k]0} / n_{[k]}}$는 $n_{[k]1}$과 $n_{[k]0}$이 무한대로 갈 때 $D_{[k]}$의 극한분포에서 착안한 것입니다(Van der Vaart, 2000). 통계량 $D_{\textup{S}}$와 $D_{\max}$는 모든 층의 표본 크기가 클 때 더 적절합니다. 또 하나의 합리적인 선택은 다음 통계량입니다.
+
+::: {.overflow-auto}
+
+$$
+D = \max_y \left| \sum_{k=1}^K \pi_{[k]} \{ \hat F_{[k]1}(y) - \hat F_{[k]0}(y) \} \right|,
+$$
+
+:::
+
+여기서 $\hat F_{[k]1}(y)$와 $\hat F_{[k]0}(y)$는 각각 처치와 대조 아래 결과의 층별 **경험분포함수(empirical distribution function)**입니다. 통계량 $D$는 큰 층이 있는 경우와 작은 층이 많은 경우 모두에 적절합니다.
+
+가중치 $c_{[k]}$의 배경은 두 표본 Kolmogorov–Smirnov 검정의 고전적 결과입니다. 두 표본이 같은 연속분포에서 나왔다면 $\sqrt{n_{[k]1} n_{[k]0} / n_{[k]}}\, D_{[k]}$는 두 표본 크기가 함께 커질 때 하나의 고정된 극한분포(Kolmogorov 분포)로 수렴하므로, 이 가중치를 곱하면 층마다 $D_{[k]}$의 척도가 맞춰집니다(이 포스트의 보충).
+
+### 5.2.2 응용 (An application)
+
+Penn Bonus 실험을 예로 SRE에서의 FRT를 보여 줍니다. Koenker and Xiao(2002)가 사용한 이 데이터는 `quarter`로 층화된 한 직업훈련 프로그램에서 나온 것이며, 결과는 취업하기까지 걸린 기간입니다.
+
+```r
+penndata = read.table("Penn46_ascii.txt")
+z = penndata$treatment
+y = log(penndata$duration)   # 결과: 취업까지 걸린 기간의 로그
+block = penndata$quarter     # 층을 이루는 이산 공변량
+```
+
+저자는 $\hat\tau_{\textup{S}}$와 $W_{\textup{S}}$에 집중하고, 다른 통계량을 쓴 FRT는 연습문제로 남깁니다. 다음 함수는 $\hat\tau_{\textup{S}}$와 $V$를 계산합니다.
+
+```r
+stat_SRE = function(z, y, x)
+{
+       xlevels = unique(x)
+       K       = length(xlevels)
+       PiK     = rep(0, K)
+       TauK    = rep(0, K)
+       WilcoxK = rep(0, K)
+       for(k in 1:K)
+       {
+             xk         = xlevels[k]
+             zk         = z[x == xk]
+             yk         = y[x == xk]
+             PiK[k]     = length(zk)/length(z)                    # 층 비율
+             TauK[k]    = mean(yk[zk==1]) - mean(yk[zk==0])       # 층별 평균 차이
+             WilcoxK[k] = wilcox.test(yk[zk==1], yk[zk==0])$statistic   # 층별 Wilcoxon 통계량
+       }
+
+       return(c(sum(PiK*TauK), sum(WilcoxK/PiK)))
+}
+```
+
+다음 함수는 관측 데이터의 SRE에서 처치 배정 하나를 무작위로 생성합니다.
+
+```r
+zRandomSRE = function(z, x)
+{
+         xlevels = unique(x)
+         K       = length(xlevels)
+         zrandom = z
+         for(k in 1:K)
+         {
+              xk = xlevels[k]
+              zrandom[x == xk] = sample(z[x == xk])   # 층 안에서만 처치를 섞음
+         }
+
+         return(zrandom)
+}
+```
+
+::: {.callout-note}
+## 표기와 코드 안내 (이 포스트의 안내)
+
+* 원문은 같은 단락에서 두 번째 통계량을 처음에는 $W_{\textup{S}}$라 하고 바로 다음 문장과 Figure 5.1에서는 $V$라 부릅니다. 코드의 `sum(WilcoxK/PiK)`는 층별 Wilcoxon 통계량 $W_{[k]}$를 $c_{[k]} = 1/\pi_{[k]} = n/n_{[k]}$로 가중해 더한 것이므로 예 5.3의 $W_{\textup{S}}$ 꼴이며, 이 포스트는 그림과 코드 설명에서는 원문대로 $V$라고 적습니다.
+* 이 가중치는 Van Elteren의 두 가중치 어느 것과도 같지 않지만, 상수배 $n$을 빼면 $1/n_{[k]}$이어서 두 번째 가중치 $1/(n_{[k]} + 1)$에 가깝습니다(이 포스트의 보충).
+* R의 `wilcox.test`가 `statistic`으로 돌려주는 값은 처치군 순위합에서 $n_{[k]1}(n_{[k]1} + 1)/2$를 뺀 Mann–Whitney 꼴입니다. SRE에서는 $n_{[k]1}$이 고정되어 있으므로 이 상수를 빼도 FRT의 $p$-값은 달라지지 않습니다(이 포스트의 보충).
+
+:::
+
+앞의 데이터와 함수로 검정통계량들의 무작위화 분포를 쉽게 모의 생성하고(Figure 5.1, 몬테카를로 추출 $10^4$번) $p$-값을 계산할 수 있습니다.
+
+원문에 인쇄된 아래 코드는 관측 통계량 `stat.obs`를 쓰지만, 원문 어디에도 이를 정의하는 줄이 없습니다. 앞의 함수로 보면 관측 배정에서의 값 `stat_SRE(z, y, block)`에 해당하므로, 아래 코드를 실행하려면 먼저 `stat.obs = stat_SRE(z, y, block)`을 실행해 두어야 합니다(이 포스트의 안내).
+
+```r
+MC = 10^4
+statSREMC = matrix(0, MC, 2)
+for(mc in 1:MC)
+{
+    zrandom         = zRandomSRE(z, block)
+    statSREMC[mc, ] = stat_SRE(zrandom, y, block)
+}
+mean(statSREMC[, 1] <= stat.obs[1])
+```
+
+```text
+[1] 0.0019
+```
+
+```r
+mean(statSREMC[, 2] <= stat.obs[2])
+```
+
+```text
+[1] 5e-04
+```
+
+![Figure 5.1: Penn Bonus 실험에서 층(quarter) 안에서만 처치를 다시 섞어 얻은 두 검정통계량의 무작위화 분포입니다(원문 캡션은 층화 추정량과 V의 무작위화 분포). 위 패널은 층화 추정량의 히스토그램으로, 가로축은 −0.10부터 0.15까지 0.05 간격의 눈금이 있고 회색 막대는 폭 0.01의 구간마다 몬테카를로 추출 10,000번 가운데 그 구간에 든 상대적 빈도를 나타내며(세로축 눈금은 없습니다), 분포는 0 근처를 중심으로 한 종 모양입니다. 위 패널의 검은 세로선은 관측 데이터의 층화 추정치로 약 −0.09에 있으며(5.3.2절에서 출력되는 −0.0899와 같은 값), 분포의 왼쪽 꼬리 끝에 놓입니다. 아래 패널은 층별 Wilcoxon 통계량을 층 비율의 역수로 가중해 더한 통계량 V의 히스토그램으로, 가로축은 4,700,000부터 5,200,000까지 100,000 간격의 눈금이 있고 막대 폭은 50,000이며, 검은 세로선(관측값)은 4,700,000 눈금보다 조금 왼쪽인 약 4,690,000에 있어 거의 모든 막대보다 왼쪽에 놓입니다. 두 관측값이 모두 무작위화 분포의 왼쪽 끝에 있다는 것이 본문의 단측 p-값 0.0019와 0.0005가 작은 이유이며, 예리한 귀무가설 아래에서는 관측된 만큼 작은 값이 드물다는 것을 한눈에 보여 줍니다.](./images/figure01_penn_bonus_randomization_distributions.png)
+
+::: {.callout-tip}
+## $p$-값 읽기 (이 포스트의 보충)
+
+* `mean(statSREMC[, 1] <= stat.obs[1])`은 모의 생성한 통계량 가운데 관측값 이하인 것의 비율이므로, 작은 값 쪽(처치가 로그 기간을 줄이는 쪽)으로 잰 **단측** $p$-값입니다.
+* $\hat\tau_{\textup{S}}$로는 $0.0019$, $V$로는 $0.0005$($10^4$번 가운데 5번)여서, 두 통계량 모두 예리한 귀무가설 $H_{0\textup{F}}$와 잘 맞지 않는 결과를 줍니다.
+* 코드는 난수 시드를 고정하지 않으므로, 다시 실행하면 이 값은 몬테카를로 오차만큼 달라질 수 있습니다.
+
+:::
+
+## 5.3 Neyman 추론 (Neymanian inference)
+
+### 5.3.1 점추정과 구간추정 (Point and interval estimation)
+
+SRE의 통계적 추론은 SRE가 본질적으로 서로 독립인 $K$개의 CRE로 이루어진다는 사실에 기반합니다. 이를 바탕으로 Neyman(1923)의 결과를 SRE로 쉽게 확장할 수 있습니다. 층 $k$ 안에서 평균 차이 $\hat\tau_{[k]}$는 $\tau_{[k]}$에 대해 불편이고 분산은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\textup{var}(\hat\tau_{[k]}) = \frac{S_{[k]}^2(1)}{n_{[k]1}} + \frac{S_{[k]}^2(0)}{n_{[k]0}} - \frac{S_{[k]}^2(\tau)}{n_{[k]}},
+$$
+
+:::
+
+여기서 $S_{[k]}^2(1)$, $S_{[k]}^2(0)$, $S_{[k]}^2(\tau)$는 각각 잠재적 결과와 개별 처치효과의 층별 분산입니다. 따라서 층화 추정량 $\hat\tau_{\textup{S}} = \sum_{k=1}^K \pi_{[k]} \hat\tau_{[k]}$는 $\tau = \sum_{k=1}^K \pi_{[k]} \tau_{[k]}$에 대해 불편이고 분산은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\textup{var}(\hat\tau_{\textup{S}}) = \sum_{k=1}^K \pi_{[k]}^2 \, \textup{var}(\hat\tau_{[k]}).
+$$
+
+:::
+
+$n_{[k]1} \ge 2$이고 $n_{[k]0} \ge 2$이면 층 $k$ 안에서 결과의 표본분산 $\hat S_{[k]}^2(1)$과 $\hat S_{[k]}^2(0)$을 구해 다음 **보수적 분산 추정량(conservative variance estimator)**을 만들 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat V_{\textup{S}} = \sum_{k=1}^K \pi_{[k]}^2 \left( \frac{\hat S_{[k]}^2(1)}{n_{[k]1}} + \frac{\hat S_{[k]}^2(0)}{n_{[k]0}} \right),
+$$
+
+:::
+
+여기서 $\hat S_{[k]}^2(1)$과 $\hat S_{[k]}^2(0)$은 각각 처치와 대조 아래 결과의 층별 표본분산입니다. $\hat\tau_{\textup{S}}$의 정규 근사에 기반해 $\tau$에 대한 Wald형 $1 - \alpha$ 신뢰구간을 다음과 같이 만들 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat\tau_{\textup{S}} \pm z_{1 - \alpha/2} \sqrt{\hat V_{\textup{S}}}.
+$$
+
+:::
+
+::: {.callout-tip}
+## 불편성 · 분산 · 보수성 (이 포스트의 보충)
+
+* **불편성**: SRE에서 $\pi_{[k]}$는 고정된 상수이고 층마다 $E(\hat\tau_{[k]}) = \tau_{[k]}$이므로, 기댓값의 선형성에 의해 $E(\hat\tau_{\textup{S}}) = \sum_k \pi_{[k]} \tau_{[k]} = \tau$입니다.
+* **분산**: 층마다의 CRE가 서로 독립이므로 서로 다른 층의 $\hat\tau_{[k]}$ 사이 공분산이 $0$이고, 분산은 $\pi_{[k]}^2$로 가중한 층별 분산의 합이 됩니다.
+* **보수성**: CRE에서 표본분산이 잠재적 결과의 분산에 대해 불편이라는 Neyman 이론의 결과(4장)를 층마다 적용하면 다음을 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+E(\hat V_{\textup{S}}) - \textup{var}(\hat\tau_{\textup{S}}) = \sum_{k=1}^K \pi_{[k]}^2 \frac{S_{[k]}^2(\tau)}{n_{[k]}} \ge 0.
+$$
+
+:::
+
+그래서 $\hat V_{\textup{S}}$는 평균적으로 참 분산을 과소추정하지 않는다는 뜻에서 보수적이며, 개별 인과효과가 층마다 일정해 $S_{[k]}^2(\tau) = 0$이면 등호가 성립합니다.
+:::
+
+가설검정의 관점에서는, $H_{0\textup{N}} : \tau = 0$ 아래에서 $t_{\textup{S}} = \hat\tau_{\textup{S}} / \sqrt{\hat V_{\textup{S}}}$를 표준정규 분위수와 비교해 점근 $p$-값을 얻을 수 있습니다.
+
+* 통계량 $t_{\textup{S}}$는 예 5.2에서 FRT용으로 이미 나왔습니다.
+* CRE에서의 논의와 마찬가지로, FRT에 $t_{\textup{S}}$를 쓰면 $H_{0\textup{F}}$ 아래에서는 유한 표본에서 정확한 $p$-값을, $H_{0\textup{N}}$ 아래에서는 점근적으로 타당한 $p$-값을 얻습니다. Wu and Ding(2021)이 이 주장의 근거를 제시했습니다.
+
+$\hat\tau_{\textup{S}}$의 **중심극한정리(central limit theorem)**에 관한 기술적 세부는 생략합니다. 증명은 Liu and Yang(2020)을 보십시오. 그 증명은 큰 층이 몇 개 있는 체제와 작은 층이 많은 체제를 모두 포함합니다. 이 이론적 쟁점은 5.3.2절에서 수치 예로 보여 줍니다.
+
+### 5.3.2 수치 예 (Numerical examples)
+
+다음 함수는 Neyman 점추정량과 분산 추정량을 계산합니다.
+
+```r
+Neyman_SRE = function(z, y, x)
+{
+       xlevels = unique(x)
+       K       = length(xlevels)
+       PiK     = rep(0, K)
+       TauK    = rep(0, K)
+       varK    = rep(0, K)
+       for(k in 1:K)
+       {
+             xk         = xlevels[k]
+             zk         = z[x == xk]
+             yk         = y[x == xk]
+             PiK[k]     = length(zk)/length(z)
+             TauK[k]    = mean(yk[zk==1]) - mean(yk[zk==0])
+             varK[k]    = var(yk[zk==1])/sum(zk) +
+                               var(yk[zk==0])/sum(1 - zk)   # 층별 표본분산으로 var(tau_[k])를 추정
+       }
+
+       return(c(sum(PiK*TauK), sum(PiK^2*varK)))
+}
+```
+
+#### 큰 층이 몇 개 있는 설정
+
+첫 번째 모의실험 설정은 $K = 5$이고 층마다 80개 단위가 있습니다. `TauHat`과 `VarHat`은 $10^4$번의 모의실험에서 얻은 점추정량과 분산 추정량의 값입니다.
+
+```r
+K  = 5
+n  = 80
+n1 = 50
+n0 = 30
+x  = rep(1:K, each = n)
+y0 = rexp(n*K, rate = x)
+y1 = y0 + 1
+zb = c(rep(1, n1), rep(0, n0))
+MC = 10^4
+TauHat = rep(0, MC)
+VarHat = rep(0, MC)
+for(mc in 1:MC)
+{
+  z  = replicate(K, sample(zb))   # 열마다 한 층의 배정
+  z  = as.vector(z)               # x = rep(1:K, each = n)의 순서로 펼침
+  y  = z*y1 + (1-z)*y0
+  est = Neyman_SRE(z, y, x)
+  TauHat[mc] = est[1]
+  VarHat[mc] = est[2]
+}
+var(TauHat)
+```
+
+```text
+[1] 0.002248925
+```
+
+```r
+mean(VarHat)
+```
+
+```text
+[1] 0.002266396
+```
+
+Figure 5.2의 위 패널은 점추정량의 히스토그램으로, 참 모수를 중심으로 대칭인 종 모양입니다. 위 출력에서 분산 추정량의 평균값이 추정량의 분산과 거의 같은 것은 개별 인과효과가 일정하기 때문입니다.
+
+#### 작은 층이 많은 설정
+
+두 번째 모의실험 설정은 $K = 50$이고 층마다 8개 단위가 있습니다. 원문은 이 문장을 "The first simulation setting"으로 적었지만, 앞 설정에 이어지는 두 번째 설정입니다(이 포스트의 안내).
+
+```r
+K  = 50
+n  = 8
+n1 = 5
+n0 = 3
+x  = rep(1:K, each = n)
+y0 = rexp(n*K, rate = log(x + 1))
+y1 = y0 + 1
+zb = c(rep(1, n1), rep(0, n0))
+MC = 10^4
+TauHat = rep(0, MC)
+VarHat = rep(0, MC)
+for(mc in 1:MC)
+{
+  z  = replicate(K, sample(zb))
+  z  = as.vector(z)
+  y  = z*y1 + (1-z)*y0
+  est = Neyman_SRE(z, y, x)
+  TauHat[mc] = est[1]
+  VarHat[mc] = est[2]
+}
+
+hist(TauHat, xlab = expression(hat(tau)[S]),
+     ylab = "", main = "many small strata",
+     border = FALSE, col = "grey",
+     breaks = 30, yaxt = 'n',
+     xlim = c(0.8, 1.2))
+abline(v = 1)   # 참값 tau = 1
+
+var(TauHat)
+```
+
+```text
+[1] 0.001443111
+```
+
+```r
+mean(VarHat)
+```
+
+```text
+[1] 0.001473616
+```
+
+Figure 5.2의 아래 패널은 점추정량의 히스토그램으로, 역시 참 모수를 중심으로 대칭인 종 모양입니다.
+
+![Figure 5.2: 원문 캡션은 두 체제 아래의 정규 근사(Normal approximations under two regimes)이며, 개별 인과효과가 모두 1로 일정한 두 모의실험 설정에서 층화 추정량의 값 10,000개를 그린 히스토그램입니다. 위 패널(제목 a few large strata)은 층이 5개이고 층마다 80개 단위(처치 50, 대조 30)인 설정, 아래 패널(제목 many small strata)은 층이 50개이고 층마다 8개 단위(처치 5, 대조 3)인 설정이며, 두 설정 모두 전체 단위 수는 400입니다. 가로축은 층화 추정치의 값으로 0.8부터 1.2까지 0.1 간격의 눈금이 있고, 회색 막대는 폭 0.01의 구간이며 세로축 눈금은 없습니다. 각 패널 가운데의 검은 세로선은 참값 1의 위치입니다(아래 패널 코드의 abline). 두 히스토그램 모두 참값을 중심으로 대칭인 종 모양이어서, 큰 층이 몇 개 있는 체제와 작은 층이 많은 체제 모두에서 층화 추정량의 정규 근사가 그럴듯해 보인다는 것을 보여 주며, Liu and Yang(2020)의 중심극한정리가 두 체제를 모두 포함한다는 5.3.1절의 서술을 수치로 보여 주는 그림입니다.](./images/figure02_normal_approximations_two_regimes.png)
+
+::: {.callout-tip}
+## 모의실험 코드 읽기 (이 포스트의 보충)
+
+* `y0`와 `y1`은 반복문 밖에서 한 번만 생성되고 반복문 안에서는 `z`만 다시 뽑힙니다. 따라서 이 모의실험은 잠재적 결과를 고정하고 배정만 반복할 때의 분포, 곧 이 책의 유한 모집단 반복 표본추출 관점의 분포를 그립니다.
+* `replicate(K, sample(zb))`는 열마다 한 층의 배정(처치 `n1`개, 대조 `n0`개를 섞은 것)을 담은 행렬이고, `as.vector`가 열 순서로 펼치므로 `x = rep(1:K, each = n)`의 층 순서와 맞습니다. 두 설정 모두 성향 점수는 층마다 $5/8$로 같습니다.
+* `rate = x`(또는 `log(x + 1)`)이므로 층마다 $Y(0)$의 평균이 달라, 공변량이 잠재적 결과를 예측하는 설정입니다.
+* `y1 = y0 + 1`이므로 모든 단위에서 $\tau_i = 1$이고 $S_{[k]}^2(\tau) = 0$입니다. 5.3.1절의 보충에서 본 식에 따라 이때 $E(\hat V_{\textup{S}}) = \textup{var}(\hat\tau_{\textup{S}})$이므로, 출력된 두 값의 비(약 $1.008$과 $1.021$)가 $1$에 가까운 것은 몬테카를로 오차 안의 차이로 볼 수 있습니다.
+
+:::
+
+#### Penn Bonus 실험
+
+마지막으로 Penn Bonus 실험으로 SRE에서의 Neyman 추론을 보여 줍니다. 함수 `Neyman_SRE`를 이 데이터에 적용하면 다음을 얻습니다.
+
+```r
+est = Neyman_SRE(z, y, block)
+est[1]
+```
+
+```text
+[1] -0.08990646
+```
+
+```r
+sqrt(est[2])
+```
+
+```text
+[1] 0.03079775
+```
+
+따라서 이 직업훈련 프로그램은 취업하기까지 걸리는 기간을 유의하게 줄입니다.
+
+이 출력으로 두 가지를 더 계산해 볼 수 있습니다(이 포스트의 보충). 첫째, $t_{\textup{S}} \approx -0.0899 / 0.0308 \approx -2.92$이고 95% Wald 신뢰구간은 약 $[-0.150, -0.030]$이어서 $0$을 포함하지 않습니다. 둘째, 결과가 기간의 로그이므로 $e^{\hat\tau_{\textup{S}}}$는 층마다 처치군과 대조군의 기하평균 기간의 비를 구해 층 비율 $\pi_{[k]}$로 가중한 기하평균입니다. $e^{-0.0899} \approx 0.914$이므로, 이 추정치는 기하평균 기준으로 기간이 약 $8.6\%$ 짧아지는 정도에 해당합니다.
+
+### 5.3.3 SRE와 CRE의 비교 (Comparing the SRE and the CRE)
+
+#### 공정한 비교를 위한 가정
+
+CRE에 비해 SRE의 이점은 무엇일까요? 지금까지는 공변량 균형의 관점에서 SRE의 동기를 설명했습니다. 여기에 더해, 더 나은 공변량 균형이 결국 평균 인과효과의 추정 정밀도를 높인다는 것을 보이겠습니다. 공정한 비교를 위해 모든 $k$에 대해 $e_{[k]} = e$라고 가정하며, 이 가정은 $\hat\tau = \hat\tau_{\textup{S}}$를 보장합니다. 이 결과의 증명은 문제 5.1로 남깁니다.
+
+#### 층내 분산과 층간 분산으로의 분해
+
+이제 표본추출 분산(sampling variance)을 비교합니다. 고전적인 **분산분석(analysis of variance)** 기법에서 착안해 전체 분산을 층내 분산과 층간 분산의 합으로 분해하면 다음을 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+S^2(1) &= (n - 1)^{-1} \sum_{i=1}^n \{Y_i(1) - \bar Y(1)\}^2 \\
+&= (n - 1)^{-1} \sum_{k=1}^K \sum_{X_i = k} \{Y_i(1) - \bar Y_{[k]}(1) + \bar Y_{[k]}(1) - \bar Y(1)\}^2 \\
+&= (n - 1)^{-1} \sum_{k=1}^K \sum_{X_i = k} \left[ \{Y_i(1) - \bar Y_{[k]}(1)\}^2 + \{\bar Y_{[k]}(1) - \bar Y(1)\}^2 \right] \\
+&= \sum_{k=1}^K \left[ \frac{n_{[k]} - 1}{n - 1} S_{[k]}^2(1) + \frac{n_{[k]}}{n - 1} \{\bar Y_{[k]}(1) - \bar Y(1)\}^2 \right],
+\end{aligned}
+$$
+
+:::
+
+같은 방식으로 다음도 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+S^2(0) &= \sum_{k=1}^K \left[ \frac{n_{[k]} - 1}{n - 1} S_{[k]}^2(0) + \frac{n_{[k]}}{n - 1} \{\bar Y_{[k]}(0) - \bar Y(0)\}^2 \right], \\
+S^2(\tau) &= \sum_{k=1}^K \left[ \frac{n_{[k]} - 1}{n - 1} S_{[k]}^2(\tau) + \frac{n_{[k]}}{n - 1} \{\tau_{[k]} - \tau\}^2 \right].
+\end{aligned}
+$$
+
+:::
+
+셋째 줄에서 교차항이 사라지는 것은 층 안에서 편차의 합이 $\sum_{X_i = k} \{Y_i(1) - \bar Y_{[k]}(1)\} = 0$이기 때문이고, 넷째 줄은 층 $k$의 첫째 제곱합이 $(n_{[k]} - 1) S_{[k]}^2(1)$, 둘째 제곱합이 같은 값 $n_{[k]}$개의 합이기 때문입니다. $S^2(\tau)$의 분해에서는 $\tau_i$의 층별 평균과 전체 평균이 각각 $\tau_{[k]}$와 $\tau$입니다(이 포스트의 보충).
+
+#### CRE의 분산
+
+층이 크면 완전 무작위화 아래 평균 차이 추정량의 분산은 근사적으로 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+& \textup{var}_{\textup{CRE}}(\hat\tau) \\
+&= \frac{S^2(1)}{n_1} + \frac{S^2(0)}{n_0} - \frac{S^2(\tau)}{n} \\
+&\approx \sum_{k=1}^K \left[ \frac{\pi_{[k]}}{n_1} S_{[k]}^2(1) + \frac{\pi_{[k]}}{n_0} S_{[k]}^2(0) - \frac{\pi_{[k]}}{n} S_{[k]}^2(\tau) \right] \\
+&\quad + \sum_{k=1}^K \left[ \frac{\pi_{[k]}}{n_1} \{\bar Y_{[k]}(1) - \bar Y(1)\}^2 + \frac{\pi_{[k]}}{n_0} \{\bar Y_{[k]}(0) - \bar Y(0)\}^2 - \frac{\pi_{[k]}}{n} \{\tau_{[k]} - \tau\}^2 \right].
+\end{aligned}
+$$
+
+:::
+
+근사는 앞의 분해를 대입한 뒤, 층이 클 때 $(n_{[k]} - 1)/(n - 1)$과 $n_{[k]}/(n - 1)$을 모두 $\pi_{[k]} = n_{[k]}/n$으로 바꾼 것입니다(이 포스트의 보충).
+
+#### SRE의 분산
+
+성향 점수가 일정하다는 가정은 다음을 보장합니다.
+
+::: {.overflow-auto}
+
+$$
+\pi_{[k]}/n_{[k]1} = 1/(ne), \qquad \pi_{[k]}/n_{[k]0} = 1/\{n(1 - e)\}, \qquad \pi_{[k]}/n_{[k]} = 1/n,
+$$
+
+:::
+
+이를 이용하면 SRE 아래 $\hat\tau_{\textup{S}}$의 분산을 다음과 같이 다시 쓸 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\textup{var}_{\textup{SRE}}(\hat\tau_{\textup{S}}) &= \sum_{k=1}^K \pi_{[k]}^2 \left[ \frac{S_{[k]}^2(1)}{n_{[k]1}} + \frac{S_{[k]}^2(0)}{n_{[k]0}} - \frac{S_{[k]}^2(\tau)}{n_{[k]}} \right] \\
+&= \sum_{k=1}^K \left[ \frac{\pi_{[k]}}{n_1} S_{[k]}^2(1) + \frac{\pi_{[k]}}{n_0} S_{[k]}^2(0) - \frac{\pi_{[k]}}{n} S_{[k]}^2(\tau) \right].
+\end{aligned}
+$$
+
+:::
+
+$n_{[k]1} = e\, n_{[k]}$이면 $n_1 = \sum_k n_{[k]1} = en$이고 $n_0 = (1 - e)n$이므로 $\pi_{[k]}/n_{[k]1} = 1/(ne) = 1/n_1$, $\pi_{[k]}/n_{[k]0} = 1/n_0$입니다. 그래서 $\pi_{[k]}^2 / n_{[k]1} = \pi_{[k]}/n_1$ 등으로 바뀌어 둘째 줄이 나옵니다. 이 둘째 줄은 $\textup{var}_{\textup{CRE}}(\hat\tau)$ 근사식의 첫째 합과 정확히 같습니다(이 포스트의 보충).
+
+#### 두 분산의 차이
+
+근사적으로 $\textup{var}_{\textup{CRE}}(\hat\tau)$와 $\textup{var}_{\textup{SRE}}(\hat\tau_{\textup{S}})$의 차이는 다음과 같으며, 음이 아닙니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+& \sum_{k=1}^K \left[ \frac{\pi_{[k]}}{n_1} \{\bar Y_{[k]}(1) - \bar Y(1)\}^2 + \frac{\pi_{[k]}}{n_0} \{\bar Y_{[k]}(0) - \bar Y(0)\}^2 - \frac{\pi_{[k]}}{n} (\tau_{[k]} - \tau)^2 \right] \\
+&= \sum_{k=1}^K \frac{\pi_{[k]}}{n} \left\{ \sqrt{\frac{n_0}{n_1}} \{\bar Y_{[k]}(1) - \bar Y(1)\} + \sqrt{\frac{n_1}{n_0}} \{\bar Y_{[k]}(0) - \bar Y(0)\} \right\}^2 \ge 0.
+\end{aligned}
+$$
+
+:::
+
+$a_k = \bar Y_{[k]}(1) - \bar Y(1)$, $b_k = \bar Y_{[k]}(0) - \bar Y(0)$으로 두면 $\tau_{[k]} - \tau = a_k - b_k$입니다. 대괄호 안에 $n/\pi_{[k]}$를 곱하고 $n/n_1 - 1 = n_0/n_1$, $n/n_0 - 1 = n_1/n_0$을 쓰면 다음과 같이 완전제곱이 됩니다(이 포스트의 보충).
+
+::: {.overflow-auto}
+
+$$
+\frac{n}{n_1} a_k^2 + \frac{n}{n_0} b_k^2 - (a_k - b_k)^2
+= \frac{n_0}{n_1} a_k^2 + \frac{n_1}{n_0} b_k^2 + 2 a_k b_k
+= \left( \sqrt{\frac{n_0}{n_1}}\, a_k + \sqrt{\frac{n_1}{n_0}}\, b_k \right)^2.
+$$
+
+:::
+
+차이가 $0$이 되는 것은 모든 $k = 1, \ldots, K$에 대해 다음이 성립하는 극단적인 경우뿐입니다.
+
+::: {.overflow-auto}
+
+$$
+\sqrt{\frac{n_0}{n_1}} \{\bar Y_{[k]}(1) - \bar Y(1)\} + \sqrt{\frac{n_1}{n_0}} \{\bar Y_{[k]}(0) - \bar Y(0)\} = 0
+$$
+
+:::
+
+* 공변량이 잠재적 결과를 예측한다면 위의 양들은 대개 모두 $0$이지는 않으므로, CRE에 비해 SRE의 효율 이득이 보장됩니다.
+* 공변량이 전혀 예측력이 없는 극단적인 경우에만 큰 표본에서의 효율 이득이 $0$입니다. 그런 경우에는 SRE가 유한 표본에서 오히려 더 나쁜 추정량을 낳을 수도 있습니다.
+* 이 논의는 장 첫머리의 George Box의 말을 뒷받침합니다.
+
+::: {.callout-important}
+## SRE의 효율 이득
+
+성향 점수가 모든 층에서 $e$로 같고 층이 클 때, CRE의 평균 차이 추정량 분산과 SRE의 층화 추정량 분산의 차이는 근사적으로 층별 잠재적 결과 평균이 전체 평균에서 벗어난 정도를 결합한 양의 가중 제곱합이므로 음이 아닙니다. 공변량이 잠재적 결과를 예측하면 이 차이는 대개 양수이고, 전혀 예측하지 못하는 극단적인 경우에만 큰 표본에서의 이득이 $0$입니다.
+:::
+
+#### 몇 가지 언급
+
+이 절을 몇 가지 언급으로 마무리합니다.
+
+* 첫째, 위 비교는 표본추출 분산에 기반한 것이며, SRE와 CRE 아래의 추정된 분산을 비교할 수도 있습니다. 결과는 비슷합니다.
+* 둘째, $K$를 늘리면 효율이 좋아지지만, 이 논증은 층이 크다는 가정에 의존합니다. 그래서 실제로는 상충 관계(tradeoff)에 놓입니다. $K$를 임의로 늘릴 수는 없으며, 가장 극단적인 경우인 $n_{[k]1} = n_{[k]0} = 1$을 **짝지은 쌍 실험(matched pair experiment)**이라 부르고 뒤에서 다룹니다.
+
+## 5.4 CRE에서의 사후 층화 (Post-stratification in a CRE)
+
+### 조건부로 보면 CRE는 SRE가 됩니다
+
+이산 공변량 $X$가 있는 CRE에서 층 $k$ 안의 처치 · 대조 단위 수는 확률적입니다. SRE에서는 이 수들이 고정되어 있습니다. 그러나 $\boldsymbol{n} = \{n_{[k]1}, n_{[k]0}\}_{k=1}^K$를 조건으로 하는 조건부 추론을 하면 CRE는 SRE가 됩니다. 수학적으로, $\boldsymbol{n}$의 성분 가운데 $0$인 것이 없다면 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\textup{pr}_{\textup{CRE}}(\boldsymbol{Z} = \boldsymbol{z} \mid \boldsymbol{n}) = \frac{\textup{pr}_{\textup{CRE}}(\boldsymbol{Z} = \boldsymbol{z}, \boldsymbol{n})}{\textup{pr}_{\textup{CRE}}(\boldsymbol{n})} = \frac{1}{\prod_{k=1}^K \binom{n_{[k]}}{n_{[k]1}}}, \tag{5.2}
+$$
+
+:::
+
+곧 $\boldsymbol{n}$이 주어졌을 때 CRE에서 $\boldsymbol{Z}$의 조건부 분포는 SRE에서 $\boldsymbol{Z}$의 분포와 같습니다. 그래서 $\boldsymbol{n}$을 조건으로 두면 이산 공변량 $X$가 있는 CRE를 SRE와 같은 방식으로 분석할 수 있습니다.
+
+CRE에서는 처치 수가 $n_1$인 배정 $\boldsymbol{z}$ 하나하나의 확률이 $1/\binom{n}{n_1}$입니다. $\boldsymbol{z}$가 $\boldsymbol{n}$과 맞는(층마다 처치 수가 $n_{[k]1}$인) 배정이면 사건 $\{\boldsymbol{Z} = \boldsymbol{z}, \boldsymbol{n}\}$은 $\{\boldsymbol{Z} = \boldsymbol{z}\}$와 같고, $\boldsymbol{n}$과 맞는 배정은 층마다 $n_{[k]1}$개를 고르는 방법의 수만큼 있으므로 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\textup{pr}_{\textup{CRE}}(\boldsymbol{Z} = \boldsymbol{z}, \boldsymbol{n}) = \frac{1}{\binom{n}{n_1}}, \qquad
+\textup{pr}_{\textup{CRE}}(\boldsymbol{n}) = \frac{\prod_{k=1}^K \binom{n_{[k]}}{n_{[k]1}}}{\binom{n}{n_1}}.
+$$
+
+:::
+
+두 확률의 비가 식 (5.2)의 오른쪽이며, $\boldsymbol{n}$과 맞지 않는 $\boldsymbol{z}$의 조건부 확률은 $0$입니다(이 포스트의 보충).
+
+### 조건부 FRT와 사후 층화 추정량
+
+따라서 $\boldsymbol{n}$을 조건으로 두면, 특히 FRT는 **조건부 FRT**가 되고, Neyman 분석은 **사후 층화(post-stratification)**가 됩니다.
+
+::: {.overflow-auto}
+
+$$
+\hat\tau_{\textup{PS}} = \sum_{k=1}^K \pi_{[k]} \hat\tau_{[k]},
+$$
+
+:::
+
+이는 $\hat\tau_{\textup{S}}$와 형태가 같습니다. $\boldsymbol{n}$을 조건으로 한 $\hat\tau_{\textup{PS}}$의 분산은 SRE 아래 $\hat\tau_{\textup{S}}$의 분산과 같습니다.
+
+* Hennessy et al.(2016)은 모의실험으로 조건부 FRT가 비조건부 FRT보다 검정력이 높은 경우가 많음을 보였습니다.
+* Miratrix et al.(2013)은 이론으로, 많은 경우 사후 층화가 $\hat\tau$에 비해 효율을 높인다는 것을 보였습니다.
+
+그러나 그 모의실험은 제한된 수의 데이터 생성 과정에 기반하며, 그 이론은 모든 층이 충분히 크다고 가정합니다. 조건부 FRT나 사후 층화를 너무 극단으로 밀어붙일 수는 없습니다. $K$가 클수록 어떤 $n_{[k]1}$이나 $n_{[k]0}$이 $0$이 될 가능성이 커지기 때문입니다.
+
+* $n_{[k]1}$이나 $n_{[k]0}$이 작거나 $0$이면 FRT에서 무작위화의 수가 크게 줄어, 검정력이 극적으로 떨어질 수 있습니다.
+* Neyman 쪽의 문제는 더 두드러집니다. $\hat\tau_{\textup{PS}}$와 그에 대응하는 분산 추정량을 아예 정의할 수 없기 때문입니다.
+
+층화는 **설계 단계(design stage)**에서 $X$를 쓰고, 사후 층화는 **분석 단계(analysis stage)**에서 $X$를 씁니다. 둘은 서로 **쌍대(dual)**입니다. 층이 크면 점근적으로 둘의 차이는 작습니다(Miratrix et al., 2013).
+
+### 5.4.1 Meinert et al.(1970)의 예 (Meinert et al. (1970)'s Example)
+
+Meinert et al.(1970)의 한 무작위 시험에서 나온 데이터를 사용합니다. 이 데이터는 Rothman et al.(2008)도 사용했습니다. 처치는 톨부타마이드(tolbutamide)이고 대조는 위약(placebo)입니다.
+
+::: {.table-responsive}
+
+| 나이 < 55 | 생존 (Surviving) | 사망 (Dead) |
+|:----------|:----------:|:--------:|
+| $Z = 1$ | 98 | 8 |
+| $Z = 0$ | 115 | 5 |
+
+:::
+
+::: {.table-responsive}
+
+| 나이 ≥ 55 | 생존 (Surviving) | 사망 (Dead) |
+|:----------|:----------:|:--------:|
+| $Z = 1$ | 76 | 22 |
+| $Z = 0$ | 69 | 16 |
+
+:::
+
+::: {.table-responsive}
+
+| 전체 (Total) | 생존 (Surviving) | 사망 (Dead) |
+|:----------|:----------:|:--------:|
+| $Z = 1$ | 174 | 30 |
+| $Z = 0$ | 184 | 21 |
+
+:::
+
+다음 표는 두 층 각각의 추정치, 사후 층화 추정치, 그리고 이진 공변량을 무시한 **단순 추정량(crude estimator)**의 추정치와 그에 대응하는 표준오차를 보여 줍니다.
+
+::: {.table-responsive}
+
+| | 층 1 (stratum 1) | 층 2 (stratum 2) | 사후 층화 (post-stratification) | 단순 (crude) |
+|:----|-------:|-------:|-----------:|-------:|
+| est | $-0.034$ | $-0.036$ | $-0.035$ | $-0.045$ |
+| se | $0.031$ | $0.060$ | $0.032$ | $0.033$ |
+
+:::
+
+단순 추정량과 사후 층화 추정량이 근본적으로 다른 결과로 이어지지는 않지만, 단순 추정량은 층별 추정량들의 범위 밖에 있고 사후 층화 추정량은 그 범위 안에 있습니다.
+
+::: {.callout-tip}
+## 표의 수치 재현 (이 포스트의 보충)
+
+결과를 생존이면 $1$, 사망이면 $0$으로 두면 추정치를 다음과 같이 재현할 수 있습니다.
+
+* 층 1(나이 < 55): $98/106 - 115/120$ $\approx 0.9245 - 0.9583$ $\approx -0.034$
+* 층 2(나이 ≥ 55): $76/98 - 69/85$ $\approx 0.7755 - 0.8118$ $\approx -0.036$
+* 사후 층화: 층 비율 $\pi_{[1]} = 226/409$, $\pi_{[2]} = 183/409$로 가중하면 $\approx -0.035$
+* 단순: $174/204 - 184/205$ $\approx 0.8529 - 0.8976$ $\approx -0.045$
+
+표준오차는 각 군의 분산을 $\hat p(1 - \hat p)$로 두고 다음 식으로 계산하면(사후 층화는 층별 분산을 $\pi_{[k]}^2$로 가중해 더한 뒤 제곱근) 표의 값과 소수 셋째 자리까지 일치합니다. 분산의 분모를 $n - 1$로 쓰면 층 1의 값만 $0.032$가 됩니다.
+
+::: {.overflow-auto}
+
+$$
+\textup{se} = \sqrt{\frac{\hat p_1 (1 - \hat p_1)}{n_1} + \frac{\hat p_0 (1 - \hat p_0)}{n_0}}
+$$
+
+:::
+
+단순 추정치가 층별 범위 밖에 놓이는 것은 두 군의 나이 구성이 다르기 때문으로 읽을 수 있습니다. 나이 < 55인 환자의 비중은 처치군에서 $106/204 \approx 52\%$, 대조군에서 $120/205 \approx 59\%$이고, 젊은 층의 생존율이 더 높습니다(두 군을 합쳐 약 $94\%$ 대 $79\%$). 생존율이 높은 층의 비중이 대조군에서 더 크므로 단순 비교는 처치를 층별 비교보다 더 나쁘게 보이게 합니다. 1장의 Yule–Simpson 역설에서 본 것과 같은 가중치의 차이이지만, 여기서는 부호가 뒤집힐 만큼 크지 않습니다.
+:::
+
+### 5.4.2 Chong et al.(2016)의 예 (Chong et al. (2016)'s Example)
+
+Chong et al.(2016)은 보충 철분제가 학업 성취에 미치는 효과를 연구하기 위해 페루에서 무작위 실험을 수행했습니다. 실험은 `class_level`로 층화되었습니다. 저자는 원 데이터의 일부만 사용합니다.
+
+```r
+library("foreign")
+dat_chong = read.dta("chong.dta")
+use.vars = c("treatment",
+             "gradesq34",
+             "class_level",
+             "anemic_base_re")
+dat_physician = subset(dat_chong,
+                       treatment != "Soccer Player",
+                       select = use.vars)
+dat_physician$z = (dat_physician$treatment=="Physician")   # 처치 지시변수
+dat_physician$y = dat_physician$gradesq34                   # 결과
+```
+
+처치군과 대조군의 크기는 다섯 층마다 다릅니다.
+
+```r
+table(dat_physician$z,
+      dat_physician$class_level)
+```
+
+```text
+
+         1  2  3  4  5
+  FALSE 15 19 16 12 10
+  TRUE  17 20 15 11 10
+```
+
+앞에서 정의한 `Neyman_SRE` 함수로 층화 추정량과 그 추정 분산을 계산할 수 있습니다.
+
+```r
+tauS = with(dat_physician,
+            Neyman_SRE(z, gradesq34, class_level))
+```
+
+중요한 추가 공변량 하나는 기저 빈혈 지시변수이며, 이 변수는 결과를 예측하는 데 상당히 중요합니다. 기저 빈혈 지시변수를 추가로 조건으로 두면 $5 \times 2 = 10$개 층을 가진 실험이 되고, 처치군과 대조군의 크기는 아래와 같습니다.
+
+```r
+table(dat_physician$z,
+      dat_physician$class_level,
+      dat_physician$anemic_base_re)
+```
+
+```text
+, ,  = No
+
+
+         1  2  3  4  5
+  FALSE  6 14 12  7  4
+  TRUE   8 12  9  5  6
+
+, ,  = Yes
+
+
+         1  2  3  4  5
+  FALSE  9  5  4  5  6
+  TRUE   9  8  6  6  4
+```
+
+다시 `Neyman_SRE` 함수로 사후 층화 추정량과 그 추정 분산을 계산할 수 있습니다.
+
+```r
+  tauSPS = with(dat_physician,
+              {
+                sps = interaction(class_level, anemic_base_re)   # class_level과 기저 빈혈을 교차한 10개 층
+                Neyman_SRE(z, gradesq34, sps)
+              })
+```
+
+다음 표는 두 추정량을 비교합니다. 사후 층화 추정량이 훨씬 작은 $p$-값을 줍니다.
+
+::: {.table-responsive}
+
+| | est | se | t.stat | p.value |
+|:-------------------------|------:|------:|-------:|--------:|
+| stratify | 0.406 | 0.202 | 2.005 | 0.045 |
+| stratify and post-stratify | 0.463 | 0.190 | 2.434 | 0.015 |
+
+:::
+
+이 예는 사후 층화를 CRE에서뿐 아니라, 추가 이산 공변량이 있는 SRE에서도 쓸 수 있음을 보여 줍니다.
+
+::: {.callout-tip}
+## 표 점검 (이 포스트의 보충)
+
+* 10개 층 표의 두 칸(`No`, `Yes`)을 더하면 5개 층 표와 정확히 같습니다(예: 층 1의 대조군 $6 + 9 = 15$, 처치군 $8 + 9 = 17$). 전체는 대조 72명, 처치 73명입니다.
+* 10개 층 모두에서 처치군과 대조군의 크기가 $4$ 이상이므로, 5.3.1절의 조건 $n_{[k]1} \ge 2$, $n_{[k]0} \ge 2$가 성립해 $\hat V_{\textup{S}}$를 계산할 수 있습니다.
+* `t.stat`을 `est/se`로, `p.value`를 표준정규분포 함수 $\Phi$로 쓴 양측 $p$-값 $2\{1 - \Phi(|t|)\}$로 읽으면 표의 값과 맞습니다. $t = 2.005$이면 $p \approx 0.045$, $t = 2.434$이면 $p \approx 0.015$입니다. 표의 `est`와 `se`는 반올림된 값이어서, 그 비는 `t.stat`과 소수 셋째 자리에서 조금 다릅니다.
+
+:::
+
+## 5.5 실무적 질문 (Practical questions)
+
+### $X$의 선택
+
+SRE를 구성할 $X$는 어떻게 골라야 할까요? 이론적으로 $X$는 잠재적 결과를 예측해야 합니다.
+
+* 어떤 경우에는 실험자가 예를 들어 몇몇 **예비 연구(pilot study)**에 근거해 예측력 있는 공변량에 대한 배경지식을 충분히 갖고 있습니다. 그렇다면 $X$의 선택은 간단할 것입니다.
+* 다른 경우에는 이 배경지식이 충분히 분명하지 않을 수 있습니다. 그때 실험자는 대신 운영상의 편의(logistic convenience)에 따라 $X$를 고릅니다. 예를 들어 $X$는 연구 지역이나 학생 코호트의 지시변수일 수 있습니다.
+
+### $K$의 선택
+
+$K$의 선택은 이와 관련된 문제입니다.
+
+* 이론적으로는 모든 층이 충분히 크다면 층화를 더 할수록 추정 효율이 높아집니다. 그러나 $K$가 극단적으로 크면 오히려 추정 효율이 떨어질 수도 있습니다.
+* 모의실험 연구에서는 $K$를 늘릴 때 한계 수익이 체감하는 것이 관찰됩니다. 경험적으로 전해지는 바로는 $K = 5$면 효율 이득에 충분한 경우가 많습니다.
+* 어떤 실험자는 $K = n/2$인, 가장 극단적인 형태의 SRE를 선호합니다. 이것이 짝지은 쌍 설계(matched pair design)이며, 뒤의 7장에서 다룹니다.
+
+### 다차원 연속 공변량
+
+다차원 연속 공변량이 있는 실험도 있습니다. 그래도 SRE를 쓸 수 있을까요?
+
+* 예비 연구가 있다면, 그 공변량들이 주어졌을 때의 잠재적 결과 $Y(0)$에 대한 모형을 세운 뒤 예측치 $\hat Y(0)$을 이산화한 것을 $X$로 고를 수 있습니다.
+* 일반적으로 그런 예비 연구가 없거나 임시방편적인 이산화를 하고 싶지 않다면, **재무작위화(rerandomization)**라는 더 일반적인 전략을 쓸 수 있으며, 이것이 6장의 주제입니다.
+
+## 5.6 연습문제 (Homework Problems)
+
+### 문제 5.1 일정한 성향 점수의 귀결 (Consequence of the constant propensity score)
+
+모든 $k = 1, \ldots, K$에 대해 $e_{[k]} = e$이면 $\hat\tau = \hat\tau_{\textup{S}}$임을 보이십시오.
+
+#### 단서 (이 포스트의 보충)
+
+층 $k$의 처치군 평균과 대조군 평균을 $\bar Y_{[k]1}$, $\bar Y_{[k]0}$이라 하면 $\sum_i Z_i Y_i = \sum_k n_{[k]1} \bar Y_{[k]1}$이므로 평균 차이 추정량은 다음과 같이 층별로 나뉩니다.
+
+::: {.overflow-auto}
+
+$$
+\hat\tau = \sum_{k=1}^K \frac{n_{[k]1}}{n_1} \bar Y_{[k]1} - \sum_{k=1}^K \frac{n_{[k]0}}{n_0} \bar Y_{[k]0}.
+$$
+
+:::
+
+$n_{[k]1} = e\, n_{[k]}$이면 $n_1 = en$이므로 $n_{[k]1}/n_1 = n_{[k]}/n = \pi_{[k]}$이고, 같은 방식으로 $n_{[k]0}/n_0 = \pi_{[k]}$입니다. 따라서 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\hat\tau = \sum_{k=1}^K \pi_{[k]} (\bar Y_{[k]1} - \bar Y_{[k]0}) = \hat\tau_{\textup{S}}.
+$$
+
+:::
+
+### 문제 5.2 일정한 개별 인과효과의 귀결 (Consquence of constant individual causal effects)
+
+개별 인과효과가 모든 $i = 1, \ldots, n$에 대해 $\tau_i = \tau$로 일정하다고 가정합니다. $\tau$에 대한 다음 가중 추정량의 족(class)을 생각합니다.
+
+::: {.overflow-auto}
+
+$$
+\hat\tau_w = \sum_{k=1}^K w_{[k]} \hat\tau_{[k]},
+$$
+
+:::
+
+여기서 모든 $k$에 대해 $w_{[k]} \ge 0$입니다.
+
+$\hat\tau_w$가 $\tau$에 대해 불편이 되도록 하는 $w_{[k]}$들의 조건을 찾으십시오. 모든 불편추정량 가운데 분산이 최소인 것을 찾으십시오.
+
+원문 제목의 Consquence는 Consequence의 오타이며, 제목은 원문 그대로 두었습니다(이 포스트의 안내).
+
+#### 단서 (이 포스트의 보충)
+
+* 효과가 일정하면 모든 층에서 $\tau_{[k]} = \tau$이므로 $E(\hat\tau_w) = \tau \sum_k w_{[k]}$입니다. $\tau$의 값과 관계없이 불편이려면 $\sum_k w_{[k]} = 1$이어야 합니다.
+* 층은 서로 독립이므로 $\textup{var}(\hat\tau_w) = \sum_k w_{[k]}^2 v_{[k]}$입니다. 여기서 $S_{[k]}^2(\tau) = 0$이므로 $v_{[k]}$는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+v_{[k]} = \textup{var}(\hat\tau_{[k]}) = \frac{S_{[k]}^2(1)}{n_{[k]1}} + \frac{S_{[k]}^2(0)}{n_{[k]0}}.
+$$
+
+:::
+
+$Y_i(1) = Y_i(0) + \tau$에서 $S_{[k]}^2(1) = S_{[k]}^2(0)$이기도 합니다. 이제 Cauchy–Schwarz 부등식으로 다음을 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+1 = \left( \sum_k w_{[k]} \right)^2 = \left( \sum_k w_{[k]} \sqrt{v_{[k]}} \cdot \frac{1}{\sqrt{v_{[k]}}} \right)^2 \le \sum_k w_{[k]}^2 v_{[k]} \cdot \sum_k \frac{1}{v_{[k]}}.
+$$
+
+:::
+
+등호는 $w_{[k]} \sqrt{v_{[k]}}$가 $1/\sqrt{v_{[k]}}$에 비례할 때, 곧 $w_{[k]} \propto 1/v_{[k]}$일 때 성립합니다. 따라서 분산이 최소인 불편추정량은 분산의 역수에 비례하는 가중치 $w_{[k]} = v_{[k]}^{-1} / \sum_l v_{[l]}^{-1}$를 쓰고, 그 분산은 $1 / \sum_k v_{[k]}^{-1}$입니다. 이 가중치는 알려지지 않은 $S_{[k]}^2(0)$에 의존한다는 점에 유의합니다.
+
+### 문제 5.3 Imbens and Rubin(2015)의 Project STAR 데이터에 대한 FRT (FRT for the Project STAR data in Imbens and Rubin (2015))
+
+Fisher 무작위화 검정으로 Project STAR 데이터를 다시 분석하십시오. 저자는 처치 지시변수에 $Z$를 쓰지만 Imbens and Rubin(2015)은 $W$를 쓴다는 점에 유의하십시오. Fisher 무작위화 검정에 $\hat\tau_{\textup{S}}$, $V$, 그리고 정렬 순위 통계량을 쓰고 $p$-값을 비교하십시오.
+
+```r
+treatment = list(c(1,1,0,0),
+                 c(1,1,0,0),
+                 c(1,1,1,0,0),
+                 c(1,1,0,0),
+                 c(1,1,0,0),
+                 c(1,1,0,0),
+                 c(1,1,0,0),
+                 c(1,1,1,1,0,0),
+                 c(1,1,0,0),
+                 c(1,1,0,0),
+                 c(1,1,0,0),
+                 c(1,1,1,0,0),
+                 c(1,1,0,0),
+                 c(1,1,0,0),
+                 c(1,1,0,0),
+                 c(1,1,0,0))
+outcome = list(c(0.165,0.321,-0.197,0.236),
+               c(0.918,-0.202,1.19,0.117),
+               c(0.341,0.561,-0.059,-0.496,0.225),
+               c(-0.024,-0.450,-1.104,-0.956),
+               c(-0.258,-0.083,-0.126,0.106),
+               c(1.151,0.707,0.597,-0.495),
+               c(0.077,0.371,0.685,0.270),
+               c(-0.870,-0.496,-0.444,0.392,-0.934,-0.633),
+               c(-0.568,-1.189,-0.891,-0.856),
+               c(-0.727,-0.580,-0.473,-0.807),
+               c(-0.533,0.458,-0.383,0.313),
+               c(1.001,0.102,0.484,0.474,0.140),
+               c(0.855,0.509,0.205,0.296),
+               c(0.618,0.978,0.742,0.175),
+               c(-0.545,0.234,-0.434,-0.293),
+               c(-0.240,-0.150,0.355,-0.130))
+```
+
+여기서 $V$는 5.2.2절의 `stat_SRE`가 계산하는 두 번째 통계량(층별 Wilcoxon 통계량의 가중합)으로 읽으면 됩니다(이 포스트의 안내). 두 목록은 모두 16개 원소로 이루어지고 원소별 길이가 서로 같으며, 전체 68개 값 가운데 처치 지시변수가 $1$인 것은 36개입니다(이 포스트의 보충).
+
+### 문제 5.4 다기관 시험 (A multi-center trial)
+
+Gould(1998, Table 1)는 한 다기관 시험에서 나온 다음 데이터를 보고했습니다.
+
+```r
+multicenter = read.csv("multicenter.csv")
+multicenter
+```
+
+```text
+   center n0 mean0  sd0 n1 mean1  sd1 n5 mean5  sd5
+1       1  7  0.43 4.58  7 -5.43 5.53  8 -2.63 3.38
+2       2 11  0.10 4.21 11 -2.59 3.95 12 -2.21 4.14
+3       3  6  2.58 4.80  6 -3.94 4.25  7  1.29 7.39
+4       4 10 -2.30 3.86 10 -1.23 5.17 10 -1.40 2.27
+5       5 10  2.08 6.46 10 -6.70 7.45 10 -5.13 3.91
+6       6  6  1.13 3.24  5  3.40 8.17  5 -1.59 3.19
+7       7  5  1.20 7.85  6 -3.67 4.89  5 -1.40 2.61
+8       8 12 -1.21 2.66 13  0.18 3.81 12 -4.08 6.32
+9       9  8  1.13 5.28  8 -2.19 5.17  9 -1.96 5.84
+10     10  9 -0.11 3.62 10 -2.00 5.35 10  0.60 3.53
+11     11 15 -4.37 6.12 14 -2.68 5.34 15 -2.14 4.27
+12     12  8 -1.06 5.27  9  0.44 4.39  9 -2.03 5.76
+13     13 12 -0.08 3.32 12 -4.60 6.16 11 -6.22 5.33
+14     14  9  0.00 5.20  9 -0.25 8.23  7 -3.29 5.12
+15     15  6  1.83 5.85  7 -1.23 4.33  6 -1.00 2.61
+16     16 14 -4.21 7.53 14 -2.10 5.78 12 -5.75 5.63
+17     17 13  0.76 3.82 13  0.55 2.53 13 -0.63 5.41
+18     18 15 -1.05 4.54 13  2.54 4.16 14 -2.80 2.89
+19     19 15  2.07 4.88 15 -1.67 4.95 15 -3.43 4.71
+20     20 11 -1.46 5.48 10 -1.99 5.63 10 -6.77 5.19
+21     21  5  0.80 4.21  5 -3.35 4.73  5 -0.23 4.14
+22     22 11 -2.92 5.42 10 -1.22 5.95 11 -4.45 6.65
+23     23  9 -3.37 4.73  9 -1.38 4.17  7  0.57 2.70
+24     24 12 -1.92 2.91 12 -0.66 3.55 12 -2.39 2.27
+25     25  9 -3.89 4.76  9 -3.22 5.54  8 -1.23 4.91
+26     26 15 -3.48 5.98 15 -2.13 3.25 14 -3.71 5.30
+27     27 11 -1.91 6.49 12 -1.33 4.40 11 -1.52 4.68
+28     28 10 -2.66 3.80 10 -1.29 3.18 10 -4.70 3.43
+29     29 13 -0.77 4.73 13 -2.31 3.88 13 -0.47 4.95
+```
+
+이것은 기관(center)이 층인 SRE입니다. 이 시험은 양성 전립선 비대증 치료제인 피나스테리드(finasteride)의 효능과 내약성을 연구하기 위해 수행되었습니다. 29개 기관 각각에서 환자를 대조, 피나스테리드 1mg, 피나스테리드 5mg의 세 군(arm)으로 무작위 배정했습니다. 위 데이터셋은 결과에 대한 요약통계량을 제공하며, 결과는 총 증상 점수의 기저치 대비 변화량입니다. 총 증상 점수는 배뇨 기능 장애의 여러 측면에 관한 증상을 묻는 아홉 문항의 응답(0점에서 4점)을 합한 것입니다. 열의 의미는 다음과 같습니다.
+
+1. `center`: 기관 번호
+2. `n0, n1, n5`: 세 군의 표본 크기
+3. `mean0, mean1, mean5`: 결과의 평균
+4. `sd0, sd1, sd5`: 결과의 표준편차
+
+개인 수준의 결과가 보고되지 않았으므로 FRT는 수행할 수 없습니다. 그러나 Neyman 추론에는 요약통계량만 있으면 됩니다. "피나스테리드 1mg"과 "피나스테리드 5mg"을 각각 "대조"와 비교하는 점추정량과 분산 추정량을 보고하십시오.
+
+### 문제 5.5 데이터 재분석 (Data re-analyses)
+
+`Neymanlalonde.R`에서 사용한 LaLonde 데이터를 다시 분석하십시오. Fisher 추론과 Neyman 추론을 모두 수행하십시오.
+
+원래 실험은 완전 무작위 실험입니다. 이제 원래 실험이 층화 무작위 실험이었던 것처럼 가정합니다.
+
+* 첫째, 실험이 인종(흑인, 히스패닉, 기타)으로 층화되었다고 가정하고 데이터를 다시 분석하십시오.
+* 둘째, 실험이 혼인 상태로 층화되었다고 가정하고 데이터를 다시 분석하십시오.
+* 셋째, 실험이 고등학교 졸업장 여부의 지시변수로 층화되었다고 가정하고 데이터를 다시 분석하십시오.
+
+완전 무작위 실험 아래에서 얻은 결과와 비교하십시오.
+
+### 문제 5.6 추천 읽을거리 (Recommended reading)
+
+Miratrix et al.(2013)은 사후 층화에 대한 탄탄한 이론을 제시하고 이를 층화와 비교했습니다. 주된 이론적 결과는 둘이 유한 표본에서는 다를 수 있지만 점근적으로는 차이가 작다는 것입니다.
+
+## 정리하며 (Closing Remarks)
+
+이 장의 논리 사슬을 표 하나로 요약하면 다음과 같습니다.
+
+::: {.table-responsive}
+
+| 단계 | 내용 | 근거 |
+|:------|:----------------------|:-------|
+| **① 문제** | 이산 공변량이 있는 CRE에서는 어떤 층의 처치군이나 대조군이 비어 있을 확률이 양수이고, 비어 있지 않더라도 층 비율의 차이(식 (5.1))는 높은 확률로 0이 아니며 꽤 클 수 있습니다. 차이의 평균만 0입니다. 이런 공변량 불균형은 결과의 차이를 처치와 불균형 가운데 어디에 돌릴지 어렵게 만듭니다 | 5.1절, 식 (5.1) |
+| **② SRE** | 층마다 처치 수를 미리 고정하고 $K$개 층 안에서 서로 독립인 $K$개의 CRE를 수행합니다. 무작위화의 수는 $\prod_k \binom{n_{[k]}}{n_{[k]1}}$로 CRE보다 적고, 성향 점수 $e_{[k]}$는 고정되며, $\tau = \sum_k \pi_{[k]} \tau_{[k]}$입니다 | 정의 5.1, 5.1절 |
+| **③ FRT** | 예리한 귀무가설 아래 처치를 층 안에서만 섞는 조건부 무작위화 검정을 쓰고, 층화 추정량, 스튜던트화 통계량, 결합한 Wilcoxon 통계량, 정렬 순위 통계량, Kolmogorov–Smirnov형 통계량처럼 SRE의 성격을 반영하는 검정통계량을 고릅니다 | 5.2.1절, 예 5.1–5.5 |
+| **④ Penn Bonus의 FRT** | 층화 추정량과 $V$의 단측 $p$-값은 각각 $0.0019$와 $5 \times 10^{-4}$입니다 | 5.2.2절, Figure 5.1 |
+| **⑤ Neyman 추론** | $\hat\tau_{\textup{S}}$는 $\tau$에 대해 불편이고 분산은 $\sum_k \pi_{[k]}^2 \textup{var}(\hat\tau_{[k]})$입니다. 층마다 처치 · 대조가 2개 이상이면 보수적 분산 추정량 $\hat V_{\textup{S}}$와 Wald형 신뢰구간을 만들 수 있고, FRT에 $t_{\textup{S}}$를 쓰면 $H_{0\textup{F}}$ 아래 정확하고 $H_{0\textup{N}}$ 아래 점근적으로 타당한 $p$-값을 얻습니다 | 5.3.1절 |
+| **⑥ 수치 예** | 큰 층이 몇 개인 체제와 작은 층이 많은 체제 모두에서 $\hat\tau_{\textup{S}}$의 히스토그램은 참값을 중심으로 대칭인 종 모양이고, 개별 효과가 일정해 분산 추정량의 평균이 추정량의 분산과 거의 같습니다. Penn Bonus에서는 $\hat\tau_{\textup{S}} = -0.0899$, 표준오차 $0.0308$로 취업까지의 기간을 유의하게 줄입니다 | 5.3.2절, Figure 5.2 |
+| **⑦ SRE와 CRE** | 성향 점수가 층마다 같으면 $\hat\tau = \hat\tau_{\textup{S}}$이고, 층이 클 때 두 분산의 차이는 근사적으로 음이 아닌 제곱합입니다. 공변량이 잠재적 결과를 예측하면 대개 SRE가 더 효율적이고, 전혀 예측하지 못하는 극단적인 경우에만 큰 표본에서의 이득이 0이며 그때는 유한 표본에서 더 나쁠 수도 있습니다. $K$를 늘리는 데에는 큰 층 가정에 따른 상충 관계가 있습니다 | 5.3.3절 |
+| **⑧ 사후 층화** | CRE를 층별 처치 수 $\boldsymbol{n}$으로 조건화하면 배정 분포가 SRE와 같아지므로 (성분이 0이 아닐 때) 조건부 FRT와 사후 층화 추정량 $\hat\tau_{\textup{PS}}$를 쓸 수 있습니다. 층화와 사후 층화는 쌍대이고 층이 크면 점근적으로 차이가 작지만, $K$가 커서 층별 처치 수나 대조 수가 작거나 0이 되면 검정력이 크게 떨어지거나 추정량을 정의할 수 없습니다 | 5.4절, 식 (5.2) |
+| **⑨ 두 예** | Meinert 데이터에서 사후 층화 추정치는 층별 추정치의 범위 안에, 단순 추정치는 범위 밖에 있습니다. Chong 데이터에서 기저 빈혈로 추가 사후 층화하면 $p$-값이 $0.045$에서 $0.015$로 작아져, SRE에서도 추가 이산 공변량으로 사후 층화할 수 있음을 보여 줍니다 | 5.4.1–5.4.2절 |
+| **⑩ 실무** | $X$는 이론적으로 잠재적 결과를 예측해야 하며, 배경지식이 충분히 분명하지 않으면 운영상의 편의로 고르기도 합니다. $K$는 층이 충분히 클 때 클수록 좋지만 극단적으로 크면 효율이 떨어질 수도 있으며, 경험적으로 전해지는 바로는 $K = 5$면 충분한 경우가 많습니다. 다차원 연속 공변량은 예비 연구가 있으면 예측치 $\hat Y(0)$을 이산화해 $X$로 쓰고, 예비 연구가 없거나 임시방편적인 이산화를 원하지 않으면 재무작위화(6장)를 쓸 수 있습니다 | 5.5절 |
+
+:::

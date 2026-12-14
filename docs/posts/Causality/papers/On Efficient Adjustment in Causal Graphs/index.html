@@ -4617,6 +4617,201 @@ document.addEventListener("DOMContentLoaded", function () {
   fill("nav-page-next", i >= 0 && i < siblings.length - 1 ? siblings[i + 1] : null, false);
 });
 </script>
+<script>
+// 별표 (house style §B-2). _quarto.yml의 include-after-body로 모든 페이지에 들어간다.
+// - 카드 페이지(과목 · 책 · 논문 목록 등): 카드마다 ☆ 버튼. 별표한 카드는 그 페이지 맨 위로 올라가고,
+//   나머지는 페이지 원래 순서(data-index)를 지킨다.
+// - 포스트 페이지: 제목 옆 ☆ 버튼.
+// - 첫 페이지: 별표한 디렉토리(칩)와 포스트(그림 카드)를 "전체" 위에 모아 보여 준다(#starred-home).
+// 별표는 이 브라우저의 localStorage에만 저장된다. 주소 목록(starred-pages)과, 첫 페이지에 그릴
+// 제목 · 그림 · 위치(starred-meta)를 별표하는 순간 함께 저장한다.
+(function () {
+  var KEY = "starred-pages", META = "starred-meta", OLD_KEY = "home-starred-dirs";
+  function read(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
+  function write(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function load() {
+    var list = read(KEY, []);
+    try { // 첫 페이지 전용이던 예전 별표를 한 번 옮겨 온다
+      var old = JSON.parse(localStorage.getItem(OLD_KEY));
+      if (old && old.length) {
+        old.forEach(function (k) { if (list.indexOf(k) < 0) list.push(k); });
+        write(KEY, list);
+      }
+      localStorage.removeItem(OLD_KEY);
+    } catch (e) {}
+    return list;
+  }
+  function isStarred(k) { return load().indexOf(k) >= 0; }
+  function toggle(k, meta) {
+    var list = load(), m = read(META, {}), i = list.indexOf(k);
+    if (i < 0) { list.push(k); m[k] = Object.assign({}, meta || {}, { ts: Date.now() }); }
+    else { list.splice(i, 1); delete m[k]; }
+    write(KEY, list); write(META, m);
+    return i < 0;
+  }
+  // Quarto가 링크를 절대 주소로 바꿔 놓으므로 경로에서 posts/ 이하만 쓴다: "posts/Archives/Algorithms/"
+  function keyOfUrl(href) {
+    var path = decodeURIComponent(new URL(href, location.href).pathname);
+    var i = path.indexOf("/posts/");
+    return (i >= 0 ? path.slice(i + 1) : path.replace(/^\//, "")).replace(/index\.html$/, "");
+  }
+  function pathOf(src) { return src ? new URL(src, location.href).pathname : ""; }
+  function crumbsIn(doc, dropLast) { // 경로 표시의 이름들 ("Posts" 제외)
+    var nav = doc.querySelector("nav.quarto-page-breadcrumbs");
+    if (!nav) return [];
+    var c = Array.prototype.map.call(nav.querySelectorAll("li"), function (li) { return li.textContent.trim(); })
+      .filter(function (t) { return t && t !== "Posts"; });
+    if (dropLast) c.pop();
+    return c;
+  }
+  function setBtn(btn, on, label, offHint) {
+    btn.textContent = on ? "★" : "☆";
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    // 첫 페이지는 영어만 쓴다(2026-12-14 사용자 요청)
+    btn.setAttribute("aria-label", (on ? (home ? "Unstar: " : "별표 해제: ") : (home ? "Star: " : "별표: ")) + label);
+    btn.title = on ? (home ? "Unstar" : "별표 해제") : offHint;
+  }
+  function makeBtn() {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "star-btn";
+    return b;
+  }
+  var home = document.getElementById("starred-home");
+
+  // ── 카드 페이지 ───────────────────────────────────────────
+  function keyOf(el) { var a = el.querySelector("a.quarto-grid-link, a"); return a ? keyOfUrl(a.getAttribute("href")) : ""; }
+  function titleOf(el) { var t = el.querySelector(".listing-title, .card-title"); return t ? t.textContent.trim() : ""; }
+  function rank(el) { return parseInt(el.getAttribute("data-index") || "0", 10); }
+  function containers() { return document.querySelectorAll(".quarto-listing"); }
+  function itemsOf(c) { return Array.prototype.slice.call(c.querySelectorAll(".list > [data-index]")); }
+  function paint(el) {
+    var on = isStarred(keyOf(el));
+    el.classList.toggle("is-starred", on);
+    var btn = el.querySelector(".star-btn");
+    if (btn) setBtn(btn, on, titleOf(el), home ? "Star — add to Starred above" : "별표 — 이 페이지 맨 위에 고정");
+  }
+  function cmp(a, b) {
+    var sa = a.classList.contains("is-starred"), sb = b.classList.contains("is-starred");
+    if (sa !== sb) return sa ? -1 : 1;
+    return rank(a) - rank(b);
+  }
+  function order() {
+    Array.prototype.forEach.call(containers(), function (c) {
+      itemsOf(c).forEach(paint);
+      if (home) return; // 첫 페이지의 "전체"는 순서를 바꾸지 않는다(별표는 위쪽 모음에 따로 나온다)
+      var lists = window["quarto-listings"] || {};
+      var list = c.id && lists[c.id];
+      if (list && list.items) {
+        // list.js가 필터할 때마다 자기 배열 순서대로 다시 그리므로 그 배열을 정렬한다
+        list.items.forEach(function (it) { paint(it.elm); });
+        list.items.sort(function (x, y) { return cmp(x.elm, y.elm); });
+        list.update();
+      } else {
+        var box = c.querySelector(".list");
+        itemsOf(c).sort(cmp).forEach(function (el) { box.appendChild(el); });
+      }
+    });
+  }
+  function setupCards() {
+    Array.prototype.forEach.call(containers(), function (c) {
+      itemsOf(c).forEach(function (el) {
+        if (el.querySelector(".star-btn")) return;
+        var btn = makeBtn();
+        btn.addEventListener("click", function (ev) {
+          ev.preventDefault(); ev.stopPropagation();
+          var img = el.querySelector("img.card-img-top, .card-img-top img");
+          toggle(keyOf(el), { title: titleOf(el), img: pathOf(img && img.getAttribute("src")), crumbs: home ? [] : crumbsIn(document, false) });
+          order(); if (home) renderHome();
+        });
+        el.appendChild(btn);
+      });
+    });
+    order();
+  }
+
+  // ── 포스트 페이지: 제목 옆 별표 ─────────────────────────────
+  function setupPost() {
+    if (document.querySelector(".quarto-listing") || location.pathname.indexOf("/posts/") < 0) return;
+    var h1 = document.querySelector("#title-block-header h1.title, header h1.title");
+    if (!h1 || h1.querySelector(".star-btn")) return;
+    var k = keyOfUrl(location.href), label = h1.textContent.trim();
+    var btn = makeBtn(); btn.classList.add("star-btn-title");
+    var hint = "별표 — 첫 페이지 별표 모음에 추가";
+    setBtn(btn, isStarred(k), label, hint);
+    btn.addEventListener("click", function () {
+      var img = document.querySelector("main img, #quarto-document-content img");
+      var on = toggle(k, { title: label, img: pathOf(img && img.getAttribute("src")), crumbs: crumbsIn(document, true) });
+      setBtn(btn, on, label, hint);
+    });
+    h1.appendChild(btn);
+  }
+
+  // ── 첫 페이지: 별표 모음 ───────────────────────────────────
+  var dirSet = null, filling = {};
+  function esc(s) { return String(s || "").replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function hrefOf(k) { return k.split("/").map(encodeURIComponent).join("/"); }
+  function fillMeta(k) { // 제목을 저장하지 못한 예전 별표: 그 페이지를 읽어 채운다
+    if (filling[k]) return; filling[k] = true;
+    fetch(hrefOf(k)).then(function (r) { return r.ok ? r.text() : ""; }).then(function (html) {
+      if (!html || load().indexOf(k) < 0) return;
+      var d = new DOMParser().parseFromString(html, "text/html");
+      var h1 = d.querySelector("h1.title"), img = d.querySelector("main img");
+      var base = new URL(hrefOf(k), location.href), m = read(META, {});
+      m[k] = Object.assign({ ts: 0 }, m[k] || {}, {
+        title: h1 ? h1.textContent.trim() : k,
+        img: img ? new URL(img.getAttribute("src"), base).pathname : "",
+        crumbs: crumbsIn(d, true)
+      });
+      write(META, m); renderHome();
+    }).catch(function () {});
+  }
+  function renderHome() {
+    if (!dirSet) return;
+    var m = read(META, {}), keys = load().slice();
+    keys.sort(function (a, b) { return ((m[b] || {}).ts || 0) - ((m[a] || {}).ts || 0); });
+    var dirs = [], posts = [];
+    keys.forEach(function (k) {
+      var x = m[k] || {};
+      if (!x.title) fillMeta(k);
+      (dirSet[k] ? dirs : posts).push({ k: k, title: x.title || k.replace(/\/$/, "").split("/").pop(), img: x.img, crumbs: x.crumbs || [] });
+    });
+    function unstar(it) {
+      return '<button type="button" class="star-btn" data-k="' + esc(it.k) + '" aria-pressed="true" aria-label="Unstar: ' +
+        esc(it.title) + '" title="Unstar">★</button>';
+    }
+    home.querySelector("#starred-dirs .star-chips").innerHTML = dirs.map(function (it) {
+      return '<span class="star-chip"><a href="' + esc(hrefOf(it.k)) + '">' +
+        (it.crumbs.length ? '<span class="star-where">' + esc(it.crumbs.join(" › ")) + " › </span>" : "") +
+        "<strong>" + esc(it.title) + "</strong></a>" + unstar(it) + "</span>";
+    }).join("");
+    home.querySelector("#starred-posts .star-post-grid").innerHTML = posts.map(function (it) {
+      return '<div class="star-post"><a href="' + esc(hrefOf(it.k)) + '">' +
+        '<div class="star-post-img">' + (it.img ? '<img loading="lazy" src="' + esc(it.img) + '" alt="">' : "") + "</div>" +
+        '<div class="star-post-body">' + (it.crumbs.length ? '<span class="star-where">' + esc(it.crumbs.join(" › ")) + "</span>" : "") +
+        '<span class="star-post-title">' + esc(it.title) + "</span></div></a>" + unstar(it) + "</div>";
+    }).join("");
+    home.querySelector("#starred-dirs").hidden = !dirs.length;
+    home.querySelector("#starred-posts").hidden = !posts.length;
+    home.hidden = !keys.length;
+    Array.prototype.forEach.call(home.querySelectorAll("button[data-k]"), function (b) {
+      b.addEventListener("click", function (ev) {
+        ev.preventDefault(); toggle(b.getAttribute("data-k")); renderHome(); order();
+      });
+    });
+  }
+  function setupHome() {
+    if (!home) return;
+    fetch("listings.json").then(function (r) { return r.json(); }).then(function (ls) {
+      dirSet = {};
+      ls.forEach(function (l) { dirSet[keyOfUrl(l.listing)] = true; });
+    }).catch(function () { dirSet = {}; }).then(renderHome);
+  }
+
+  function start() { setTimeout(function () { setupCards(); setupPost(); setupHome(); }, 0); }
+  // Quarto가 DOMContentLoaded에서 list.js를 만든 뒤에 돈다
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+})();
+</script>
 <script id="quarto-html-after-body" type="application/javascript">
   window.document.addEventListener("DOMContentLoaded", function (event) {
     const icon = "";

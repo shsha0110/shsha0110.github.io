@@ -79,6 +79,8 @@ def build(href, seen):
     node["n"] += sum(k["n"] for k in kids) if not node["n"] else 0
     if node["n"] and any(h not in listings for h in items):
         node["g"] = 1  # 포스트를 담은 디렉토리: 하위 디렉토리가 섞여 있어도(Optimization) 카드 페이지로 간다
+        # 지도 검색용 포스트 [제목, 주소]: 검색하면 맞는 포스트가 이 디렉토리 아래 노드로 펼쳐진다
+        node["p"] = [[title_of(h), key(h)] for h in items if h not in listings] + [t for k in kids for t in k.get("p", [])]
         node["n"] = len(items) - len(dirs) + sum(k["n"] for k in kids)
     elif kids:
         node["c"] = kids
@@ -88,3 +90,13 @@ root = build("/index.html", frozenset())
 root["t"] = "shsha0110"
 with open(os.path.join(out, "mindmap.json"), "w", encoding="utf-8") as f:
     json.dump(root, f, ensure_ascii=False, separators=(",", ":"))
+# 포스트 카드(썸네일 · 요약 · 인용 · 읽는 시간): 검색으로 펼친 포스트에 마우스를 올리면 지도가 이때 처음 받아 온다
+posts = {}
+def collect(n):
+    for t in n.get("p", []):
+        posts[t[1]] = cards.get(t[1], {})
+    for c in n.get("c", []):
+        collect(c)
+collect(root)
+with open(os.path.join(out, "mindmap-cards.json"), "w", encoding="utf-8") as f:
+    json.dump(posts, f, ensure_ascii=False, separators=(",", ":"))

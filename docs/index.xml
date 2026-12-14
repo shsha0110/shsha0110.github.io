@@ -10,7 +10,7 @@
 <atom:link href="https://shsha0110.github.io/index.xml" rel="self" type="application/rss+xml"/>
 <description>스흐의 공부 블로그</description>
 <generator>quarto-1.8.26</generator>
-<lastBuildDate>Mon, 14 Dec 2026 06:48:03 GMT</lastBuildDate>
+<lastBuildDate>Mon, 14 Dec 2026 07:45:51 GMT</lastBuildDate>
 <item>
   <title>Archives</title>
   <link>https://shsha0110.github.io/posts/Archives/</link>
@@ -19,55 +19,317 @@
 
 
 
+<!-- 디렉토리 지도 (house style §B-2). 첫 페이지와 중간 디렉토리 페이지(Archives · Causality · Books)가
+     include 단축코드로 넣는다. 데이터: mindmap.json(_mindmap.py가 렌더 후 만든다). 그 페이지의 디렉토리를 뿌리로 그린다.
+     하위가 디렉토리인 노드는 눌러서 옆으로 펼치고, 포스트를 담은 노드(→)는 누르면 그 카드 페이지로 간다. -->
+<style>.quarto-listing { display: none !important; }</style>
+<div id="mm-block">
+  <div id="mm-toolbar">
+    <span class="mm-spacer"></span>
+    <button type="button" id="mm-expand">Expand all</button>
+    <button type="button" id="mm-collapse">Collapse</button>
+    <button type="button" id="mm-fit">Fit</button>
+  </div>
+  <div id="mm-wrap">
+    <svg id="mm" aria-label="Map of sections"></svg>
+    <div id="mm-tip" hidden=""></div>
+  </div>
+  <p class="mm-help">Click a section to open it · → opens its posts · drag to pan · pinch or Ctrl/⌘ + scroll to zoom · ★ = starred</p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<script>
+(function () {
+  var svg = d3.select("#mm"), wrap = document.getElementById("mm-wrap"), tip = document.getElementById("mm-tip");
+  var g = svg.append("g"), gLink = g.append("g").attr("class", "mm-links"), gNode = g.append("g").attr("class", "mm-nodes");
+  var DX = 30, GAP = 56, dur = 350;
+  // 최상위 섹션마다 색을 하나씩: 그 아래 노드와 선은 모두 같은 색
+  var PALETTE = ["#7048e8", "#2780e3", "#2b8a3e", "#e8590c", "#c2255c", "#0c8599", "#5c940d"];
+  var radial = false; // 방사형 보기는 2026-12-14에 뺐다(디렉토리 21개가 한쪽으로 쏠려 선이 엉킨다). 배치 코드는 남겨 둔다
+  var root, uid = 0, stars = [], touched = false;
+  var offsetMeta = document.querySelector('meta[name="quarto:offset"]');
+  var BASE = offsetMeta ? offsetMeta.getAttribute("content") : "./";
+  // 이 페이지의 디렉토리 키: "posts/Causality/" (첫 페이지는 "")
+  var HERE = (function () {
+    var p = decodeURIComponent(location.pathname), i = p.indexOf("/posts/");
+    return i >= 0 ? p.slice(i + 1).replace(/index\.html$/, "") : "";
+  })();
+
+  var ctx = document.createElement("canvas").getContext("2d");
+  var FONT = getComputedStyle(document.body).fontFamily;
+  function label(t) { var n = radial ? 30 : 60; return t.length > n ? t.slice(0, n - 1) + "…" : t; }
+  function textOf(d) { return (stars.indexOf(d.data.k) >= 0 ? "★ " : "") + label(d.data.t) + (d.data.g ? "  →" : ""); }
+  function widthOf(d) { ctx.font = (d.depth === 0 ? "700 15px " : "600 14px ") + FONT; return ctx.measureText(textOf(d)).width; }
+  function starred() { try { return JSON.parse(localStorage.getItem("starred-pages")) || []; } catch (e) { return []; } }
+  function href(k) { return BASE + k.split("/").map(encodeURIComponent).join("/"); }
+  function colorOf(d) {
+    var top = d; while (top.depth > 1 && top.parent) top = top.parent;
+    if (top.depth === 0) return "#495057";
+    var i = top.parent._children.indexOf(top);
+    return top.data.color || PALETTE[(top.colorIndex !== undefined ? top.colorIndex : i) % PALETTE.length];
+  }
+
+  var zoom = d3.zoom().scaleExtent([0.2, 3]).on("zoom", function (e) {
+    g.attr("transform", e.transform);
+    if (e.sourceEvent) { touched = true; saveSoon(); }
+  });
+  svg.call(zoom).on("dblclick.zoom", null).on("wheel.zoom", function (e) {
+    // 페이지 스크롤을 빼앗지 않도록 Ctrl/⌘ + 휠(또는 트랙패드 핀치)일 때만 확대한다
+    if (!(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    var t = d3.zoomTransform(svg.node()), p = d3.pointer(e), k = Math.max(0.2, Math.min(3, t.k * Math.pow(2, -e.deltaY * 0.01)));
+    svg.call(zoom.transform, d3.zoomIdentity.translate(p[0] - (p[0] - t.x) * k / t.k, p[1] - (p[1] - t.y) * k / t.k).scale(k));
+  });
+
+  fetch(BASE + "mindmap.json").then(function (r) { return r.json(); }).then(function (data) {
+    // 최상위 섹션의 색은 사이트 전체 기준으로 정해 두고(어느 페이지에서 봐도 같은 색), 이 페이지 디렉토리를 뿌리로 쓴다
+    (data.c || []).forEach(function (c, i) { c.color = PALETTE[i % PALETTE.length]; });
+    var sub = data;
+    (function find(n, top) {
+      if (n !== data && top === undefined) top = n.color;
+      if (top) n.color = top;
+      if (n.k === HERE) sub = n;
+      (n.c || []).forEach(function (c) { find(c, top); });
+    })(data);
+    root = d3.hierarchy(sub, function (d) { return d.c; });
+    root.each(function (d) { d.id = ++uid; d._children = d.children; });
+    var st = readHash();
+    stars = starred();
+    if (st.o) { openOnly(st.o); update(root, !st.z, 0); }
+    else { collapseDefault(); update(root, true, 0); }
+    if (st.z) svg.call(zoom.transform, d3.zoomIdentity.translate(st.z[0], st.z[1]).scale(st.z[2]));
+  });
+
+  function walk(d, f) { f(d); (d._children || []).forEach(function (c) { walk(c, f); }); } // 접힌 하위까지
+  function collapseDefault() { walk(root, function (d) { if (d._children) d.children = d.depth === 0 ? d._children : null; }); }
+  function setAll(open) { walk(root, function (d) { if (d._children) d.children = (open || d.depth === 0) ? d._children : null; }); }
+  function openOnly(ids) { walk(root, function (d) { if (d._children) d.children = (d.depth === 0 || ids.indexOf(d.id) >= 0) ? d._children : null; }); }
+
+  // ── 배치 ───────────────────────────────────────────────
+  // 가로 트리: 열 너비 = 그 열의 가장 긴 제목. 방사형: 고리 반지름을 같은 방식으로 정한다
+  function layout() {
+    stars = starred();
+    var nodes = root.descendants(), colW = [], off = [0];
+    nodes.forEach(function (d) { d.w = widthOf(d); colW[d.depth] = Math.max(colW[d.depth] || 0, d.w); });
+    if (radial) colW[0] = 40;
+    for (var i = 1; i <= colW.length; i++) off[i] = off[i - 1] + 12 + (colW[i - 1] || 0) + GAP;
+    if (radial) {
+      d3.tree().size([2 * Math.PI, 1]).separation(function (a, b) { return (a.parent === b.parent ? 1 : 2) / Math.max(a.depth, 1); })(root);
+      var leaves = nodes.filter(function (d) { return !d.children; }).length, need = leaves * DX / (2 * Math.PI);
+      nodes.forEach(function (d) {
+        d.a = d.x; d.r = d.depth === 0 ? 0 : Math.max(off[d.depth], d.depth === colW.length - 1 ? need : 0);
+        d.px = d.r * Math.sin(d.a); d.py = -d.r * Math.cos(d.a);
+      });
+    } else {
+      d3.tree().nodeSize([DX, 1])(root);
+      nodes.forEach(function (d) { d.px = off[d.depth]; d.py = d.x; d.a = Math.PI / 2; d.r = d.px; });
+    }
+    return nodes;
+  }
+  function labelEnd(d) { var L = d.depth === 0 && radial ? 0 : 14 + d.w; return [d.px + L * Math.sin(d.a), d.py - L * Math.cos(d.a)]; }
+  function flip(d) { return radial && d.depth > 0 && d.a > Math.PI; }
+  function centre(d) { return radial && d.depth === 0; }
+  function textTransform(d) {
+    if (!radial || d.depth === 0) return null;
+    var deg = d.a * 180 / Math.PI - 90;
+    return "rotate(" + (d.a > Math.PI ? deg + 180 : deg) + ")";
+  }
+
+  function toggle(d) {
+    hideTip();
+    if (d.data.g) { location.href = href(d.data.k); return; }
+    if (!d._children || d.depth === 0) return;
+    d.children = d.children ? null : d._children;
+    touched = true; update(d); if (d.children) reveal(d);
+  }
+
+  function update(source, fit, ms) {
+    var D = ms === undefined ? dur : ms;
+    var nodes = layout(), links = root.links();
+    var t = d3.transition("layout").duration(D);
+    var sx = source.px0 !== undefined ? source.px0 : 0, sy = source.py0 !== undefined ? source.py0 : 0;
+
+    var node = gNode.selectAll("g.mm-node").data(nodes, function (d) { return d.id; });
+    var enter = node.enter().append("g").attr("class", "mm-node")
+      .attr("transform", "translate(" + sx + "," + sy + ")").attr("opacity", 0)
+      .attr("tabindex", function (d) { return d.depth === 0 ? null : 0; })
+      .attr("role", function (d) { return d.depth === 0 ? null : d.data.g ? "link" : "button"; })
+      .on("click", function (e, d) { toggle(d); })
+      .on("keydown", function (e, d) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(d); } })
+      .on("mouseenter", showTip).on("mousemove", moveTip).on("mouseleave", hideTip);
+    enter.append("circle").attr("r", function (d) { return d.depth === 0 ? 7 : 6; });
+    enter.append("text").attr("dy", "0.34em");
+
+    var all = enter.merge(node);
+    all.style("--c", colorOf)
+      .attr("aria-label", function (d) { return d.data.t + (d.data.g ? " — open posts" : d.children ? " — collapse" : " — expand"); })
+      .classed("is-root", function (d) { return d.depth === 0; })
+      .classed("is-go", function (d) { return !!d.data.g; })
+      .classed("is-open", function (d) { return !!d.children; })
+      .classed("is-star", function (d) { return stars.indexOf(d.data.k) >= 0; });
+    all.select("text").text(textOf)
+      .attr("x", function (d) { return centre(d) ? 0 : flip(d) ? -11 : 11; })
+      .attr("y", function (d) { return centre(d) ? 22 : 0; })
+      .attr("text-anchor", function (d) { return centre(d) ? "middle" : flip(d) ? "end" : "start"; })
+      .attr("transform", textTransform);
+    all.transition(t).attr("opacity", 1).attr("transform", function (d) { return "translate(" + d.px + "," + d.py + ")"; });
+    node.exit().transition(t).remove().attr("opacity", 0).attr("transform", "translate(" + source.px + "," + source.py + ")");
+
+    var radialLink = d3.linkRadial().angle(function (d) { return d.a; }).radius(function (d) { return d.r; });
+    function curve(s, e) { return d3.linkHorizontal()({ source: s, target: e }); }
+    function path(l) { // 가로 트리: 부모 제목 끝 → 자식 원. 방사형: 부모 원 → 자식 원
+      if (radial) return radialLink({ source: { a: l.source.a, r: l.source.r }, target: { a: l.target.a, r: Math.max(0, l.target.r - 7) } });
+      return curve(labelEnd(l.source), [l.target.px - 7, l.target.py]);
+    }
+    var link = gLink.selectAll("path").data(links, function (d) { return d.target.id; });
+    link.enter().append("path").attr("d", function () { var o = [sx, sy]; return curve(o, o); })
+      .merge(link).style("stroke", function (l) { return colorOf(l.target); })
+      .transition(t).attr("d", path);
+    link.exit().transition(t).remove().attr("d", function () { var o = [source.px, source.py]; return curve(o, o); });
+
+    root.eachBefore(function (d) { d.px0 = d.px; d.py0 = d.py; });
+    if (fit) fitView(D);
+    saveSoon();
+  }
+
+  // ── 보기 맞추기 ────────────────────────────────────────
+  function bounds(list) {
+    var b = [Infinity, -Infinity, Infinity, -Infinity];
+    list.forEach(function (d) {
+      var e = labelEnd(d);
+      b[0] = Math.min(b[0], d.px - 10, e[0] - 4); b[1] = Math.max(b[1], d.px + 10, e[0] + 4);
+      b[2] = Math.min(b[2], d.py - 14, e[1] - 12, centre(d) ? d.py : Infinity); b[3] = Math.max(b[3], d.py + 14, e[1] + 12, centre(d) ? d.py + 30 : -Infinity);
+      if (centre(d)) { b[0] = Math.min(b[0], d.px - d.w / 2); b[1] = Math.max(b[1], d.px + d.w / 2); }
+    });
+    return b;
+  }
+  function fitView(ms) {
+    var b = bounds(root.descendants()), w = wrap.clientWidth, h = wrap.clientHeight;
+    var s = Math.max(0.2, Math.min(1.15, 0.9 * Math.min(w / (b[1] - b[0]), h / (b[3] - b[2]))));
+    var tf = d3.zoomIdentity.translate(w / 2 - s * (b[0] + b[1]) / 2, h / 2 - s * (b[2] + b[3]) / 2).scale(s);
+    if (ms === 0) svg.call(zoom.transform, tf); else svg.transition("zoom").duration(dur).call(zoom.transform, tf);
+  }
+  // 방금 펼친 섹션과 그 하위가 화면 밖이면 그만큼 옮긴다(필요하면 축소, 확대는 하지 않는다)
+  function reveal(d) {
+    var b = bounds(d.descendants()), w = wrap.clientWidth, h = wrap.clientHeight, cur = d3.zoomTransform(svg.node()), pad = 24;
+    var k = Math.min(cur.k, (w - 2 * pad) / (b[1] - b[0]), (h - 2 * pad) / (b[3] - b[2]));
+    var tx = cur.x * k / cur.k, ty = cur.y * k / cur.k;
+    if (k !== cur.k) { tx = w / 2 - k * (b[0] + b[1]) / 2; ty = h / 2 - k * (b[2] + b[3]) / 2; }
+    else {
+      if (tx + k * b[1] > w - pad) tx = w - pad - k * b[1];
+      if (tx + k * b[0] < pad) tx = pad - k * b[0];
+      if (ty + k * b[3] > h - pad) ty = h - pad - k * b[3];
+      if (ty + k * b[2] < pad) ty = pad - k * b[2];
+    }
+    if (tx === cur.x && ty === cur.y && k === cur.k) return;
+    svg.transition("zoom").duration(dur).call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(k));
+  }
+
+  // ── 미리보기 ───────────────────────────────────────────
+  function esc(s) { return String(s || "").replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function showTip(e, d) {
+    if (d.depth === 0) return;
+    var x = d.data, path = [];
+    for (var p = d.parent; p && p.depth > 0; p = p.parent) path.unshift(p.data.t);
+    tip.innerHTML = '<div class="mm-tip-body">' +
+      (path.length ? '<div class="mm-tip-path">' + esc(path.join(" › ")) + "</div>" : "") +
+      '<div class="mm-tip-title">' + (stars.indexOf(x.k) >= 0 ? "★ " : "") + esc(x.t) + "</div>" +
+      (x.s ? '<div class="mm-tip-sub">' + esc(x.s) + "</div>" : "") +
+      '<div class="mm-tip-meta">' + x.n + (x.n === 1 ? " post" : " posts") + (x.g ? " · click to open" : d.children ? " · click to close" : " · click to expand") + "</div></div>";
+    tip.style.setProperty("--c", colorOf(d));
+    tip.hidden = false; moveTip(e);
+  }
+  function moveTip(e) {
+    var r = wrap.getBoundingClientRect(), x = e.clientX - r.left + 16, y = e.clientY - r.top + 16;
+    var tw = tip.offsetWidth, th = tip.offsetHeight;
+    if (x + tw > r.width - 8) x = e.clientX - r.left - tw - 16;
+    if (y + th > r.height - 8) y = Math.max(8, r.height - th - 8);
+    tip.style.left = Math.max(8, x) + "px"; tip.style.top = y + "px";
+  }
+  function hideTip() { tip.hidden = true; }
+  svg.on("mousedown.tip", hideTip);
+
+  // ── 버튼 ───────────────────────────────────────────────
+  document.getElementById("mm-expand").addEventListener("click", function () { touched = true; setAll(true); update(root, true); });
+  document.getElementById("mm-collapse").addEventListener("click", function () { touched = true; collapseDefault(); update(root, true); });
+  document.getElementById("mm-fit").addEventListener("click", function () { touched = true; fitView(); });
+  window.addEventListener("storage", function (e) { if (e.key === "starred-pages" && root) update(root); });
+  window.addEventListener("resize", function () { if (root) fitView(0); });
+
+  // ── 주소에 보기 담기: #o=3.5&z=x,y,k (뒤로 가기로 돌아오면 같은 모습) ──
+  function readHash() {
+    var p = new URLSearchParams(location.hash.slice(1)), st = {};
+    st.v = p.get("v");
+    if (p.get("o") !== null) st.o = p.get("o").split(".").filter(Boolean).map(function (s) { return parseInt(s, 36); });
+    if (p.get("z")) { var z = p.get("z").split(",").map(Number); if (z.length === 3 && z.every(isFinite)) st.z = z; }
+    return st;
+  }
+  var saveTimer = null;
+  function saveSoon() { if (!touched) return; clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 300); }
+  function saveNow() {
+    if (!root) return;
+    var p = new URLSearchParams(), open = [];
+    walk(root, function (d) { if (d.depth > 0 && d.children) open.push(d.id.toString(36)); });
+    p.set("o", open.join("."));
+    var z = d3.zoomTransform(svg.node());
+    p.set("z", [Math.round(z.x), Math.round(z.y), z.k.toFixed(3)].join(","));
+    history.replaceState(null, "", "#" + p.toString().replace(/%2C/g, ","));
+  }
+})();
+</script>
 
 
 
 
 <div class="quarto-listing quarto-listing-container-grid" id="listing-listing">
-<div class="listing-actions-group">
-    <div class="input-group input-group-sm quarto-listing-filter">
-      <span class="input-group-text"><i class="bi bi-search"></i></span>
-      <input type="text" class="search form-control" placeholder="Filter">
-    </div>
-</div>
 <div class="list grid quarto-listing-cols-3">
-<div class="g-col-1" data-index="0" data-listing-file-modified-sort="1797230530118" data-listing-reading-time-sort="1" data-listing-word-count-sort="1">
+<div class="g-col-1" data-index="0" data-listing-file-modified-sort="1797234010400" data-listing-reading-time-sort="1" data-listing-word-count-sort="1">
 <a href="../../posts/Archives/Algorithms/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <div class="card-body post-contents">
-
+<h5 class="no-anchor card-title listing-title">
+Algorithms
+</h5>
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="1" data-listing-file-modified-sort="1797230530312" data-listing-reading-time-sort="1" data-listing-word-count-sort="1">
+<div class="g-col-1" data-index="1" data-listing-file-modified-sort="1797234010596" data-listing-reading-time-sort="1" data-listing-word-count-sort="1">
 <a href="../../posts/Archives/Data Mining/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <div class="card-body post-contents">
-
+<h5 class="no-anchor card-title listing-title">
+Data Mining
+</h5>
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="2" data-listing-file-modified-sort="1797230530497" data-listing-reading-time-sort="1" data-listing-word-count-sort="1">
+<div class="g-col-1" data-index="2" data-listing-file-modified-sort="1797234010767" data-listing-reading-time-sort="1" data-listing-word-count-sort="1">
 <a href="../../posts/Archives/Deep Learning/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <div class="card-body post-contents">
-
+<h5 class="no-anchor card-title listing-title">
+Deep Learning
+</h5>
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="3" data-listing-file-modified-sort="1797230530563" data-listing-reading-time-sort="1" data-listing-word-count-sort="1">
+<div class="g-col-1" data-index="3" data-listing-file-modified-sort="1797234010824" data-listing-reading-time-sort="1" data-listing-word-count-sort="1">
 <a href="../../posts/Archives/Machine Learning/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <div class="card-body post-contents">
-
+<h5 class="no-anchor card-title listing-title">
+Machine Learning
+</h5>
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="4" data-listing-file-modified-sort="1797230530599" data-listing-reading-time-sort="1" data-listing-word-count-sort="3">
+<div class="g-col-1" data-index="4" data-listing-file-modified-sort="1797234010853" data-listing-reading-time-sort="1" data-listing-word-count-sort="3">
 <a href="../../posts/Archives/Optimization/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <div class="card-body post-contents">
-
+<h5 class="no-anchor card-title listing-title">
+Optimization
+</h5>
 </div>
 </div></a>
 </div>
@@ -75,7 +337,7 @@
 <div class="listing-no-matching d-none">No matching items</div>
 </div> ]]></description>
   <guid>https://shsha0110.github.io/posts/Archives/</guid>
-  <pubDate>Mon, 14 Dec 2026 06:48:03 GMT</pubDate>
+  <pubDate>Mon, 14 Dec 2026 07:45:51 GMT</pubDate>
 </item>
 <item>
   <title>Causality</title>
@@ -85,39 +347,297 @@
 
 
 
+<!-- 디렉토리 지도 (house style §B-2). 첫 페이지와 중간 디렉토리 페이지(Archives · Causality · Books)가
+     include 단축코드로 넣는다. 데이터: mindmap.json(_mindmap.py가 렌더 후 만든다). 그 페이지의 디렉토리를 뿌리로 그린다.
+     하위가 디렉토리인 노드는 눌러서 옆으로 펼치고, 포스트를 담은 노드(→)는 누르면 그 카드 페이지로 간다. -->
+<style>.quarto-listing { display: none !important; }</style>
+<div id="mm-block">
+  <div id="mm-toolbar">
+    <span class="mm-spacer"></span>
+    <button type="button" id="mm-expand">Expand all</button>
+    <button type="button" id="mm-collapse">Collapse</button>
+    <button type="button" id="mm-fit">Fit</button>
+  </div>
+  <div id="mm-wrap">
+    <svg id="mm" aria-label="Map of sections"></svg>
+    <div id="mm-tip" hidden=""></div>
+  </div>
+  <p class="mm-help">Click a section to open it · → opens its posts · drag to pan · pinch or Ctrl/⌘ + scroll to zoom · ★ = starred</p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<script>
+(function () {
+  var svg = d3.select("#mm"), wrap = document.getElementById("mm-wrap"), tip = document.getElementById("mm-tip");
+  var g = svg.append("g"), gLink = g.append("g").attr("class", "mm-links"), gNode = g.append("g").attr("class", "mm-nodes");
+  var DX = 30, GAP = 56, dur = 350;
+  // 최상위 섹션마다 색을 하나씩: 그 아래 노드와 선은 모두 같은 색
+  var PALETTE = ["#7048e8", "#2780e3", "#2b8a3e", "#e8590c", "#c2255c", "#0c8599", "#5c940d"];
+  var radial = false; // 방사형 보기는 2026-12-14에 뺐다(디렉토리 21개가 한쪽으로 쏠려 선이 엉킨다). 배치 코드는 남겨 둔다
+  var root, uid = 0, stars = [], touched = false;
+  var offsetMeta = document.querySelector('meta[name="quarto:offset"]');
+  var BASE = offsetMeta ? offsetMeta.getAttribute("content") : "./";
+  // 이 페이지의 디렉토리 키: "posts/Causality/" (첫 페이지는 "")
+  var HERE = (function () {
+    var p = decodeURIComponent(location.pathname), i = p.indexOf("/posts/");
+    return i >= 0 ? p.slice(i + 1).replace(/index\.html$/, "") : "";
+  })();
+
+  var ctx = document.createElement("canvas").getContext("2d");
+  var FONT = getComputedStyle(document.body).fontFamily;
+  function label(t) { var n = radial ? 30 : 60; return t.length > n ? t.slice(0, n - 1) + "…" : t; }
+  function textOf(d) { return (stars.indexOf(d.data.k) >= 0 ? "★ " : "") + label(d.data.t) + (d.data.g ? "  →" : ""); }
+  function widthOf(d) { ctx.font = (d.depth === 0 ? "700 15px " : "600 14px ") + FONT; return ctx.measureText(textOf(d)).width; }
+  function starred() { try { return JSON.parse(localStorage.getItem("starred-pages")) || []; } catch (e) { return []; } }
+  function href(k) { return BASE + k.split("/").map(encodeURIComponent).join("/"); }
+  function colorOf(d) {
+    var top = d; while (top.depth > 1 && top.parent) top = top.parent;
+    if (top.depth === 0) return "#495057";
+    var i = top.parent._children.indexOf(top);
+    return top.data.color || PALETTE[(top.colorIndex !== undefined ? top.colorIndex : i) % PALETTE.length];
+  }
+
+  var zoom = d3.zoom().scaleExtent([0.2, 3]).on("zoom", function (e) {
+    g.attr("transform", e.transform);
+    if (e.sourceEvent) { touched = true; saveSoon(); }
+  });
+  svg.call(zoom).on("dblclick.zoom", null).on("wheel.zoom", function (e) {
+    // 페이지 스크롤을 빼앗지 않도록 Ctrl/⌘ + 휠(또는 트랙패드 핀치)일 때만 확대한다
+    if (!(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    var t = d3.zoomTransform(svg.node()), p = d3.pointer(e), k = Math.max(0.2, Math.min(3, t.k * Math.pow(2, -e.deltaY * 0.01)));
+    svg.call(zoom.transform, d3.zoomIdentity.translate(p[0] - (p[0] - t.x) * k / t.k, p[1] - (p[1] - t.y) * k / t.k).scale(k));
+  });
+
+  fetch(BASE + "mindmap.json").then(function (r) { return r.json(); }).then(function (data) {
+    // 최상위 섹션의 색은 사이트 전체 기준으로 정해 두고(어느 페이지에서 봐도 같은 색), 이 페이지 디렉토리를 뿌리로 쓴다
+    (data.c || []).forEach(function (c, i) { c.color = PALETTE[i % PALETTE.length]; });
+    var sub = data;
+    (function find(n, top) {
+      if (n !== data && top === undefined) top = n.color;
+      if (top) n.color = top;
+      if (n.k === HERE) sub = n;
+      (n.c || []).forEach(function (c) { find(c, top); });
+    })(data);
+    root = d3.hierarchy(sub, function (d) { return d.c; });
+    root.each(function (d) { d.id = ++uid; d._children = d.children; });
+    var st = readHash();
+    stars = starred();
+    if (st.o) { openOnly(st.o); update(root, !st.z, 0); }
+    else { collapseDefault(); update(root, true, 0); }
+    if (st.z) svg.call(zoom.transform, d3.zoomIdentity.translate(st.z[0], st.z[1]).scale(st.z[2]));
+  });
+
+  function walk(d, f) { f(d); (d._children || []).forEach(function (c) { walk(c, f); }); } // 접힌 하위까지
+  function collapseDefault() { walk(root, function (d) { if (d._children) d.children = d.depth === 0 ? d._children : null; }); }
+  function setAll(open) { walk(root, function (d) { if (d._children) d.children = (open || d.depth === 0) ? d._children : null; }); }
+  function openOnly(ids) { walk(root, function (d) { if (d._children) d.children = (d.depth === 0 || ids.indexOf(d.id) >= 0) ? d._children : null; }); }
+
+  // ── 배치 ───────────────────────────────────────────────
+  // 가로 트리: 열 너비 = 그 열의 가장 긴 제목. 방사형: 고리 반지름을 같은 방식으로 정한다
+  function layout() {
+    stars = starred();
+    var nodes = root.descendants(), colW = [], off = [0];
+    nodes.forEach(function (d) { d.w = widthOf(d); colW[d.depth] = Math.max(colW[d.depth] || 0, d.w); });
+    if (radial) colW[0] = 40;
+    for (var i = 1; i <= colW.length; i++) off[i] = off[i - 1] + 12 + (colW[i - 1] || 0) + GAP;
+    if (radial) {
+      d3.tree().size([2 * Math.PI, 1]).separation(function (a, b) { return (a.parent === b.parent ? 1 : 2) / Math.max(a.depth, 1); })(root);
+      var leaves = nodes.filter(function (d) { return !d.children; }).length, need = leaves * DX / (2 * Math.PI);
+      nodes.forEach(function (d) {
+        d.a = d.x; d.r = d.depth === 0 ? 0 : Math.max(off[d.depth], d.depth === colW.length - 1 ? need : 0);
+        d.px = d.r * Math.sin(d.a); d.py = -d.r * Math.cos(d.a);
+      });
+    } else {
+      d3.tree().nodeSize([DX, 1])(root);
+      nodes.forEach(function (d) { d.px = off[d.depth]; d.py = d.x; d.a = Math.PI / 2; d.r = d.px; });
+    }
+    return nodes;
+  }
+  function labelEnd(d) { var L = d.depth === 0 && radial ? 0 : 14 + d.w; return [d.px + L * Math.sin(d.a), d.py - L * Math.cos(d.a)]; }
+  function flip(d) { return radial && d.depth > 0 && d.a > Math.PI; }
+  function centre(d) { return radial && d.depth === 0; }
+  function textTransform(d) {
+    if (!radial || d.depth === 0) return null;
+    var deg = d.a * 180 / Math.PI - 90;
+    return "rotate(" + (d.a > Math.PI ? deg + 180 : deg) + ")";
+  }
+
+  function toggle(d) {
+    hideTip();
+    if (d.data.g) { location.href = href(d.data.k); return; }
+    if (!d._children || d.depth === 0) return;
+    d.children = d.children ? null : d._children;
+    touched = true; update(d); if (d.children) reveal(d);
+  }
+
+  function update(source, fit, ms) {
+    var D = ms === undefined ? dur : ms;
+    var nodes = layout(), links = root.links();
+    var t = d3.transition("layout").duration(D);
+    var sx = source.px0 !== undefined ? source.px0 : 0, sy = source.py0 !== undefined ? source.py0 : 0;
+
+    var node = gNode.selectAll("g.mm-node").data(nodes, function (d) { return d.id; });
+    var enter = node.enter().append("g").attr("class", "mm-node")
+      .attr("transform", "translate(" + sx + "," + sy + ")").attr("opacity", 0)
+      .attr("tabindex", function (d) { return d.depth === 0 ? null : 0; })
+      .attr("role", function (d) { return d.depth === 0 ? null : d.data.g ? "link" : "button"; })
+      .on("click", function (e, d) { toggle(d); })
+      .on("keydown", function (e, d) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(d); } })
+      .on("mouseenter", showTip).on("mousemove", moveTip).on("mouseleave", hideTip);
+    enter.append("circle").attr("r", function (d) { return d.depth === 0 ? 7 : 6; });
+    enter.append("text").attr("dy", "0.34em");
+
+    var all = enter.merge(node);
+    all.style("--c", colorOf)
+      .attr("aria-label", function (d) { return d.data.t + (d.data.g ? " — open posts" : d.children ? " — collapse" : " — expand"); })
+      .classed("is-root", function (d) { return d.depth === 0; })
+      .classed("is-go", function (d) { return !!d.data.g; })
+      .classed("is-open", function (d) { return !!d.children; })
+      .classed("is-star", function (d) { return stars.indexOf(d.data.k) >= 0; });
+    all.select("text").text(textOf)
+      .attr("x", function (d) { return centre(d) ? 0 : flip(d) ? -11 : 11; })
+      .attr("y", function (d) { return centre(d) ? 22 : 0; })
+      .attr("text-anchor", function (d) { return centre(d) ? "middle" : flip(d) ? "end" : "start"; })
+      .attr("transform", textTransform);
+    all.transition(t).attr("opacity", 1).attr("transform", function (d) { return "translate(" + d.px + "," + d.py + ")"; });
+    node.exit().transition(t).remove().attr("opacity", 0).attr("transform", "translate(" + source.px + "," + source.py + ")");
+
+    var radialLink = d3.linkRadial().angle(function (d) { return d.a; }).radius(function (d) { return d.r; });
+    function curve(s, e) { return d3.linkHorizontal()({ source: s, target: e }); }
+    function path(l) { // 가로 트리: 부모 제목 끝 → 자식 원. 방사형: 부모 원 → 자식 원
+      if (radial) return radialLink({ source: { a: l.source.a, r: l.source.r }, target: { a: l.target.a, r: Math.max(0, l.target.r - 7) } });
+      return curve(labelEnd(l.source), [l.target.px - 7, l.target.py]);
+    }
+    var link = gLink.selectAll("path").data(links, function (d) { return d.target.id; });
+    link.enter().append("path").attr("d", function () { var o = [sx, sy]; return curve(o, o); })
+      .merge(link).style("stroke", function (l) { return colorOf(l.target); })
+      .transition(t).attr("d", path);
+    link.exit().transition(t).remove().attr("d", function () { var o = [source.px, source.py]; return curve(o, o); });
+
+    root.eachBefore(function (d) { d.px0 = d.px; d.py0 = d.py; });
+    if (fit) fitView(D);
+    saveSoon();
+  }
+
+  // ── 보기 맞추기 ────────────────────────────────────────
+  function bounds(list) {
+    var b = [Infinity, -Infinity, Infinity, -Infinity];
+    list.forEach(function (d) {
+      var e = labelEnd(d);
+      b[0] = Math.min(b[0], d.px - 10, e[0] - 4); b[1] = Math.max(b[1], d.px + 10, e[0] + 4);
+      b[2] = Math.min(b[2], d.py - 14, e[1] - 12, centre(d) ? d.py : Infinity); b[3] = Math.max(b[3], d.py + 14, e[1] + 12, centre(d) ? d.py + 30 : -Infinity);
+      if (centre(d)) { b[0] = Math.min(b[0], d.px - d.w / 2); b[1] = Math.max(b[1], d.px + d.w / 2); }
+    });
+    return b;
+  }
+  function fitView(ms) {
+    var b = bounds(root.descendants()), w = wrap.clientWidth, h = wrap.clientHeight;
+    var s = Math.max(0.2, Math.min(1.15, 0.9 * Math.min(w / (b[1] - b[0]), h / (b[3] - b[2]))));
+    var tf = d3.zoomIdentity.translate(w / 2 - s * (b[0] + b[1]) / 2, h / 2 - s * (b[2] + b[3]) / 2).scale(s);
+    if (ms === 0) svg.call(zoom.transform, tf); else svg.transition("zoom").duration(dur).call(zoom.transform, tf);
+  }
+  // 방금 펼친 섹션과 그 하위가 화면 밖이면 그만큼 옮긴다(필요하면 축소, 확대는 하지 않는다)
+  function reveal(d) {
+    var b = bounds(d.descendants()), w = wrap.clientWidth, h = wrap.clientHeight, cur = d3.zoomTransform(svg.node()), pad = 24;
+    var k = Math.min(cur.k, (w - 2 * pad) / (b[1] - b[0]), (h - 2 * pad) / (b[3] - b[2]));
+    var tx = cur.x * k / cur.k, ty = cur.y * k / cur.k;
+    if (k !== cur.k) { tx = w / 2 - k * (b[0] + b[1]) / 2; ty = h / 2 - k * (b[2] + b[3]) / 2; }
+    else {
+      if (tx + k * b[1] > w - pad) tx = w - pad - k * b[1];
+      if (tx + k * b[0] < pad) tx = pad - k * b[0];
+      if (ty + k * b[3] > h - pad) ty = h - pad - k * b[3];
+      if (ty + k * b[2] < pad) ty = pad - k * b[2];
+    }
+    if (tx === cur.x && ty === cur.y && k === cur.k) return;
+    svg.transition("zoom").duration(dur).call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(k));
+  }
+
+  // ── 미리보기 ───────────────────────────────────────────
+  function esc(s) { return String(s || "").replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function showTip(e, d) {
+    if (d.depth === 0) return;
+    var x = d.data, path = [];
+    for (var p = d.parent; p && p.depth > 0; p = p.parent) path.unshift(p.data.t);
+    tip.innerHTML = '<div class="mm-tip-body">' +
+      (path.length ? '<div class="mm-tip-path">' + esc(path.join(" › ")) + "</div>" : "") +
+      '<div class="mm-tip-title">' + (stars.indexOf(x.k) >= 0 ? "★ " : "") + esc(x.t) + "</div>" +
+      (x.s ? '<div class="mm-tip-sub">' + esc(x.s) + "</div>" : "") +
+      '<div class="mm-tip-meta">' + x.n + (x.n === 1 ? " post" : " posts") + (x.g ? " · click to open" : d.children ? " · click to close" : " · click to expand") + "</div></div>";
+    tip.style.setProperty("--c", colorOf(d));
+    tip.hidden = false; moveTip(e);
+  }
+  function moveTip(e) {
+    var r = wrap.getBoundingClientRect(), x = e.clientX - r.left + 16, y = e.clientY - r.top + 16;
+    var tw = tip.offsetWidth, th = tip.offsetHeight;
+    if (x + tw > r.width - 8) x = e.clientX - r.left - tw - 16;
+    if (y + th > r.height - 8) y = Math.max(8, r.height - th - 8);
+    tip.style.left = Math.max(8, x) + "px"; tip.style.top = y + "px";
+  }
+  function hideTip() { tip.hidden = true; }
+  svg.on("mousedown.tip", hideTip);
+
+  // ── 버튼 ───────────────────────────────────────────────
+  document.getElementById("mm-expand").addEventListener("click", function () { touched = true; setAll(true); update(root, true); });
+  document.getElementById("mm-collapse").addEventListener("click", function () { touched = true; collapseDefault(); update(root, true); });
+  document.getElementById("mm-fit").addEventListener("click", function () { touched = true; fitView(); });
+  window.addEventListener("storage", function (e) { if (e.key === "starred-pages" && root) update(root); });
+  window.addEventListener("resize", function () { if (root) fitView(0); });
+
+  // ── 주소에 보기 담기: #o=3.5&z=x,y,k (뒤로 가기로 돌아오면 같은 모습) ──
+  function readHash() {
+    var p = new URLSearchParams(location.hash.slice(1)), st = {};
+    st.v = p.get("v");
+    if (p.get("o") !== null) st.o = p.get("o").split(".").filter(Boolean).map(function (s) { return parseInt(s, 36); });
+    if (p.get("z")) { var z = p.get("z").split(",").map(Number); if (z.length === 3 && z.every(isFinite)) st.z = z; }
+    return st;
+  }
+  var saveTimer = null;
+  function saveSoon() { if (!touched) return; clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 300); }
+  function saveNow() {
+    if (!root) return;
+    var p = new URLSearchParams(), open = [];
+    walk(root, function (d) { if (d.depth > 0 && d.children) open.push(d.id.toString(36)); });
+    p.set("o", open.join("."));
+    var z = d3.zoomTransform(svg.node());
+    p.set("z", [Math.round(z.x), Math.round(z.y), z.k.toFixed(3)].join(","));
+    history.replaceState(null, "", "#" + p.toString().replace(/%2C/g, ","));
+  }
+})();
+</script>
 
 
 
 
 <div class="quarto-listing quarto-listing-container-grid" id="listing-listing">
-<div class="listing-actions-group">
-    <div class="input-group input-group-sm quarto-listing-filter">
-      <span class="input-group-text"><i class="bi bi-search"></i></span>
-      <input type="text" class="search form-control" placeholder="Filter">
-    </div>
-</div>
 <div class="list grid quarto-listing-cols-3">
-<div class="g-col-1" data-index="0" data-listing-file-modified-sort="1797230530842" data-listing-reading-time-sort="1" data-listing-word-count-sort="1">
+<div class="g-col-1" data-index="0" data-listing-file-modified-sort="1797234011081" data-listing-reading-time-sort="1" data-listing-word-count-sort="1">
 <a href="../../posts/Causality/lecture/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <div class="card-body post-contents">
-
+<h5 class="no-anchor card-title listing-title">
+Lecture
+</h5>
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="1" data-listing-file-modified-sort="1797230530957" data-listing-reading-time-sort="1" data-listing-word-count-sort="1">
+<div class="g-col-1" data-index="1" data-listing-file-modified-sort="1797234011219" data-listing-reading-time-sort="1" data-listing-word-count-sort="1">
 <a href="../../posts/Causality/papers/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <div class="card-body post-contents">
-
+<h5 class="no-anchor card-title listing-title">
+Papers
+</h5>
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="2" data-listing-file-modified-sort="1797230530747" data-listing-reading-time-sort="1" data-listing-word-count-sort="1">
+<div class="g-col-1" data-index="2" data-listing-file-modified-sort="1797234011774" data-listing-reading-time-sort="1" data-listing-word-count-sort="4">
 <a href="../../posts/Causality/books/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <div class="card-body post-contents">
-
+<h5 class="no-anchor card-title listing-title">
+Books
+</h5>
 </div>
 </div></a>
 </div>
@@ -125,7 +645,7 @@
 <div class="listing-no-matching d-none">No matching items</div>
 </div> ]]></description>
   <guid>https://shsha0110.github.io/posts/Causality/</guid>
-  <pubDate>Mon, 14 Dec 2026 06:48:03 GMT</pubDate>
+  <pubDate>Mon, 14 Dec 2026 07:45:51 GMT</pubDate>
 </item>
 <item>
   <title>Deep Reinforcement Learning</title>
@@ -147,7 +667,7 @@
     </div>
 </div>
 <div class="list grid quarto-listing-cols-3">
-<div class="g-col-1" data-index="0" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797230530968" data-listing-reading-time-sort="32" data-listing-word-count-sort="6317">
+<div class="g-col-1" data-index="0" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797234011231" data-listing-reading-time-sort="32" data-listing-word-count-sort="6317">
 <a href="../../posts/Deep Reinforcement Learning/01.Imitation-Learning/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/Deep Reinforcement Learning/01.Imitation-Learning/index.html -->
@@ -161,7 +681,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="1" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797230530979" data-listing-reading-time-sort="21" data-listing-word-count-sort="4021">
+<div class="g-col-1" data-index="1" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797234011243" data-listing-reading-time-sort="21" data-listing-word-count-sort="4021">
 <a href="../../posts/Deep Reinforcement Learning/02.Reinforcement-Learning-Basics/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/Deep Reinforcement Learning/02.Reinforcement-Learning-Basics/index.html -->
@@ -175,7 +695,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="2" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797230530985" data-listing-reading-time-sort="28" data-listing-word-count-sort="5586">
+<div class="g-col-1" data-index="2" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797234011249" data-listing-reading-time-sort="28" data-listing-word-count-sort="5586">
 <a href="../../posts/Deep Reinforcement Learning/03.Policy-Gradient-Methods/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/Deep Reinforcement Learning/03.Policy-Gradient-Methods/index.html -->
@@ -189,7 +709,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="3" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797230530997" data-listing-reading-time-sort="43" data-listing-word-count-sort="8546">
+<div class="g-col-1" data-index="3" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797234011260" data-listing-reading-time-sort="43" data-listing-word-count-sort="8546">
 <a href="../../posts/Deep Reinforcement Learning/04.Actor-Critic-Methods/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/Deep Reinforcement Learning/04.Actor-Critic-Methods/index.html -->
@@ -203,7 +723,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="4" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797230531013" data-listing-reading-time-sort="42" data-listing-word-count-sort="8348">
+<div class="g-col-1" data-index="4" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797234011278" data-listing-reading-time-sort="42" data-listing-word-count-sort="8348">
 <a href="../../posts/Deep Reinforcement Learning/05.Proximal-Policy-Optimization/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/Deep Reinforcement Learning/05.Proximal-Policy-Optimization/index.html -->
@@ -217,7 +737,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="5" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797230531032" data-listing-reading-time-sort="64" data-listing-word-count-sort="12687">
+<div class="g-col-1" data-index="5" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797234011296" data-listing-reading-time-sort="64" data-listing-word-count-sort="12687">
 <a href="../../posts/Deep Reinforcement Learning/06.Q-Learning/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/Deep Reinforcement Learning/06.Q-Learning/index.html -->
@@ -231,7 +751,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="6" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797230531050" data-listing-reading-time-sort="85" data-listing-word-count-sort="16938">
+<div class="g-col-1" data-index="6" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797234011325" data-listing-reading-time-sort="85" data-listing-word-count-sort="16938">
 <a href="../../posts/Deep Reinforcement Learning/07.Off-Policy-RL/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/Deep Reinforcement Learning/07.Off-Policy-RL/index.html -->
@@ -245,7 +765,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="7" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797230531068" data-listing-reading-time-sort="32" data-listing-word-count-sort="6397">
+<div class="g-col-1" data-index="7" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797234011342" data-listing-reading-time-sort="32" data-listing-word-count-sort="6397">
 <a href="../../posts/Deep Reinforcement Learning/08.RL-Benchmarks/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/Deep Reinforcement Learning/08.RL-Benchmarks/index.html -->
@@ -259,7 +779,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="8" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797230531093" data-listing-reading-time-sort="79" data-listing-word-count-sort="15758">
+<div class="g-col-1" data-index="8" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797234011367" data-listing-reading-time-sort="79" data-listing-word-count-sort="15758">
 <a href="../../posts/Deep Reinforcement Learning/09.Offline-RL/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/Deep Reinforcement Learning/09.Offline-RL/index.html -->
@@ -273,7 +793,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="9" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797230531109" data-listing-reading-time-sort="47" data-listing-word-count-sort="9255">
+<div class="g-col-1" data-index="9" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797234011384" data-listing-reading-time-sort="47" data-listing-word-count-sort="9255">
 <a href="../../posts/Deep Reinforcement Learning/10.Model-Based-RL/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/Deep Reinforcement Learning/10.Model-Based-RL/index.html -->
@@ -287,7 +807,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="10" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797230531133" data-listing-reading-time-sort="65" data-listing-word-count-sort="12806">
+<div class="g-col-1" data-index="10" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797234011406" data-listing-reading-time-sort="65" data-listing-word-count-sort="12806">
 <a href="../../posts/Deep Reinforcement Learning/11.Advanced-Model-Based-RL-Algorithms/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/Deep Reinforcement Learning/11.Advanced-Model-Based-RL-Algorithms/index.html -->
@@ -301,7 +821,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="11" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797230531156" data-listing-reading-time-sort="62" data-listing-word-count-sort="12210">
+<div class="g-col-1" data-index="11" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797234011429" data-listing-reading-time-sort="62" data-listing-word-count-sort="12210">
 <a href="../../posts/Deep Reinforcement Learning/12.AlphaGo/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/Deep Reinforcement Learning/12.AlphaGo/index.html -->
@@ -315,7 +835,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="12" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797230531178" data-listing-reading-time-sort="66" data-listing-word-count-sort="13159">
+<div class="g-col-1" data-index="12" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797234011452" data-listing-reading-time-sort="66" data-listing-word-count-sort="13159">
 <a href="../../posts/Deep Reinforcement Learning/13.Reward-Learning-1/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/Deep Reinforcement Learning/13.Reward-Learning-1/index.html -->
@@ -329,7 +849,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="13" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797230531207" data-listing-reading-time-sort="72" data-listing-word-count-sort="14394">
+<div class="g-col-1" data-index="13" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797234011479" data-listing-reading-time-sort="72" data-listing-word-count-sort="14394">
 <a href="../../posts/Deep Reinforcement Learning/14.Reward-Learning-2/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/Deep Reinforcement Learning/14.Reward-Learning-2/index.html -->
@@ -343,7 +863,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="14" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797230531238" data-listing-reading-time-sort="69" data-listing-word-count-sort="13620">
+<div class="g-col-1" data-index="14" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797234011511" data-listing-reading-time-sort="69" data-listing-word-count-sort="13620">
 <a href="../../posts/Deep Reinforcement Learning/15.Skill-Discovery/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/Deep Reinforcement Learning/15.Skill-Discovery/index.html -->
@@ -357,7 +877,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="15" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797230531248" data-listing-reading-time-sort="39" data-listing-word-count-sort="7668">
+<div class="g-col-1" data-index="15" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797234011521" data-listing-reading-time-sort="39" data-listing-word-count-sort="7668">
 <a href="../../posts/Deep Reinforcement Learning/16.Hierarchical-RL-1/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/Deep Reinforcement Learning/16.Hierarchical-RL-1/index.html -->
@@ -371,7 +891,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="16" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797230531274" data-listing-reading-time-sort="53" data-listing-word-count-sort="10473">
+<div class="g-col-1" data-index="16" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797234011547" data-listing-reading-time-sort="53" data-listing-word-count-sort="10473">
 <a href="../../posts/Deep Reinforcement Learning/17.Hierarchical-RL-2/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/Deep Reinforcement Learning/17.Hierarchical-RL-2/index.html -->
@@ -385,7 +905,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="17" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797230531288" data-listing-reading-time-sort="44" data-listing-word-count-sort="8653">
+<div class="g-col-1" data-index="17" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797234011560" data-listing-reading-time-sort="44" data-listing-word-count-sort="8653">
 <a href="../../posts/Deep Reinforcement Learning/18.Sim2Real-Transfer/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/Deep Reinforcement Learning/18.Sim2Real-Transfer/index.html -->
@@ -399,7 +919,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="18" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797230531322" data-listing-reading-time-sort="58" data-listing-word-count-sort="11556">
+<div class="g-col-1" data-index="18" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797234011594" data-listing-reading-time-sort="58" data-listing-word-count-sort="11556">
 <a href="../../posts/Deep Reinforcement Learning/19.Sim2Real-Transfer-2/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/Deep Reinforcement Learning/19.Sim2Real-Transfer-2/index.html -->
@@ -413,7 +933,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="19" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797230531367" data-listing-reading-time-sort="68" data-listing-word-count-sort="13500">
+<div class="g-col-1" data-index="19" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797234011631" data-listing-reading-time-sort="68" data-listing-word-count-sort="13500">
 <a href="../../posts/Deep Reinforcement Learning/20.Humanoid-Robot-Control-with-RL/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/Deep Reinforcement Learning/20.Humanoid-Robot-Control-with-RL/index.html -->
@@ -427,7 +947,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="20" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797230531398" data-listing-reading-time-sort="65" data-listing-word-count-sort="12867">
+<div class="g-col-1" data-index="20" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797234011662" data-listing-reading-time-sort="65" data-listing-word-count-sort="12867">
 <a href="../../posts/Deep Reinforcement Learning/21.Generative-Models-for-RL/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/Deep Reinforcement Learning/21.Generative-Models-for-RL/index.html -->
@@ -441,7 +961,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="21" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797230531404" data-listing-reading-time-sort="33" data-listing-word-count-sort="6583">
+<div class="g-col-1" data-index="21" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797234011667" data-listing-reading-time-sort="33" data-listing-word-count-sort="6583">
 <a href="../../posts/Deep Reinforcement Learning/22.Representation-Learning-for-RL/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/Deep Reinforcement Learning/22.Representation-Learning-for-RL/index.html -->
@@ -455,7 +975,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="22" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797230531422" data-listing-reading-time-sort="41" data-listing-word-count-sort="8198">
+<div class="g-col-1" data-index="22" data-categories="RGVlcCUyMFJlaW5mb3JjZW1lbnQlMjBMZWFybmluZw==" data-listing-file-modified-sort="1797234011683" data-listing-reading-time-sort="41" data-listing-word-count-sort="8198">
 <a href="../../posts/Deep Reinforcement Learning/23.Frontier-Models-for-Robot-Control/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/Deep Reinforcement Learning/23.Frontier-Models-for-Robot-Control/index.html -->
@@ -473,7 +993,7 @@
 <div class="listing-no-matching d-none">No matching items</div>
 </div> ]]></description>
   <guid>https://shsha0110.github.io/posts/Deep Reinforcement Learning/</guid>
-  <pubDate>Mon, 14 Dec 2026 06:48:03 GMT</pubDate>
+  <pubDate>Mon, 14 Dec 2026 07:45:51 GMT</pubDate>
 </item>
 <item>
   <title>System Programming</title>
@@ -495,7 +1015,7 @@
     </div>
 </div>
 <div class="list grid quarto-listing-cols-3">
-<div class="g-col-1" data-index="0" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797230531427" data-listing-reading-time-sort="40" data-listing-word-count-sort="7893">
+<div class="g-col-1" data-index="0" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797234011687" data-listing-reading-time-sort="40" data-listing-word-count-sort="7893">
 <a href="../../posts/System Programming/01.C-Programming-Examples/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/System Programming/01.C-Programming-Examples/index.html -->
@@ -509,7 +1029,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="1" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797230531429" data-listing-reading-time-sort="31" data-listing-word-count-sort="6167">
+<div class="g-col-1" data-index="1" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797234011689" data-listing-reading-time-sort="31" data-listing-word-count-sort="6167">
 <a href="../../posts/System Programming/02.C-Pointers/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/System Programming/02.C-Pointers/index.html -->
@@ -523,7 +1043,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="2" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797230531435" data-listing-reading-time-sort="33" data-listing-word-count-sort="6587">
+<div class="g-col-1" data-index="2" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797234011695" data-listing-reading-time-sort="33" data-listing-word-count-sort="6587">
 <a href="../../posts/System Programming/03.Unix-Filesystem-Concepts/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/System Programming/03.Unix-Filesystem-Concepts/index.html -->
@@ -537,7 +1057,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="3" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797230531437" data-listing-reading-time-sort="33" data-listing-word-count-sort="6459">
+<div class="g-col-1" data-index="3" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797234011697" data-listing-reading-time-sort="33" data-listing-word-count-sort="6459">
 <a href="../../posts/System Programming/04.Direct-and-Buffered-IO/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/System Programming/04.Direct-and-Buffered-IO/index.html -->
@@ -551,7 +1071,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="4" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797230531438" data-listing-reading-time-sort="33" data-listing-word-count-sort="6421">
+<div class="g-col-1" data-index="4" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797234011699" data-listing-reading-time-sort="33" data-listing-word-count-sort="6421">
 <a href="../../posts/System Programming/05.Files-and-Directories/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/System Programming/05.Files-and-Directories/index.html -->
@@ -565,7 +1085,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="5" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797230531443" data-listing-reading-time-sort="37" data-listing-word-count-sort="7248">
+<div class="g-col-1" data-index="5" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797234011703" data-listing-reading-time-sort="37" data-listing-word-count-sort="7248">
 <a href="../../posts/System Programming/06.Variable-and-Memory-Recap/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/System Programming/06.Variable-and-Memory-Recap/index.html -->
@@ -579,7 +1099,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="6" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797230531450" data-listing-reading-time-sort="42" data-listing-word-count-sort="8354">
+<div class="g-col-1" data-index="6" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797234011709" data-listing-reading-time-sort="42" data-listing-word-count-sort="8354">
 <a href="../../posts/System Programming/07.Virtual-Memory-Recap/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/System Programming/07.Virtual-Memory-Recap/index.html -->
@@ -593,7 +1113,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="7" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797230531454" data-listing-reading-time-sort="34" data-listing-word-count-sort="6789">
+<div class="g-col-1" data-index="7" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797234011713" data-listing-reading-time-sort="34" data-listing-word-count-sort="6789">
 <a href="../../posts/System Programming/08.Dynamic-Memory-Allocation-I/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/System Programming/08.Dynamic-Memory-Allocation-I/index.html -->
@@ -607,7 +1127,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="8" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797230531457" data-listing-reading-time-sort="48" data-listing-word-count-sort="9597">
+<div class="g-col-1" data-index="8" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797234011716" data-listing-reading-time-sort="48" data-listing-word-count-sort="9597">
 <a href="../../posts/System Programming/09.Dynamic-Memory-Allocation-II/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/System Programming/09.Dynamic-Memory-Allocation-II/index.html -->
@@ -621,7 +1141,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="9" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797230531460" data-listing-reading-time-sort="37" data-listing-word-count-sort="7363">
+<div class="g-col-1" data-index="9" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797234011719" data-listing-reading-time-sort="37" data-listing-word-count-sort="7363">
 <a href="../../posts/System Programming/10.Life-Cycle-of-a-Program/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/System Programming/10.Life-Cycle-of-a-Program/index.html -->
@@ -635,7 +1155,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="10" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797230531463" data-listing-reading-time-sort="56" data-listing-word-count-sort="11154">
+<div class="g-col-1" data-index="10" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797234011722" data-listing-reading-time-sort="56" data-listing-word-count-sort="11154">
 <a href="../../posts/System Programming/11.Linking-and-Loading/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/System Programming/11.Linking-and-Loading/index.html -->
@@ -649,7 +1169,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="11" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797230531466" data-listing-reading-time-sort="43" data-listing-word-count-sort="8513">
+<div class="g-col-1" data-index="11" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797234011725" data-listing-reading-time-sort="43" data-listing-word-count-sort="8513">
 <a href="../../posts/System Programming/12.Libraries/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/System Programming/12.Libraries/index.html -->
@@ -663,7 +1183,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="12" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797230531471" data-listing-reading-time-sort="55" data-listing-word-count-sort="10916">
+<div class="g-col-1" data-index="12" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797234011731" data-listing-reading-time-sort="55" data-listing-word-count-sort="10916">
 <a href="../../posts/System Programming/13.Processes/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/System Programming/13.Processes/index.html -->
@@ -677,7 +1197,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="13" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797230531473" data-listing-reading-time-sort="49" data-listing-word-count-sort="9720">
+<div class="g-col-1" data-index="13" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797234011732" data-listing-reading-time-sort="49" data-listing-word-count-sort="9720">
 <a href="../../posts/System Programming/14.Exceptional-Control-Flow-I/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/System Programming/14.Exceptional-Control-Flow-I/index.html -->
@@ -691,7 +1211,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="14" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797230531475" data-listing-reading-time-sort="57" data-listing-word-count-sort="11270">
+<div class="g-col-1" data-index="14" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797234011734" data-listing-reading-time-sort="57" data-listing-word-count-sort="11270">
 <a href="../../posts/System Programming/15.Exceptional-Control-Flow-II/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/System Programming/15.Exceptional-Control-Flow-II/index.html -->
@@ -705,7 +1225,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="15" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797230531480" data-listing-reading-time-sort="48" data-listing-word-count-sort="9420">
+<div class="g-col-1" data-index="15" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797234011739" data-listing-reading-time-sort="48" data-listing-word-count-sort="9420">
 <a href="../../posts/System Programming/16.Concepts-and-API/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/System Programming/16.Concepts-and-API/index.html -->
@@ -719,7 +1239,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="16" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797230531483" data-listing-reading-time-sort="54" data-listing-word-count-sort="10669">
+<div class="g-col-1" data-index="16" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797234011741" data-listing-reading-time-sort="54" data-listing-word-count-sort="10669">
 <a href="../../posts/System Programming/17.Programmers-View/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/System Programming/17.Programmers-View/index.html -->
@@ -733,7 +1253,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="17" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797230531490" data-listing-reading-time-sort="48" data-listing-word-count-sort="9517">
+<div class="g-col-1" data-index="17" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797234011749" data-listing-reading-time-sort="48" data-listing-word-count-sort="9517">
 <a href="../../posts/System Programming/18.Webservices/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/System Programming/18.Webservices/index.html -->
@@ -747,7 +1267,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="18" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797230531497" data-listing-reading-time-sort="50" data-listing-word-count-sort="9859">
+<div class="g-col-1" data-index="18" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797234011756" data-listing-reading-time-sort="50" data-listing-word-count-sort="9859">
 <a href="../../posts/System Programming/19.Concurrency/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/System Programming/19.Concurrency/index.html -->
@@ -761,7 +1281,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="19" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797230531500" data-listing-reading-time-sort="48" data-listing-word-count-sort="9577">
+<div class="g-col-1" data-index="19" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797234011759" data-listing-reading-time-sort="48" data-listing-word-count-sort="9577">
 <a href="../../posts/System Programming/20.Threads/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/System Programming/20.Threads/index.html -->
@@ -775,7 +1295,7 @@
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="20" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797230531504" data-listing-reading-time-sort="70" data-listing-word-count-sort="13879">
+<div class="g-col-1" data-index="20" data-categories="U3lzdGVtJTIwUHJvZ3JhbW1pbmc=" data-listing-file-modified-sort="1797234011763" data-listing-reading-time-sort="70" data-listing-word-count-sort="13879">
 <a href="../../posts/System Programming/21.Races-and-Synchronization/index.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <!-- img(9CEB782EFEE6)[progressive=false, height=150px]:listing:posts/System Programming/21.Races-and-Synchronization/index.html -->
@@ -793,7 +1313,7 @@
 <div class="listing-no-matching d-none">No matching items</div>
 </div> ]]></description>
   <guid>https://shsha0110.github.io/posts/System Programming/</guid>
-  <pubDate>Mon, 14 Dec 2026 06:48:03 GMT</pubDate>
+  <pubDate>Mon, 14 Dec 2026 07:45:51 GMT</pubDate>
 </item>
 </channel>
 </rss>

@@ -1,0 +1,260 @@
+```{=html}
+<!-- 디렉토리 지도 (house style §B-2). 첫 페이지와 중간 디렉토리 페이지(Archives · Causality · Books)가
+     include 단축코드로 넣는다. 데이터: mindmap.json(_mindmap.py가 렌더 후 만든다). 그 페이지의 디렉토리를 뿌리로 그린다.
+     하위가 디렉토리인 노드는 눌러서 옆으로 펼치고, 포스트를 담은 노드(→)는 누르면 그 카드 페이지로 간다. -->
+<style>.quarto-listing { display: none !important; }</style>
+<div id="mm-block">
+  <div id="mm-toolbar">
+    <span class="mm-spacer"></span>
+    <button type="button" id="mm-expand">Expand all</button>
+    <button type="button" id="mm-collapse">Collapse</button>
+    <button type="button" id="mm-fit">Fit</button>
+  </div>
+  <div id="mm-wrap">
+    <svg id="mm" role="img" aria-label="Map of sections"></svg>
+    <div id="mm-tip" hidden></div>
+  </div>
+  <p class="mm-help">Click a section to open it · → opens its posts · drag to pan · pinch or Ctrl/⌘ + scroll to zoom · ★ = starred</p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<script>
+(function () {
+  var svg = d3.select("#mm"), wrap = document.getElementById("mm-wrap"), tip = document.getElementById("mm-tip");
+  var g = svg.append("g"), gLink = g.append("g").attr("class", "mm-links"), gNode = g.append("g").attr("class", "mm-nodes");
+  var DX = 30, GAP = 56, dur = 350;
+  // 최상위 섹션마다 색을 하나씩: 그 아래 노드와 선은 모두 같은 색
+  var PALETTE = ["#7048e8", "#2780e3", "#2b8a3e", "#e8590c", "#c2255c", "#0c8599", "#5c940d"];
+  var radial = false; // 방사형 보기는 2026-12-14에 뺐다(디렉토리 21개가 한쪽으로 쏠려 선이 엉킨다). 배치 코드는 남겨 둔다
+  var root, uid = 0, stars = [], touched = false;
+  var offsetMeta = document.querySelector('meta[name="quarto:offset"]');
+  var BASE = offsetMeta ? offsetMeta.getAttribute("content") : "./";
+  // 이 페이지의 디렉토리 키: "posts/Causality/" (첫 페이지는 "")
+  var HERE = (function () {
+    var p = decodeURIComponent(location.pathname), i = p.indexOf("/posts/");
+    return i >= 0 ? p.slice(i + 1).replace(/index\.html$/, "") : "";
+  })();
+
+  var ctx = document.createElement("canvas").getContext("2d");
+  var FONT = getComputedStyle(document.body).fontFamily;
+  function label(t) { var n = radial ? 30 : 60; return t.length > n ? t.slice(0, n - 1) + "…" : t; }
+  function textOf(d) { return (stars.indexOf(d.data.k) >= 0 ? "★ " : "") + label(d.data.t) + (d.data.g ? "  →" : ""); }
+  function widthOf(d) { ctx.font = (d.depth === 0 ? "700 15px " : "600 14px ") + FONT; return ctx.measureText(textOf(d)).width; }
+  function starred() { try { return JSON.parse(localStorage.getItem("starred-pages")) || []; } catch (e) { return []; } }
+  function href(k) { return BASE + k.split("/").map(encodeURIComponent).join("/"); }
+  function colorOf(d) {
+    var top = d; while (top.depth > 1 && top.parent) top = top.parent;
+    if (top.depth === 0) return "#495057";
+    var i = top.parent._children.indexOf(top);
+    return top.data.color || PALETTE[(top.colorIndex !== undefined ? top.colorIndex : i) % PALETTE.length];
+  }
+
+  var zoom = d3.zoom().scaleExtent([0.2, 3]).on("zoom", function (e) {
+    g.attr("transform", e.transform);
+    if (e.sourceEvent) { touched = true; saveSoon(); }
+  });
+  svg.call(zoom).on("dblclick.zoom", null).on("wheel.zoom", function (e) {
+    // 페이지 스크롤을 빼앗지 않도록 Ctrl/⌘ + 휠(또는 트랙패드 핀치)일 때만 확대한다
+    if (!(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    var t = d3.zoomTransform(svg.node()), p = d3.pointer(e), k = Math.max(0.2, Math.min(3, t.k * Math.pow(2, -e.deltaY * 0.01)));
+    svg.call(zoom.transform, d3.zoomIdentity.translate(p[0] - (p[0] - t.x) * k / t.k, p[1] - (p[1] - t.y) * k / t.k).scale(k));
+  });
+
+  fetch(BASE + "mindmap.json").then(function (r) { return r.json(); }).then(function (data) {
+    // 최상위 섹션의 색은 사이트 전체 기준으로 정해 두고(어느 페이지에서 봐도 같은 색), 이 페이지 디렉토리를 뿌리로 쓴다
+    (data.c || []).forEach(function (c, i) { c.color = PALETTE[i % PALETTE.length]; });
+    var sub = data;
+    (function find(n, top) {
+      if (n !== data && top === undefined) top = n.color;
+      if (top) n.color = top;
+      if (n.k === HERE) sub = n;
+      (n.c || []).forEach(function (c) { find(c, top); });
+    })(data);
+    root = d3.hierarchy(sub, function (d) { return d.c; });
+    root.each(function (d) { d.id = ++uid; d._children = d.children; });
+    var st = readHash();
+    stars = starred();
+    if (st.o) { openOnly(st.o); update(root, !st.z, 0); }
+    else { collapseDefault(); update(root, true, 0); }
+    if (st.z) svg.call(zoom.transform, d3.zoomIdentity.translate(st.z[0], st.z[1]).scale(st.z[2]));
+  });
+
+  function walk(d, f) { f(d); (d._children || []).forEach(function (c) { walk(c, f); }); } // 접힌 하위까지
+  function collapseDefault() { walk(root, function (d) { if (d._children) d.children = d.depth === 0 ? d._children : null; }); }
+  function setAll(open) { walk(root, function (d) { if (d._children) d.children = (open || d.depth === 0) ? d._children : null; }); }
+  function openOnly(ids) { walk(root, function (d) { if (d._children) d.children = (d.depth === 0 || ids.indexOf(d.id) >= 0) ? d._children : null; }); }
+
+  // ── 배치 ───────────────────────────────────────────────
+  // 가로 트리: 열 너비 = 그 열의 가장 긴 제목. 방사형: 고리 반지름을 같은 방식으로 정한다
+  function layout() {
+    stars = starred();
+    var nodes = root.descendants(), colW = [], off = [0];
+    nodes.forEach(function (d) { d.w = widthOf(d); colW[d.depth] = Math.max(colW[d.depth] || 0, d.w); });
+    if (radial) colW[0] = 40;
+    for (var i = 1; i <= colW.length; i++) off[i] = off[i - 1] + 12 + (colW[i - 1] || 0) + GAP;
+    if (radial) {
+      d3.tree().size([2 * Math.PI, 1]).separation(function (a, b) { return (a.parent === b.parent ? 1 : 2) / Math.max(a.depth, 1); })(root);
+      var leaves = nodes.filter(function (d) { return !d.children; }).length, need = leaves * DX / (2 * Math.PI);
+      nodes.forEach(function (d) {
+        d.a = d.x; d.r = d.depth === 0 ? 0 : Math.max(off[d.depth], d.depth === colW.length - 1 ? need : 0);
+        d.px = d.r * Math.sin(d.a); d.py = -d.r * Math.cos(d.a);
+      });
+    } else {
+      d3.tree().nodeSize([DX, 1])(root);
+      nodes.forEach(function (d) { d.px = off[d.depth]; d.py = d.x; d.a = Math.PI / 2; d.r = d.px; });
+    }
+    return nodes;
+  }
+  function labelEnd(d) { var L = d.depth === 0 && radial ? 0 : 14 + d.w; return [d.px + L * Math.sin(d.a), d.py - L * Math.cos(d.a)]; }
+  function flip(d) { return radial && d.depth > 0 && d.a > Math.PI; }
+  function centre(d) { return radial && d.depth === 0; }
+  function textTransform(d) {
+    if (!radial || d.depth === 0) return null;
+    var deg = d.a * 180 / Math.PI - 90;
+    return "rotate(" + (d.a > Math.PI ? deg + 180 : deg) + ")";
+  }
+
+  function toggle(d) {
+    hideTip();
+    if (d.data.g) { location.href = href(d.data.k); return; }
+    if (!d._children || d.depth === 0) return;
+    d.children = d.children ? null : d._children;
+    touched = true; update(d); if (d.children) reveal(d);
+  }
+
+  function update(source, fit, ms) {
+    var D = ms === undefined ? dur : ms;
+    var nodes = layout(), links = root.links();
+    var t = d3.transition("layout").duration(D);
+    var sx = source.px0 !== undefined ? source.px0 : 0, sy = source.py0 !== undefined ? source.py0 : 0;
+
+    var node = gNode.selectAll("g.mm-node").data(nodes, function (d) { return d.id; });
+    var enter = node.enter().append("g").attr("class", "mm-node")
+      .attr("transform", "translate(" + sx + "," + sy + ")").attr("opacity", 0)
+      .attr("tabindex", function (d) { return d.depth === 0 ? null : 0; })
+      .attr("role", function (d) { return d.depth === 0 ? null : d.data.g ? "link" : "button"; })
+      .on("click", function (e, d) { toggle(d); })
+      .on("keydown", function (e, d) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(d); } })
+      .on("mouseenter", showTip).on("mousemove", moveTip).on("mouseleave", hideTip);
+    enter.append("circle").attr("r", function (d) { return d.depth === 0 ? 7 : 6; });
+    enter.append("text").attr("dy", "0.34em");
+
+    var all = enter.merge(node);
+    all.style("--c", colorOf)
+      .attr("aria-label", function (d) { return d.data.t + (d.data.g ? " — open posts" : d.children ? " — collapse" : " — expand"); })
+      .classed("is-root", function (d) { return d.depth === 0; })
+      .classed("is-go", function (d) { return !!d.data.g; })
+      .classed("is-open", function (d) { return !!d.children; })
+      .classed("is-star", function (d) { return stars.indexOf(d.data.k) >= 0; });
+    all.select("text").text(textOf)
+      .attr("x", function (d) { return centre(d) ? 0 : flip(d) ? -11 : 11; })
+      .attr("y", function (d) { return centre(d) ? 22 : 0; })
+      .attr("text-anchor", function (d) { return centre(d) ? "middle" : flip(d) ? "end" : "start"; })
+      .attr("transform", textTransform);
+    all.transition(t).attr("opacity", 1).attr("transform", function (d) { return "translate(" + d.px + "," + d.py + ")"; });
+    node.exit().transition(t).remove().attr("opacity", 0).attr("transform", "translate(" + source.px + "," + source.py + ")");
+
+    var radialLink = d3.linkRadial().angle(function (d) { return d.a; }).radius(function (d) { return d.r; });
+    function curve(s, e) { return d3.linkHorizontal()({ source: s, target: e }); }
+    function path(l) { // 가로 트리: 부모 제목 끝 → 자식 원. 방사형: 부모 원 → 자식 원
+      if (radial) return radialLink({ source: { a: l.source.a, r: l.source.r }, target: { a: l.target.a, r: Math.max(0, l.target.r - 7) } });
+      return curve(labelEnd(l.source), [l.target.px - 7, l.target.py]);
+    }
+    var link = gLink.selectAll("path").data(links, function (d) { return d.target.id; });
+    link.enter().append("path").attr("d", function () { var o = [sx, sy]; return curve(o, o); })
+      .merge(link).style("stroke", function (l) { return colorOf(l.target); })
+      .transition(t).attr("d", path);
+    link.exit().transition(t).remove().attr("d", function () { var o = [source.px, source.py]; return curve(o, o); });
+
+    root.eachBefore(function (d) { d.px0 = d.px; d.py0 = d.py; });
+    if (fit) fitView(D);
+    saveSoon();
+  }
+
+  // ── 보기 맞추기 ────────────────────────────────────────
+  function bounds(list) {
+    var b = [Infinity, -Infinity, Infinity, -Infinity];
+    list.forEach(function (d) {
+      var e = labelEnd(d);
+      b[0] = Math.min(b[0], d.px - 10, e[0] - 4); b[1] = Math.max(b[1], d.px + 10, e[0] + 4);
+      b[2] = Math.min(b[2], d.py - 14, e[1] - 12, centre(d) ? d.py : Infinity); b[3] = Math.max(b[3], d.py + 14, e[1] + 12, centre(d) ? d.py + 30 : -Infinity);
+      if (centre(d)) { b[0] = Math.min(b[0], d.px - d.w / 2); b[1] = Math.max(b[1], d.px + d.w / 2); }
+    });
+    return b;
+  }
+  function fitView(ms) {
+    var b = bounds(root.descendants()), w = wrap.clientWidth, h = wrap.clientHeight;
+    var s = Math.max(0.2, Math.min(1.15, 0.9 * Math.min(w / (b[1] - b[0]), h / (b[3] - b[2]))));
+    var tf = d3.zoomIdentity.translate(w / 2 - s * (b[0] + b[1]) / 2, h / 2 - s * (b[2] + b[3]) / 2).scale(s);
+    if (ms === 0) svg.call(zoom.transform, tf); else svg.transition("zoom").duration(dur).call(zoom.transform, tf);
+  }
+  // 방금 펼친 섹션과 그 하위가 화면 밖이면 그만큼 옮긴다(필요하면 축소, 확대는 하지 않는다)
+  function reveal(d) {
+    var b = bounds(d.descendants()), w = wrap.clientWidth, h = wrap.clientHeight, cur = d3.zoomTransform(svg.node()), pad = 24;
+    var k = Math.min(cur.k, (w - 2 * pad) / (b[1] - b[0]), (h - 2 * pad) / (b[3] - b[2]));
+    var tx = cur.x * k / cur.k, ty = cur.y * k / cur.k;
+    if (k !== cur.k) { tx = w / 2 - k * (b[0] + b[1]) / 2; ty = h / 2 - k * (b[2] + b[3]) / 2; }
+    else {
+      if (tx + k * b[1] > w - pad) tx = w - pad - k * b[1];
+      if (tx + k * b[0] < pad) tx = pad - k * b[0];
+      if (ty + k * b[3] > h - pad) ty = h - pad - k * b[3];
+      if (ty + k * b[2] < pad) ty = pad - k * b[2];
+    }
+    if (tx === cur.x && ty === cur.y && k === cur.k) return;
+    svg.transition("zoom").duration(dur).call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(k));
+  }
+
+  // ── 미리보기 ───────────────────────────────────────────
+  function esc(s) { return String(s || "").replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function showTip(e, d) {
+    if (d.depth === 0) return;
+    var x = d.data, path = [];
+    for (var p = d.parent; p && p.depth > 0; p = p.parent) path.unshift(p.data.t);
+    tip.innerHTML = '<div class="mm-tip-body">' +
+      (path.length ? '<div class="mm-tip-path">' + esc(path.join(" › ")) + "</div>" : "") +
+      '<div class="mm-tip-title">' + (stars.indexOf(x.k) >= 0 ? "★ " : "") + esc(x.t) + "</div>" +
+      (x.s ? '<div class="mm-tip-sub">' + esc(x.s) + "</div>" : "") +
+      '<div class="mm-tip-meta">' + x.n + (x.n === 1 ? " post" : " posts") + (x.g ? " · click to open" : d.children ? " · click to close" : " · click to expand") + "</div></div>";
+    tip.style.setProperty("--c", colorOf(d));
+    tip.hidden = false; moveTip(e);
+  }
+  function moveTip(e) {
+    var r = wrap.getBoundingClientRect(), x = e.clientX - r.left + 16, y = e.clientY - r.top + 16;
+    var tw = tip.offsetWidth, th = tip.offsetHeight;
+    if (x + tw > r.width - 8) x = e.clientX - r.left - tw - 16;
+    if (y + th > r.height - 8) y = Math.max(8, r.height - th - 8);
+    tip.style.left = Math.max(8, x) + "px"; tip.style.top = y + "px";
+  }
+  function hideTip() { tip.hidden = true; }
+  svg.on("mousedown.tip", hideTip);
+
+  // ── 버튼 ───────────────────────────────────────────────
+  document.getElementById("mm-expand").addEventListener("click", function () { touched = true; setAll(true); update(root, true); });
+  document.getElementById("mm-collapse").addEventListener("click", function () { touched = true; collapseDefault(); update(root, true); });
+  document.getElementById("mm-fit").addEventListener("click", function () { touched = true; fitView(); });
+  window.addEventListener("storage", function (e) { if (e.key === "starred-pages" && root) update(root); });
+  window.addEventListener("resize", function () { if (root) fitView(0); });
+
+  // ── 주소에 보기 담기: #o=3.5&z=x,y,k (뒤로 가기로 돌아오면 같은 모습) ──
+  function readHash() {
+    var p = new URLSearchParams(location.hash.slice(1)), st = {};
+    st.v = p.get("v");
+    if (p.get("o") !== null) st.o = p.get("o").split(".").filter(Boolean).map(function (s) { return parseInt(s, 36); });
+    if (p.get("z")) { var z = p.get("z").split(",").map(Number); if (z.length === 3 && z.every(isFinite)) st.z = z; }
+    return st;
+  }
+  var saveTimer = null;
+  function saveSoon() { if (!touched) return; clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 300); }
+  function saveNow() {
+    if (!root) return;
+    var p = new URLSearchParams(), open = [];
+    walk(root, function (d) { if (d.depth > 0 && d.children) open.push(d.id.toString(36)); });
+    p.set("o", open.join("."));
+    var z = d3.zoomTransform(svg.node());
+    p.set("z", [Math.round(z.x), Math.round(z.y), z.k.toFixed(3)].join(","));
+    history.replaceState(null, "", "#" + p.toString().replace(/%2C/g, ","));
+  }
+})();
+</script>
+```

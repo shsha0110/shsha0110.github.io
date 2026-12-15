@@ -4381,8 +4381,8 @@ document.addEventListener("DOMContentLoaded", function () {
 </script>
 <script>
 // 별표 (house style §B-2). _quarto.yml의 include-after-body로 모든 페이지에 들어간다.
-// - 카드 페이지(과목 · 책 · 논문 목록 등): 카드마다 ☆ 버튼. 별표한 카드는 그 페이지 맨 위로 올라가고,
-//   나머지는 페이지 원래 순서(data-index)를 지킨다.
+// - 카드 페이지(과목 · 책 · 논문 목록 등): 카드마다 ☆ 버튼. 별표한 카드는 테두리 색만 바뀌고 자리는 그대로다
+//   (2026-12-15 사용자 요청: 별표 모음은 첫 페이지에 있으므로 카드 페이지에서는 순서를 바꾸지 않는다).
 // - 포스트 페이지: 제목 옆 ☆ 버튼.
 // - 첫 페이지: 별표한 디렉토리(칩)와 포스트(그림 카드)를 "전체" 위에 모아 보여 준다(#starred-home).
 // 별표는 이 브라우저의 localStorage에만 저장된다. 주소 목록(starred-pages)과, 첫 페이지에 그릴
@@ -4450,7 +4450,7 @@ document.addEventListener("DOMContentLoaded", function () {
     var on = isStarred(keyOf(el));
     el.classList.toggle("is-starred", on);
     var btn = el.querySelector(".star-btn");
-    if (btn) setBtn(btn, on, titleOf(el), home ? "Star — add to Pinned above" : "별표 — 이 페이지 맨 위에 고정");
+    if (btn) setBtn(btn, on, titleOf(el), home ? "Star — add to Pinned above" : "별표 — 첫 페이지 Pinned에 추가");
   }
   function cmp(a, b) {
     var sa = a.classList.contains("is-starred"), sb = b.classList.contains("is-starred");
@@ -4460,7 +4460,7 @@ document.addEventListener("DOMContentLoaded", function () {
   function order() {
     Array.prototype.forEach.call(containers(), function (c) {
       itemsOf(c).forEach(paint);
-      if (home) return; // 첫 페이지의 "전체"는 순서를 바꾸지 않는다(별표는 위쪽 모음에 따로 나온다)
+      return; // 순서는 어느 페이지에서도 바꾸지 않는다(별표는 첫 페이지 Pinned 모음에 따로 나온다). 아래는 예전 정렬 코드
       var lists = window["quarto-listings"] || {};
       var list = c.id && lists[c.id];
       if (list && list.items) {
@@ -4546,12 +4546,25 @@ document.addEventListener("DOMContentLoaded", function () {
         (it.crumbs.length ? '<span class="star-where">' + esc(it.crumbs.join(" › ")) + " › </span>" : "") +
         "<strong>" + esc(it.title) + "</strong></a>" + unstar(it) + "</span>";
     }).join("");
-    home.querySelector("#starred-posts .star-post-grid").innerHTML = posts.map(function (it) {
-      return '<div class="star-post"><a href="' + esc(hrefOf(it.k)) + '">' +
-        '<div class="star-post-img">' + (it.img ? '<img loading="lazy" src="' + esc(it.img) + '" alt="">' : "") + "</div>" +
-        '<div class="star-post-body">' + (it.crumbs.length ? '<span class="star-where">' + esc(it.crumbs.join(" › ")) + "</span>" : "") +
-        '<span class="star-post-title">' + esc(it.title) + "</span></div></a>" + unstar(it) + "</div>";
-    }).join("");
+    // 별표한 포스트는 경로(디렉토리)별로 묶는다: 경로는 이름순, 묶음 안은 디렉토리 이름(=강의 · 장 번호) 순
+    var groups = {};
+    posts.forEach(function (it) {
+      var dir = it.k.replace(/[^/]+\/$/, ""), g = groups[dir] || (groups[dir] = { dir: dir, path: it.crumbs.join(" › "), items: [] });
+      g.items.push(it);
+    });
+    var byNum = function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); };
+    home.querySelector("#starred-posts .star-post-groups").innerHTML = Object.keys(groups).map(function (k) { return groups[k]; })
+      .sort(function (a, b) { return byNum(a.path || a.dir, b.path || b.dir); })
+      .map(function (g) {
+        g.items.sort(function (a, b) { return byNum(a.k, b.k); });
+        return '<div class="star-post-group"><a class="star-group-path" href="' + esc(hrefOf(g.dir)) + '">' + esc(g.path || g.dir) +
+          '</a><span class="star-group-count">' + g.items.length + '</span><div class="star-post-grid">' +
+          g.items.map(function (it) {
+            return '<div class="star-post"><a href="' + esc(hrefOf(it.k)) + '">' +
+              '<div class="star-post-img">' + (it.img ? '<img loading="lazy" src="' + esc(it.img) + '" alt="">' : "") + "</div>" +
+              '<div class="star-post-body"><span class="star-post-title">' + esc(it.title) + "</span></div></a>" + unstar(it) + "</div>";
+          }).join("") + "</div></div>";
+      }).join("");
     home.querySelector("#starred-dirs").hidden = !dirs.length;
     home.querySelector("#starred-posts").hidden = !posts.length;
     home.hidden = !keys.length;

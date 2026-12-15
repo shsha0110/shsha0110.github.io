@@ -2321,7 +2321,7 @@ window.Quarto = {
 <!-- margin-sidebar -->
     <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
         <nav id="TOC" role="doc-toc" class="toc-active">
-    <h2 id="toc-title">On this page</h2>
+    <h2 id="toc-title">Contents</h2>
    
   <ul>
   <li><a href="#한-줄-요약-tldr" id="toc-한-줄-요약-tldr" class="nav-link active" data-scroll-target="#한-줄-요약-tldr">한 줄 요약 (TL;DR)</a></li>
@@ -3777,8 +3777,127 @@ document.addEventListener("DOMContentLoaded", function () {
     link.querySelector(".nav-page-text").textContent = text;
     box.innerHTML = ""; box.appendChild(link);
   }
-  fill("nav-page-previous", i > 0 ? siblings[i - 1] : null, true);
-  fill("nav-page-next", i >= 0 && i < siblings.length - 1 ? siblings[i + 1] : null, false);
+  var prev = i > 0 ? siblings[i - 1] : null, next = i >= 0 && i < siblings.length - 1 ? siblings[i + 1] : null;
+  fill("nav-page-previous", prev, true);
+  fill("nav-page-next", next, false);
+  if (i < 0) return;
+
+  // 아래로 스크롤하면 화면 아래에 이전/다음 막대가 나오고, 스크롤을 멈추고 HIDE_MS가 지나면 사라진다
+  // (마우스를 올려 두면 남는다). 위로 스크롤하거나, 맨 위 근처이거나, 본문 끝의 이전/다음 링크가 보이면
+  // 바로 숨는다. 가운데는 디렉토리 이름과 몇 번째인지.
+  var sec = li.parentElement.closest("li.sidebar-item-section");
+  var secText = sec && sec.querySelector(".menu-text");
+  var bar = document.createElement("nav");
+  bar.id = "post-bar"; bar.setAttribute("aria-label", "Previous and next post");
+  function side(a, before) {
+    if (!a) return '<span class="post-bar-side post-bar-' + (before ? "prev" : "next") + ' is-empty"></span>';
+    var t = a.querySelector(".menu-text").textContent.trim();
+    var el = document.createElement("a");
+    el.className = "post-bar-side post-bar-" + (before ? "prev" : "next");
+    el.href = a.href; el.title = t;
+    el.innerHTML = (before ? '<i class="bi bi-chevron-left"></i>' : "") + '<span class="post-bar-text"></span>' + (before ? "" : '<i class="bi bi-chevron-right"></i>');
+    el.querySelector(".post-bar-text").textContent = t;
+    return el.outerHTML;
+  }
+  var mid = '<span class="post-bar-mid"><span class="post-bar-dir"></span><span class="post-bar-pos">' + (i + 1) + " / " + siblings.length + "</span></span>";
+  bar.innerHTML = side(prev, true) + mid + side(next, false);
+  bar.querySelector(".post-bar-dir").textContent = secText ? secText.textContent.trim() : "";
+  document.body.appendChild(bar);
+  var lastY = window.scrollY, endVisible = false, hover = false, timer = null, HIDE_MS = 2000;
+  function hideLater() { clearTimeout(timer); if (!hover) timer = setTimeout(function () { bar.classList.remove("is-shown"); }, HIDE_MS); }
+  bar.addEventListener("mouseenter", function () { hover = true; clearTimeout(timer); });
+  bar.addEventListener("mouseleave", function () { hover = false; if (bar.classList.contains("is-shown")) hideLater(); });
+  bar.addEventListener("focusin", function () { hover = true; clearTimeout(timer); });
+  bar.addEventListener("focusout", function () { hover = false; hideLater(); });
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver(function (es) { endVisible = es[0].isIntersecting; tick(); }).observe(nav);
+  }
+  function tick() {
+    var y = window.scrollY, down = y > lastY + 2, up = y < lastY - 2;
+    if (y < 300 || endVisible || up) { clearTimeout(timer); bar.classList.remove("is-shown"); }
+    else if (down) { bar.classList.add("is-shown"); hideLater(); }
+    if (down || up) lastY = y;
+  }
+  window.addEventListener("scroll", tick, { passive: true });
+
+  // 막대의 이전/다음에 마우스를 올리면 그 포스트의 카드(그림 · 제목 · 요약 · 읽는 시간)가 막대 위에 뜬다.
+  // 자료는 지도와 같은 /mindmap-cards.json(_mindmap.py가 만든다)을 처음 올릴 때 한 번 받는다.
+  var cards = null, req = null, pop = document.createElement("div");
+  pop.id = "post-bar-card"; pop.hidden = true; document.body.appendChild(pop);
+  function esc(s) { return String(s || "").replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function keyOf(href) { return decodeURIComponent(new URL(href, location.href).pathname).replace(/^\//, "").replace(/index\.html$/, ""); }
+  function load() {
+    if (!req) req = fetch("/mindmap-cards.json").then(function (r) { return r.json(); }).then(function (j) { cards = j; }).catch(function () { cards = {}; });
+    return req;
+  }
+  function show(a) {
+    var c = cards[keyOf(a.href)] || {}, prev = a.classList.contains("post-bar-prev");
+    pop.innerHTML = (c.i ? '<img src="/' + esc(c.i.replace(/^\//, "")) + '" alt="">' : "") +
+      '<div class="pbc-body"><div class="pbc-kind">' + (prev ? "Previous" : "Next") + '</div>' +
+      '<div class="pbc-title">' + esc(a.title) + "</div>" +
+      (c.d ? '<div class="pbc-desc">' + esc(c.d) + "</div>" : "") +
+      (c.m ? '<div class="pbc-meta">' + c.m + " min read</div>" : "") + "</div>";
+    var r = a.getBoundingClientRect(), w = Math.min(320, window.innerWidth - 16);
+    pop.style.width = w + "px";
+    pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, prev ? r.left : r.right - w)) + "px";
+    pop.hidden = false;
+    pop.style.bottom = (window.innerHeight - bar.getBoundingClientRect().top + 8) + "px";
+  }
+  Array.prototype.forEach.call(bar.querySelectorAll("a.post-bar-side"), function (a) {
+    a.addEventListener("mouseenter", function () { if (cards) show(a); else load().then(function () { if (a.matches(":hover")) show(a); }); });
+    a.addEventListener("mouseleave", function () { pop.hidden = true; });
+  });
+  bar.addEventListener("transitionstart", function () { if (!bar.classList.contains("is-shown")) pop.hidden = true; });
+  window.addEventListener("scroll", function () { if (!hover) pop.hidden = true; }, { passive: true });
+});
+
+// 오른쪽 목차(Contents): 제목을 누르면 목차를 위아래로 접고 편다(toc-collapsed).
+// 옆의 » 버튼은 목차 열 전체를 오른쪽으로 접는다: 본문이 그 자리까지 넓어지고, 화면 오른쪽 끝의
+// Contents 탭을 누르면 다시 편다(toc-side-collapsed). 두 상태 모두 이 브라우저에 기억한다.
+document.addEventListener("DOMContentLoaded", function () {
+  var toc = document.getElementById("TOC"), title = document.getElementById("toc-title");
+  if (!toc || !title) return;
+  var list = toc.querySelector(":scope > ul");
+  if (!list) return;
+  var btn = document.createElement("button");
+  btn.type = "button"; btn.className = "toc-toggle";
+  btn.innerHTML = '<span class="toc-toggle-text"></span><i class="bi bi-chevron-down"></i>';
+  btn.querySelector(".toc-toggle-text").textContent = title.textContent;
+  title.textContent = ""; title.appendChild(btn);
+  function set(collapsed) {
+    toc.classList.toggle("toc-collapsed", collapsed);
+    btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    btn.title = collapsed ? "Show contents" : "Hide contents";
+  }
+  var saved = false;
+  try { saved = localStorage.getItem("toc-collapsed") === "1"; } catch (e) {}
+  set(saved);
+  btn.addEventListener("click", function () {
+    var c = !toc.classList.contains("toc-collapsed");
+    set(c);
+    try { localStorage.setItem("toc-collapsed", c ? "1" : "0"); } catch (e) {}
+  });
+
+  var side = document.createElement("button");
+  side.type = "button"; side.className = "toc-side"; side.title = "Hide sidebar (widen the post)";
+  side.setAttribute("aria-label", side.title);
+  side.innerHTML = '<i class="bi bi-chevron-bar-right"></i>';
+  title.appendChild(side);
+  var reopen = document.createElement("button");
+  reopen.type = "button"; reopen.id = "toc-reopen"; reopen.title = "Show contents";
+  reopen.innerHTML = '<i class="bi bi-chevron-bar-left"></i><span>Contents</span>';
+  document.body.appendChild(reopen);
+  function setSide(c) {
+    document.body.classList.toggle("toc-side-collapsed", c);
+    side.setAttribute("aria-expanded", c ? "false" : "true");
+    window.dispatchEvent(new Event("resize")); // 그림 · 표 · 지도 등 폭을 다시 재게 한다
+  }
+  var sideSaved = false;
+  try { sideSaved = localStorage.getItem("toc-side-collapsed") === "1"; } catch (e) {}
+  if (sideSaved) setSide(true);
+  function saveSide(c) { try { localStorage.setItem("toc-side-collapsed", c ? "1" : "0"); } catch (e) {} }
+  side.addEventListener("click", function () { setSide(true); saveSide(true); reopen.focus(); });
+  reopen.addEventListener("click", function () { setSide(false); saveSide(false); side.focus(); });
 });
 </script>
 <script>

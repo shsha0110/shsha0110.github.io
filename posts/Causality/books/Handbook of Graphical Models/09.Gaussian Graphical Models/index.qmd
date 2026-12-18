@@ -1,0 +1,1235 @@
+---
+title: "Chapter 09. Gaussian Graphical Models"
+description: "집중 행렬의 영 패턴으로 정의한 가우스 그래프 모형에서 최대가능도 추정을 볼록 최적화, 양의 정부호 행렬 완성, 볼록 기하의 세 관점으로 풀어 MLE의 존재 조건과 계산 알고리즘까지 다루는 Handbook of Graphical Models 9장을 정리합니다."
+author: "유성현"
+categories: [Causal Inference]
+format:
+  html:
+    toc: true
+    number-sections: false
+    code-fold: show
+    math: true
+order: 9
+---
+
+> 본 포스트는 **Marloes Maathuis** · **Mathias Drton** · **Steen Lauritzen** · **Martin Wainwright**가 엮은 *Handbook of Graphical Models* (CRC Press, 2018)의 Chapter 9 *Gaussian Graphical Models* (원서 219–240쪽)를 바탕으로, 원서의 절 순서를 따라 내용을 풀어 쓴 해설 노트입니다. 이 장은 매사추세츠 공과대학교(MIT)의 **Caroline Uhler**가 썼습니다. 문장 단위 번역이 아니라 각 절의 논지 · 정의 · 정리 · 예 · 그림을 빠짐없이 짚으면서 다시 정리한 것이며, 쪽 번호는 편집자들의 2018년 5월 원고판 PDF를, 절 · 정리 · 그림 · 식 번호는 원서를 따릅니다. 원서에 없는 유도와 예에는 "(이 포스트의 보충)", 표기나 읽는 법에 관한 설명에는 "(이 포스트의 안내)"를 붙였습니다.
+
+## 한 줄 요약 (TL;DR)
+
+> **"가우스 그래프 모형은 집중 행렬의 0의 위치를 그래프로 적은 모형이고, 그 최대가능도 추정은 엣지와 대각 성분을 표본값에 고정한 채 행렬식을 최대화하는 양의 정부호 행렬 완성 문제와 쌍대입니다."**
+>
+> 가우스 분포에서는 집중 행렬 $K = \Sigma^{-1}$의 비대각 성분이 0이라는 것과, 나머지 변수가 모두 주어졌을 때 해당하는 두 변수가 조건부 독립이라는 것이 동치입니다. 로그가능도는 $K$의 함수로 오목하고 그래프가 주는 제약은 $K$에 대해 선형이므로 추정은 볼록 최적화 문제가 됩니다. 쌍대 문제로 옮기면, MLE가 존재할 필요충분조건은 표본 공분산 행렬에서 엣지와 대각의 성분만 남긴 부분 지정 행렬을 양의 정부호 행렬로 완성할 수 있다는 것입니다. 이 관점에서 MLE가 확률 1로 존재하는 데 필요한 최소 관측 수를 아래로는 최대 클리크 크기로, 위로는 트리폭에 1을 더한 값으로 제한합니다. 현 그래프에서는 MLE가 존재하면 닫힌 형식으로 쓸 수 있고, 일반적으로는 좌표 하강 같은 반복 알고리즘으로 구합니다. 장 끝에서는 그래프 자체를 학습하는 방법과, 다른 선형 제약을 갖는 가우스 모형을 짧게 훑습니다.
+
+## 9.1 가우스 분포와 조건부 독립 (The Gaussian Distribution and Conditional Independence)
+
+원서가 9.1절 앞에 제목 없이 둔 도입부(원서 219–220쪽)부터 정리합니다. 이 장 전체에서 쓸 표기와 모형의 정의가 여기에 나옵니다.
+
+**왜 가우스 분포인가.** 8장의 이산 그래프 모형에 이어 연속 변수로 넘어갑니다. 가우스 가정은 모수 추정에 활용할 수 있는 풍부한 기하 구조를 주지만, 수학적 편의만이 이유는 아닙니다. 가우스 분포는 연속적인 현상을 모형화하는 데 흔히 쓰입니다.
+
+* **중심극한정리.** 독립인 기여가 많이 더해진 결과로 보이는 물리량은 흔히 근사적으로 가우스 분포를 따릅니다. 사람의 키가 그 예입니다. 키는 여러 유전 · 환경 요인의 독립적인 기여가 합쳐진 결과로 여겨지고, 근사적으로 정규분포를 따릅니다.
+* **최대 엔트로피.** 평균과 공분산이 정해진 실수값 분포 가운데 엔트로피가 가장 큰 것이 가우스 분포입니다. 그래서 가우스 가정은 1차 · 2차 적률 이외의 구조적 제약을 가장 적게 부과하는, 정보를 가장 적게 담은(least-informative) 선택입니다. 많은 물리계가 시간이 지나면서 엔트로피가 최대인 상태로 움직이는 경향이 있다는 점도 이유로 듭니다.
+
+**표기.**
+
+* $\mathbb{S}^p$는 실수 대칭 $p \times p$ 행렬의 벡터공간이고, **대각합 내적(trace inner product)** $\langle A, B \rangle := \mathrm{tr}(AB)$를 줍니다.
+* $\mathbb{S}^p_{\succeq 0}$은 양의 준정부호 행렬의 볼록뿔이고, 그 내부는 양의 정부호 행렬의 열린 뿔 $\mathbb{S}^p_{\succ 0}$입니다.
+
+**다변량 가우스 분포.** 확률벡터 $X \in \mathbb{R}^p$가 다음 밀도를 가지면 **평균(mean)** $\mu \in \mathbb{R}^p$와 **공분산 행렬(covariance matrix)** $\Sigma \in \mathbb{S}^p_{\succ 0}$을 모수로 갖는 **다변량 가우스 분포** $\mathcal{N}(\mu, \Sigma)$를 따른다고 합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+f_{\mu,\Sigma}(x) &= (2\pi)^{-p/2} (\det \Sigma)^{-1/2} \\
+&\quad \times \exp\Big\{ -\frac12 (x-\mu)^T \Sigma^{-1} (x-\mu) \Big\}, \quad x \in \mathbb{R}^p
+\end{aligned}
+$$
+
+:::
+
+공분산 행렬의 역행렬을 $K = \Sigma^{-1}$로 쓰고 **정밀도 행렬(precision matrix)** 또는 **집중 행렬(concentration matrix)**이라 부릅니다. $K$와 대각합 내적을 쓰면 밀도는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+f_{\mu,K}(x) = \exp\Big\{ &\mu^T K x - \Big\langle K, \frac12 x x^T \Big\rangle \\
+&- \frac{p}{2}\log(2\pi) + \frac12 \log\det(K) - \frac12 \mu^T K \mu \Big\}
+\end{aligned}
+$$
+
+:::
+
+* **두 식이 같은 이유(이 포스트의 보충).** $(x-\mu)^T K (x-\mu)$를 전개하면 $x^T K x - 2\mu^T K x$ $+\ \mu^T K \mu$이고, $x^T K x = \mathrm{tr}(K x x^T)$ $= \langle K, x x^T \rangle$입니다. 또 $\det \Sigma = (\det K)^{-1}$입니다.
+* 따라서 가우스 분포는 **지수족(exponential family)**입니다. 구성 요소는 다음과 같고, 지수족의 입문으로 원서는 Barndorff-Nielsen (1978)과 Brown (1986)을 듭니다.
+  * **정준 모수(canonical parameter)**: $(-\mu^T K, K)$
+  * **충분통계량(sufficient statistic)**: $(x, \frac12 x x^T)$
+  * **로그 분배함수(log-partition function)**, 다른 이름으로 **누율생성함수(cumulant generating function)**: $\frac{p}{2}\log(2\pi)$ $-\ \frac12\log\det(K)$ $+\ \frac12\mu^T K\mu$
+* (이 포스트의 안내) 정준 모수의 부호는 밀도를 $\exp\{-\langle \theta, t(x) \rangle - A(\theta)\}$ 꼴로 쓰는 관례를 따른 것입니다. 지수를 $+\langle \theta, t(x) \rangle$로 쓰는 교과서와는 부호가 반대입니다.
+
+**가우스 그래프 모형의 정의.** $G = (V, E)$가 노드 집합 $V = [p] = \{1, \ldots, p\}$와 엣지 집합 $E$를 갖는 무향 그래프라 하겠습니다. $X$가 다변량 가우스 분포 $\mathcal{N}(\mu, \Sigma)$를 따르면서 다음을 만족하면 **그래프 $G$에 대한 (무향) 가우스 그래프 모형을 만족한다**고 합니다.
+
+::: {.overflow-auto}
+
+$$
+\big( \Sigma^{-1} \big)_{i,j} = 0 \quad \text{for all } (i, j) \notin E
+$$
+
+:::
+
+* 제약은 9.2절의 $\mathcal{K}_G$ 정의처럼 $i \neq j$인 쌍에만 거는 것입니다. 양의 정부호 행렬의 대각 성분은 언제나 양수입니다.
+* $G$는 집중 행렬의 희소 패턴을 기술하므로 **집중 그래프(concentration graph)**라고도 합니다.
+* 아래 Corollary 9.1.2에서 보듯 $G$에 없는 엣지는 조건부 독립 관계에도 대응합니다. 따라서 희소한 그래프일수록 정준 모수가 적고 조건부 독립 관계가 많은 단순한 모형입니다.
+
+**이징 모형과의 관계.** 가우스 그래프 모형은 5.4.1절에서 다룬 이징 모형의 연속판입니다(이징 모형은 8장 로그선형 모형의 특수한 경우입니다).
+
+* 둘 다 이차(quadratic) 지수족이어서 노드 사이의 쌍별 상호작용만, 곧 그래프 $G$의 엣지 위의 상호작용만 모형화합니다.
+* 그래도 매우 유연합니다. 이진 자료나 연속 자료에서 만들 수 있는 쌍별 상관 구조는 무엇이든 담을 수 있습니다.
+
+**이 장이 다루는 문제.** 최대가능도(ML) 추정에는 두 문제가 있습니다.
+
+* **문제 1**: 그래프 구조가 주어졌을 때 엣지의 가중치, 곧 정준 모수를 추정합니다. 이 장의 중심이고 9.2–9.6절이 다룹니다.
+* **문제 2**: 그래프 구조를 학습합니다. 이 장에서는 9.7절만 다룹니다. 표본 수 $n$이 변수 수 $p$보다 작은 고차원 상황에서 특히 중요하며, 12장과 14장의 주제입니다.
+
+**장의 흐름.** 9.1절은 가우스 분포의 조건부 독립을, 9.2절은 가능도와 볼록 최적화 및 쌍대 문제를, 9.3절은 쌍대 문제와 양의 정부호 행렬 완성의 관계를, 9.4절은 볼록 기하의 그림을 다룹니다. 이 세 관점을 합쳐 9.5절에서 MLE의 존재를, 9.6절에서 계산 알고리즘을 얻습니다. 9.7절은 그래프($K$의 0의 위치)의 학습을, 9.8절은 집중 행렬이나 공분산 행렬에 다른 선형 제약을 둔 가우스 모형을 다룹니다.
+
+**가우스 분포의 기본 성질.** 여기서부터 9.1절의 본문입니다. 가우스 분포는 주변화와 조건화에 대해 닫혀 있습니다. 원서는 뒤에서 쓸 증명만 싣고, 전체 증명은 Anderson (2003)과 Eaton (1983) 등에 맡깁니다.
+
+::: {.callout-note}
+## Proposition 9.1.1 (주변화와 조건화)
+
+$X \in \mathbb{R}^p$가 $\mathcal{N}(\mu, \Sigma)$를 따르고, $a + b = p$인 두 성분 $X_A \in \mathbb{R}^a$와 $X_B \in \mathbb{R}^b$로 나뉜다고 하겠습니다. $\mu$와 $\Sigma$도 똑같이 나눕니다.
+
+::: {.overflow-auto}
+
+$$
+\mu = \begin{pmatrix} \mu_A \\ \mu_B \end{pmatrix}
+\quad \text{and} \quad
+\Sigma = \begin{pmatrix} \Sigma_{A,A} & \Sigma_{A,B} \\ \Sigma_{B,A} & \Sigma_{B,B} \end{pmatrix}
+$$
+
+:::
+
+여기서 예컨대 $\Sigma_{B,B} \in \mathbb{S}^b_{\succ 0}$입니다. 그러면 다음이 성립합니다.
+
+* **(a)** $X_A$의 주변분포는 $\mathcal{N}(\mu_A, \Sigma_{A,A})$입니다.
+* **(b)** $X_B = x_B$가 주어졌을 때 $X_A$의 조건부 분포는 $\mathcal{N}(\mu_{A \mid B}, \Sigma_{A \mid B})$이고, 모수는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\mu_{A \mid B} &= \mu_A + \Sigma_{A,B} \Sigma_{B,B}^{-1} (x_B - \mu_B) \\
+\Sigma_{A \mid B} &= \Sigma_{A,A} - \Sigma_{A,B} \Sigma_{B,B}^{-1} \Sigma_{B,A}
+\end{aligned}
+$$
+
+:::
+:::
+
+**증명.** 가우스 분포를 다룰 때 슈어 보수(Schur complement)가 얼마나 중요한지 보이려고 (b)만 증명합니다. $K$도 $\Sigma$와 똑같이 나누고 $x_B$를 고정하면, 조건부 밀도는 직접 계산으로 다음에 비례합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&f(x_A \mid x_B) \\
+&\propto \exp\Big\{ -\frac12 (x_A - \mu_A)^T K_{A,A} (x_A - \mu_A) \\
+&\qquad\quad - (x_A - \mu_A)^T K_{A,B} (x_B - \mu_B) \Big\} \\
+&\propto \exp\Big\{ -\frac12 \big( x_A - \mu_A + K_{A,A}^{-1} K_{A,B} (x_B - \mu_B) \big)^T K_{A,A} \\
+&\qquad\quad \times \big( x_A - \mu_A + K_{A,A}^{-1} K_{A,B} (x_B - \mu_B) \big) \Big\}
+\end{aligned}
+\tag{9.1}
+$$
+
+:::
+
+* 슈어 보수를 쓰면 $K_{A,A}^{-1} = \Sigma_{A,A}$ $-\ \Sigma_{A,B} \Sigma_{B,B}^{-1} \Sigma_{B,A}$이고, 따라서 $K_{A,A} = \Sigma_{A \mid B}^{-1}$입니다.
+* 비슷하게 $K_{A,A}^{-1} K_{A,B}$ $= -\Sigma_{A,B} \Sigma_{B,B}^{-1}$입니다. $K\Sigma = I$의 $(A, B)$ 블록 $K_{A,A}\Sigma_{A,B}$ $+\ K_{A,B}\Sigma_{B,B} = 0$에서 바로 나옵니다(이 포스트의 보충).
+* 두 등식을 (9.1)에 넣으면 이차형식의 중심이 $\mu_{A \mid B}$이고 집중 행렬이 $\Sigma_{A \mid B}^{-1}$인 가우스 밀도가 되어 증명이 끝납니다. $\square$
+* (이 포스트의 안내) 원서는 (9.1)의 둘째 식에서 $K_{A,A}^{-1} K_{A,B}$ 앞의 부호를 $-$로, 슈어 보수 식의 마지막 인자를 $\Sigma_{B,B}$로 인쇄했습니다. 위에는 다시 계산해 고친 식을 적었습니다.
+
+**0의 의미.** 이 성질 덕분에 공분산 행렬과 집중 행렬의 0을 (조건부) 독립으로 해석할 수 있습니다. 서로소인 $A, B, C \subset [p]$에 대해 $X_C$가 주어졌을 때 $X_A$와 $X_B$가 조건부 독립이라는 진술을 $X_A \perp\!\!\!\perp X_B \mid X_C$로, $C = \emptyset$이면 $X_A \perp\!\!\!\perp X_B$로 씁니다.
+
+::: {.callout-important}
+## Corollary 9.1.2 (공분산 행렬의 0과 집중 행렬의 0)
+
+$X \in \mathbb{R}^p$가 $\mathcal{N}(\mu, \Sigma)$를 따르고 $i, j \in [p]$, $i \neq j$라 하겠습니다.
+
+* **(a)** $X_i \perp\!\!\!\perp X_j$일 필요충분조건은 $\Sigma_{i,j} = 0$입니다.
+* **(b)** $X_i \perp\!\!\!\perp X_j \mid X_{[p] \setminus \{i,j\}}$일 필요충분조건은 $K_{i,j} = 0$이고, 이는 다시 $\det(\Sigma_{[p] \setminus \{i\}, [p] \setminus \{j\}}) = 0$과 동치입니다.
+:::
+
+**증명.**
+
+* **(a).** Proposition 9.1.1(b)의 조건부 평균 식에서 바로 나옵니다. $X_i$와 $X_j$에 적용하면 조건부 평균이 $x_j$에 의존하지 않을 필요충분조건이 $\Sigma_{i,j} = 0$이기 때문입니다(이유는 이 포스트의 보충).
+* **(b)의 첫 동치.** Proposition 9.1.1(b)의 조건부 공분산에서 $\Sigma_{\{i,j\} \mid ([p] \setminus \{i,j\})}$ $= (K_{\{i,j\},\{i,j\}})^{-1}$입니다. (a)에 따라 조건부 독립은 이 $2 \times 2$ 조건부 공분산 행렬이 대각이라는 것과 동치이고, 이는 $K_{\{i,j\},\{i,j\}}$가 대각, 곧 $K_{i,j} = 0$이라는 것과 동치입니다.
+* **(b)의 둘째 동치.** 역행렬의 여인수 공식에서 나옵니다. $\square$
+
+::: {.overflow-auto}
+
+$$
+K_{i,j} = (\Sigma^{-1})_{i,j} = (-1)^{i+j}\, \frac{\det(\Sigma_{[p] \setminus \{i\}, [p] \setminus \{j\}})}{\det(\Sigma)}
+$$
+
+:::
+
+**그래프로 읽기.** Corollary 9.1.2에 따라 무향 가우스 그래프 모형에서 집중 그래프 $G$에 없는 엣지 $(i, j)$는 조건부 독립 $X_i \perp\!\!\!\perp X_j \mid X_{[p] \setminus \{i,j\}}$에 대응합니다.
+
+**작은 예(이 포스트의 보충).** 분산이 1이고 이웃한 변수의 상관이 $\rho$($0 < |\rho| < 1$)인 세 변수를 1 – 2 – 3의 사슬로 이은 모형입니다.
+
+::: {.overflow-auto}
+
+$$
+\Sigma = \begin{pmatrix} 1 & \rho & \rho^2 \\ \rho & 1 & \rho \\ \rho^2 & \rho & 1 \end{pmatrix},
+\qquad
+K = \frac{1}{1-\rho^2} \begin{pmatrix} 1 & -\rho & 0 \\ -\rho & 1+\rho^2 & -\rho \\ 0 & -\rho & 1 \end{pmatrix}
+$$
+
+:::
+
+* $\Sigma_{1,3} = \rho^2 \neq 0$이므로 $X_1$과 $X_3$은 독립이 아닙니다. 그러나 $K_{1,3} = 0$이므로 $X_1 \perp\!\!\!\perp X_3 \mid X_2$입니다.
+* 행렬식 조건도 맞습니다. $\det(\Sigma_{\{2,3\},\{1,2\}})$ $= \rho \cdot \rho - 1 \cdot \rho^2 = 0$입니다.
+
+Corollary 9.1.2는 임의의 조건부 독립 관계로 일반화됩니다. 조건부 독립은 $\Sigma$ 또는 $K$의 특정한 거의 주 소행렬식(almost principal minor)이 0이 되는 것과 동치입니다. 3장의 Proposition 3.3.10도 같은 사실을 다룹니다.
+
+::: {.callout-note}
+## Proposition 9.1.3 (조건부 독립과 거의 주 소행렬식)
+
+$X \in \mathbb{R}^p$가 $\mathcal{N}(\mu, \Sigma)$를 따르고 $i, j \in [p]$, $i \neq j$, $S \subseteq [p] \setminus \{i, j\}$라 하겠습니다. 다음은 서로 동치입니다.
+
+* **(a)** $X_i \perp\!\!\!\perp X_j \mid X_S$
+* **(b)** $\det(\Sigma_{iS, jS}) = 0$. 여기서 $iS = \{i\} \cup S$입니다.
+* **(c)** $\det(K_{iR, jR}) = 0$. 여기서 $R = [p] \setminus (S \cup \{i, j\})$입니다.
+:::
+
+**증명.**
+
+* **(a)⇔(b).** Proposition 9.1.1(a)에 따라 $X_{S \cup \{i,j\}}$의 주변분포는 공분산 행렬이 $\Sigma_{ijS, ijS}$인 가우스 분포입니다. 여기에 Corollary 9.1.2(b)를 적용합니다.
+* **(a)⇔(c).** Proposition 9.1.1(b)에 따라 $K_{ijR, ijR}$의 역행렬은 조건부 공분산 $\Sigma_{ijR \mid S}$와 같습니다. Corollary 9.1.2(a)에 따라 (a)는 $\big( (K_{ijR, ijR})^{-1} \big)_{i,j} = 0$과 동치이고, 여인수 공식에 따라 이는 (c)와 동치입니다. $\square$
+
+(이 포스트의 안내) 원서는 $S$를 두 가지 뜻으로 씁니다. 여기와 뒤의 Corollary 9.5.3에서는 색인 집합이고, 그 밖에 9.2절부터 쓰는 $S$는 표본 공분산 행렬입니다.
+
+## 9.2 가우스 가능도와 볼록 최적화 (The Gaussian Likelihood and Convex Optimization)
+
+이제 그래프가 주어졌을 때 자료에서 모수를 추정합니다. 먼저 제약이 없는 경우의 가능도를 쓰고, 그래프 제약을 넣었을 때 어느 모수로 쓰는 것이 편리한지 살펴봅니다.
+
+**표본 공분산 행렬.** $\mathcal{N}(\mu, \Sigma)$에서 얻은 독립 동일 분포 관측 $X^{(1)}, \ldots, X^{(n)}$에 대해 **표본평균(sample mean)** $\bar X = \frac1n \sum_{i=1}^n X^{(i)}$와 **표본 공분산 행렬(sample covariance matrix)**을 다음과 같이 둡니다.
+
+::: {.overflow-auto}
+
+$$
+S = \frac1n \sum_{i=1}^n (X^{(i)} - \bar X)(X^{(i)} - \bar X)^T
+$$
+
+:::
+
+**로그가능도.** $\bar X$와 $S$는 가우스 모형의 충분통계량이어서 로그가능도를 이 둘로 쓸 수 있습니다. 정규화 상수를 무시하면 다음과 같습니다. 여기서 $\propto$는 비례가 아니라 더해지는 상수만 다르다는 뜻입니다(이 포스트의 안내).
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\ell(\mu, \Sigma)
+&\propto -\frac n2 \log\det(\Sigma) - \frac12 \sum_{i=1}^n (X^{(i)} - \mu)^T \Sigma^{-1} (X^{(i)} - \mu) \\
+&= -\frac n2 \log\det(\Sigma) - \frac12 \mathrm{tr}\Big( \Sigma^{-1} \Big( \sum_{i=1}^n (X^{(i)} - \mu)(X^{(i)} - \mu)^T \Big) \Big) \\
+&= -\frac n2 \log\det(\Sigma) - \frac n2 \mathrm{tr}(S \Sigma^{-1}) - \frac n2 (\bar X - \mu)^T \Sigma^{-1} (\bar X - \mu)
+\end{aligned}
+$$
+
+:::
+
+* 마지막 등식은 $X^{(i)} - \mu$를 $(X^{(i)} - \bar X) + (\bar X - \mu)$로 나누어 전개하고 $\sum_{i=1}^n (X^{(i)} - \bar X) = 0$을 쓴 것입니다.
+
+**포화 모형의 MLE.** 제약이 없는 **포화 모형(saturated model)** $(\mu, \Sigma) \in \mathbb{R}^p \times \mathbb{S}^p_{\succ 0}$에서 MLE는 $S \in \mathbb{S}^p_{\succ 0}$이라는 가정 아래 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat\mu = \bar X \quad \text{and} \quad \hat\Sigma = S
+$$
+
+:::
+
+* **이유(이 포스트의 보충).** $\mu$가 나오는 항은 $\mu = \bar X$에서만 0이고 그 밖에서는 음수입니다. 남는 식을 $K = \Sigma^{-1}$로 쓰면 $\frac n2 \{\log\det(K) - \mathrm{tr}(SK)\}$이고, 기울기 $K^{-1} - S$가 0이 되는 점은 $\Sigma = S$입니다. 이 점이 최대점이라는 것은 아래 Proposition 9.2.1의 오목성에서 나옵니다.
+
+**공분산 행렬로 쓴 추정 문제.** $(\mu, \Sigma)$에 일반적인 제약을 두면 ML 추정은 복잡해질 수 있습니다. 가우스 그래프 모형은 공분산 행렬만 제약하므로, 평균 $\mu$에 제약이 없는 모형 $(\mu, \Sigma) \in \mathbb{R}^p \times \Theta$, $\Theta \subseteq \mathbb{S}^p_{\succ 0}$만 생각합니다. 이때 $\hat\mu = \bar X$이고 $\Sigma$의 추정은 다음 최적화 문제로 줄어듭니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&\underset{\Sigma}{\text{maximize}} & &-\log\det(\Sigma) - \mathrm{tr}(S \Sigma^{-1}) \\
+&\text{subject to} & &\Sigma \in \Theta
+\end{aligned}
+\tag{9.2}
+$$
+
+:::
+
+* 이 목적함수는 $\Sigma$의 함수로 보면 일반적으로 뿔 $\mathbb{S}^p_{\succ 0}$ 전체에서 오목한 것은 아닙니다.
+* 그래도 뿔의 넓은 영역에서는 오목합니다. $2S - \Sigma \in \mathbb{S}^p_{\succ 0}$인 모든 $\Sigma \in \mathbb{S}^p_{\succ 0}$이 그 영역입니다(Boyd and Vandenberghe 2004, Exercise 7.4).
+
+::: {.callout-warning}
+## 오목한 영역은 $\Sigma$가 $2S$보다 작은 쪽입니다
+
+(이 포스트의 안내) 원서는 이 조건을 여기와 9.8절에서 모두 $\Sigma - 2S \in \mathbb{S}^p_{\succ 0}$으로 인쇄했지만 부등호의 방향이 반대입니다. 목적함수를 $V \in \mathbb{S}^p$ 방향으로 두 번 미분하면 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\mathrm{tr}\big( (\Sigma - 2S)\, M \big), \qquad M = \Sigma^{-1} V \Sigma^{-1} V \Sigma^{-1} \succeq 0
+$$
+
+:::
+
+$2S - \Sigma$가 양의 정부호이면 이 값은 0 이하이므로 오목하고, $\Sigma - 2S$가 양의 정부호이면 0 이상이므로 거꾸로 볼록합니다. 고친 영역은 $S$가 양의 정부호일 때만 비어 있지 않습니다. $p = 1$이면 $-\log\sigma - s/\sigma$의 이계도함수가 $(\sigma - 2s)/\sigma^3$이어서 $\sigma < 2s$에서 오목한 것을 바로 볼 수 있습니다.
+:::
+
+**집중 행렬로 쓴 추정 문제.** 가우스 그래프 모형은 $K$에 대한 선형 제약으로 주어지므로 (9.2)를 $K$로 쓰는 편이 편리합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&\underset{K}{\text{maximize}} & &\log\det(K) - \mathrm{tr}(SK) \\
+&\text{subject to} & &K \in \mathcal{K}
+\end{aligned}
+\tag{9.3}
+$$
+
+:::
+
+여기서 $\mathcal{K} = \Theta^{-1}$입니다. 그래프 $G = (V, E)$에 대한 가우스 그래프 모형에서는 제약이 $K \in \mathcal{K}_G$이고, $\mathcal{K}_G$는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\mathcal{K}_G := \{ K \in \mathbb{S}^p_{\succ 0} \mid K_{i,j} = 0 \text{ for all } i \neq j \text{ with } (i, j) \notin E \}
+$$
+
+:::
+
+$\mathcal{K}_G$는 볼록뿔이므로, 목적함수가 $K$의 함수로 정의역 전체에서 오목함을 보이면 가우스 그래프 모형의 ML 추정은 **볼록 최적화 문제**가 됩니다.
+
+::: {.callout-important}
+## Proposition 9.2.1 (로그가능도의 오목성)
+
+함수 $f(Y) = \log\det(Y) - \mathrm{tr}(SY)$는 정의역 $\mathbb{S}^p_{\succ 0}$에서 오목합니다.
+:::
+
+**증명.**
+
+* $\mathrm{tr}(SY)$는 $Y$에 대해 선형이므로 $\log\det(Y)$가 오목함을 보이면 됩니다. 이를 위해 $\mathbb{S}^p_{\succ 0}$ 안의 모든 직선 위에서 오목함을 보입니다.
+* $Y \in \mathbb{S}^p_{\succ 0}$을 지나는 직선 $Y + tV$, $V \in \mathbb{S}^p$를 잡습니다. $Y + tV \in \mathbb{S}^p_{\succ 0}$인 모든 $t \in \mathbb{R}$에서 $g(t) = \log\det(Y + tV)$가 오목함을 보이면 충분합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+g(t) &= \log\det(Y + tV) \\
+&= \log\det\big( Y^{1/2} (I + t\, Y^{-1/2} V Y^{-1/2})\, Y^{1/2} \big) \\
+&= \log\det(Y) + \sum_{i=1}^p \log(1 + t \lambda_i)
+\end{aligned}
+$$
+
+:::
+
+* $I$는 단위행렬, $\lambda_i$는 $Y^{-1/2} V Y^{-1/2}$의 고윳값입니다. $\log\det(Y)$는 상수이고 $\log(1 + t\lambda_i)$는 $t$에 대해 오목하므로 증명이 끝납니다. $\square$
+
+**라그랑지안과 쌍대 문제.** Proposition 9.2.1 덕분에 $\mathcal{K} = \mathcal{K}_G$인 (9.3)의 쌍대를 연구할 수 있습니다(볼록 최적화와 쌍대 이론의 입문은 Boyd and Vandenberghe 2004). 라그랑주 승수를 $\nu = (\nu_{i,j})_{(i,j) \notin E}$로 두면 라그랑지안은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\mathcal{L}(K, \nu)
+&= \log\det(K) - \mathrm{tr}(SK) - 2 \sum_{(i,j) \notin E,\, i \neq j} \nu_{i,j} K_{i,j} \\
+&= \log\det(K) - \sum_{i=1}^p S_{i,i} K_{i,i} - 2 \sum_{(i,j) \in E} S_{i,j} K_{i,j} \\
+&\qquad\qquad - 2 \sum_{(i,j) \notin E,\, i \neq j} \nu_{i,j} K_{i,j}
+\end{aligned}
+$$
+
+:::
+
+* (이 포스트의 안내) 합은 무순서쌍마다 한 번씩 셉니다. $\mathrm{tr}(SK)$에 들어 있는 $(i, j) \notin E$인 항이 둘째 줄에 없는 것은, 승수가 자유로운 값이어서 $S_{i,j} + \nu_{i,j}$를 다시 $\nu_{i,j}$로 쓴 것으로 읽으면 됩니다.
+* $K \in \mathbb{S}^p_{\succ 0}$이라는 제약은 계산을 간단히 하려고 뺐습니다. $K$가 $\mathcal{L}$의 정의역에 있다고 가정하므로 그래도 됩니다.
+
+$\mathcal{L}(K, \nu)$를 $K$에 대해 최대화하면 다음을 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+(\hat K^{-1})_{i,j} =
+\begin{cases}
+S_{i,j} & \text{if } i = j \text{ or } (i, j) \in E \\
+\nu_{i,j} & \text{otherwise}
+\end{cases}
+$$
+
+:::
+
+$\mathcal{L}(K, \nu)$의 $K$ 자리에 $\hat K$를 넣은 것이 라그랑주 쌍대 함수입니다.
+
+::: {.overflow-auto}
+
+$$
+g(\nu) = \log\det(\hat K) - \mathrm{tr}(\hat K^{-1} \hat K) = \log\det(\hat K) - p
+$$
+
+:::
+
+* $\mathcal{L}$에서 $K$에 대해 선형인 항을 모두 모으면 계수가 $\hat K^{-1}$의 성분과 같아지므로 $\mathrm{tr}(\hat K^{-1} \hat K) = p$가 됩니다(이 포스트의 보충).
+
+$\Sigma = \hat K^{-1}$로 쓰면 가우스 그래프 모형의 ML 추정에 대한 쌍대 문제는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&\underset{\Sigma \in \mathbb{S}^p_{\succ 0}}{\text{minimize}} & &-\log\det \Sigma - p \\
+&\text{subject to} & &\Sigma_{i,j} = S_{i,j} \ \text{ for all } i = j \text{ or } (i, j) \in E
+\end{aligned}
+\tag{9.4}
+$$
+
+:::
+
+이 문제는 충분통계량을 고정한 **엔트로피 최대화(entropy maximization)**에 해당합니다. 가능도 최대화와 엔트로피 최대화의 쌍대 관계는 지수족에서 더 일반적으로 성립합니다(Wainwright and Jordan 2008).
+
+**MLE의 존재.** 9.4절과 9.5절의 중심 주제입니다.
+
+* 가능도가 전역 최댓값에 도달하지 못하면 **MLE가 존재하지 않는다**고 합니다.
+* 단위행렬은 $\mathcal{K} = \mathcal{K}_G$인 (9.3)의 엄격 실행가능점(strictly feasible point)입니다. 그래서 MLE가 존재하지 않을 필요충분조건은 가능도가 위로 유계가 아니라는 것입니다.
+* **슬레이터 제약 자격(Slater's constraint qualification)**에 따르면, 볼록 최적화 문제에서 원문제에 엄격 실행가능점이 있다는 것은 강한 쌍대성이 성립하기에 충분합니다. 단위행렬이 그런 점이므로 $\mathcal{K} = \mathcal{K}_G$인 (9.3)과 (9.4) 사이에 강한 쌍대성이 성립하고, 원문제 대신 쌍대 문제 (9.4)를 연구해도 됩니다.
+
+::: {.callout-important}
+## MLE의 존재와 쌍대 문제
+
+가우스 그래프 모형의 MLE가 존재하지 않을 필요충분조건은 쌍대 문제 (9.4)에 실행가능점이 하나도 없다는 것입니다.
+:::
+
+9.3절이 이 성질을 대수적으로 기술합니다. MLE의 존재에 대한 이 특징화는 정칙 지수족으로도 일반화됩니다(Barndorff-Nielsen 1978; Brown 1986).
+
+## 9.3 양의 정부호 완성 문제로 본 MLE (The MLE as a Positive Definite Completion Problem)
+
+쌍대 문제 (9.4)는 일부 성분이 정해진 행렬을 양의 정부호 행렬로 채우는 문제입니다. 선형대수에서 오래 연구한 문제이므로 그 결과를 그대로 가져다 쓸 수 있습니다.
+
+**사영과 부분 지정 행렬.** 대각까지 더한 엣지 집합을 $E^* = E \cup \{(i, i) \mid i \in V\}$로 쓰고, $E^*$로의 사영을 다음과 같이 둡니다.
+
+::: {.overflow-auto}
+
+$$
+\pi_G : \mathbb{S}^p_{\succeq 0} \to \mathbb{R}^{|E^*|}, \qquad \pi_G(S) = \{ S_{i,j} \mid (i, j) \in E^* \}
+$$
+
+:::
+
+* $\pi_G(S)$는 $G$에 없는 엣지에 해당하는 성분을 지운(또는 아래 (9.5)처럼 물음표로 바꾼) **부분 지정 행렬(partial matrix)**로 볼 수 있습니다. 이 행렬을 $S_G$로 씁니다.
+* 이 표기로 쓰면 (9.4)의 제약은 $\Sigma_G = S_G$입니다.
+
+::: {.callout-note}
+## MLE와 양의 정부호 행렬 완성 문제
+
+가우스 그래프 모형에서 MLE의 존재는 **양의 정부호 행렬 완성 문제(positive definite matrix completion problem)**입니다.
+
+* MLE가 존재할 필요충분조건은 부분 지정 행렬 $S_G$를 양의 정부호 행렬로 완성할 수 있다는 것입니다.
+* 그때 MLE $\hat\Sigma$는 행렬식을 최대화하는 유일한 양의 정부호 완성입니다.
+* 강한 쌍대성의 결과로 모든 $(i, j) \notin E^*$에서 $(\hat\Sigma^{-1})_{i,j} = 0$입니다.
+:::
+
+**자명한 필요조건.** 양의 정부호 완성 문제는 선형대수 문헌에서 널리 연구되었습니다(Barrett, Johnson, and Loewy 1996; Barrett, Johnson, and Tarazaga 1993; Grone et al. 1984; Laurent 1997). 부분 지정 행렬에 양의 정부호 완성이 있으면 성분이 모두 지정된 주부분행렬은 당연히 모두 양의 정부호입니다. 그러나 이 필요조건은 일반적으로 충분하지 않습니다. $G$가 4-순환인 다음 예가 그렇습니다.
+
+::: {.overflow-auto}
+
+$$
+S_G = \begin{pmatrix}
+1 & 0.9 & ? & -0.9 \\
+0.9 & 1 & 0.9 & ? \\
+? & 0.9 & 1 & 0.9 \\
+-0.9 & ? & 0.9 & 1
+\end{pmatrix}
+\tag{9.5}
+$$
+
+:::
+
+* 지정된 $2 \times 2$ 소행렬식은 모두 양수이지만, 이 부분 지정 행렬에는 양의 정부호 완성이 없습니다. 따라서 $S_G$가 주는 충분통계량에 대해서는 MLE가 존재하지 않습니다.
+* **확인(이 포스트의 보충).** 대각이 1인 $3 \times 3$ 행렬에서 두 비대각 성분 $a$, $b$가 정해져 있으면, 양의 정부호가 되는 나머지 성분은 $ab$에서 $\sqrt{(1-a^2)(1-b^2)}$보다 적게 떨어진 값입니다.
+  * 노드 1, 2, 3에서는 $a = b = 0.9$이므로 성분 $(1, 3)$이 $0.81 \pm 0.19$ 안, 곧 $(0.62, 1)$에 있어야 합니다.
+  * 노드 1, 4, 3에서는 $a = -0.9$, $b = 0.9$이므로 같은 성분이 $-0.81 \pm 0.19$ 안, 곧 $(-1, -0.62)$에 있어야 합니다.
+  * 두 구간이 겹치지 않으므로 완성할 수 없습니다.
+
+**필요조건이 충분하기도 한 그래프.** 그렇다면 이 자명한 필요조건이 충분조건이기도 한 그래프가 있을까요? Grone et al. (1984)이 증명한 다음 정리가 답합니다.
+
+::: {.callout-important}
+## Theorem 9.3.1 (현 그래프와 양의 정부호 완성)
+
+그래프 $G$에 대해 다음은 서로 동치입니다.
+
+* **(a)** $G$-부분 지정 행렬 $M_G \in \mathbb{R}^{|E^*|}$에 양의 정부호 완성이 있을 필요충분조건은 $M_G$에서 완전히 지정된 부분행렬이 모두 양의 정부호라는 것입니다.
+* **(b)** $G$는 **현 그래프(chordal graph)**, 다른 말로 **삼각화된(triangulated)** 그래프입니다. 곧 길이가 4 이상인 모든 순환에 현이 있습니다.
+:::
+
+* Grone et al. (1984)의 증명은 구성적입니다. 현 그래프는 엣지를 하나씩 더해 완전 그래프로 만들 수 있고, 이때 단계마다 그래프가 현 그래프로 남게 할 수 있다는 사실을 씁니다.
+* 이 순서를 따라 성분을 하나씩 채웁니다. 빠진 성분을 포함하는 가장 큰 완전 부분행렬의 행렬식이 최대가 되도록 값을 정합니다. 그래서 이 증명은 현 그래프의 부분 지정 행렬에서 양의 정부호 완성을 찾는 알고리즘으로 바꿀 수 있습니다.
+* 9.5절은 양의 정부호 완성에 관한 결과를 써서 가우스 그래프 모형의 MLE가 존재하는 데 필요한 최소 관측 수를 정합니다.
+
+## 9.4 최대가능도 추정과 볼록 기하 (ML Estimation and Convex Geometry)
+
+볼록 최적화와 행렬 완성에 이어, 같은 문제를 두 볼록뿔의 쌍대 관계로 그려 봅니다.
+
+**두 볼록뿔.**
+
+* **집중 행렬의 뿔(cone of concentration matrices)** $\mathcal{K}_G$는 9.2절에서 이미 도입했습니다. 볼록뿔 $\mathbb{S}^p_{\succ 0}$과 선형 부분공간의 교집합이므로 볼록뿔입니다.
+* **충분통계량의 뿔(cone of sufficient statistics)** $\mathcal{S}_G$는 양의 준정부호 뿔을 $E^*$의 성분으로 사영한 것입니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\mathcal{K}_G &:= \{ K \in \mathbb{S}^p_{\succ 0} \mid K_{i,j} = 0 \ \text{ for all } (i, j) \notin E^* \} \\
+\mathcal{S}_G &:= \pi_G(\mathbb{S}^p_{\succeq 0})
+\end{aligned}
+$$
+
+:::
+
+::: {.callout-note}
+## Proposition 9.4.1 (두 뿔의 쌍대성)
+
+$G$가 무향 그래프이면 충분통계량의 뿔 $\mathcal{S}_G$는 집중 행렬의 뿔 $\mathcal{K}_G$의 쌍대뿔입니다.
+
+::: {.overflow-auto}
+
+$$
+\mathcal{S}_G = \big\{ S_G \in \mathbb{R}^{|E^*|} \ \big|\ \langle S_G, K \rangle \ge 0 \ \text{ for all } K \in \mathcal{K}_G \big\}
+\tag{9.6}
+$$
+
+:::
+:::
+
+* (이 포스트의 안내) 필기체 $\mathcal{S}_G$는 뿔이고 이탤릭 $S_G$는 그 안의 한 점입니다. $K \in \mathcal{K}_G$는 $E^*$ 밖에서 0이므로 $\langle S_G, K \rangle$는 $E^*$의 성분만으로 정해집니다.
+
+**증명.** $\mathcal{K}_G$의 쌍대, 곧 (9.6)의 우변을 $\mathcal{K}_G^\vee$로 쓰고, 그래프 $G$가 정하는 선형 부분공간을 다음과 같이 둡니다.
+
+::: {.overflow-auto}
+
+$$
+\mathcal{L}_G := \{ K \in \mathbb{S}^p \mid K_{i,j} = 0 \ \text{ for all } (i, j) \notin E^* \}
+$$
+
+:::
+
+$\mathbb{S}^p$에서 $\mathcal{L}_G$의 직교여공간을 $\mathcal{L}_G^\perp$로 씁니다. 전차원 뿔 $\mathbb{S}^p_{\succ 0}$의 쌍대는 $(\mathbb{S}^p_{\succ 0})^\vee = \mathbb{S}^p_{\succeq 0}$이므로, 볼록뿔의 일반적인 쌍대 이론(Barvinok 2002)에서 다음이 나옵니다. $\square$
+
+::: {.overflow-auto}
+
+$$
+\mathcal{K}_G^\vee = (\mathbb{S}^p_{\succ 0} \cap \mathcal{L}_G)^\vee = (\mathbb{S}^p_{\succeq 0} + \mathcal{L}_G^\perp) / \mathcal{L}_G^\perp = \mathcal{S}_G
+$$
+
+:::
+
+**일반 선형 제약으로 확장.** 증명에서 보듯 이 기하는 집중 행렬에 선형 제약을 둔 가우스 모형이면 어디서나 성립합니다. 그래서 $\mathcal{L}$을 $\mathbb{S}^p_{\succeq 0}$의 내부와 만나는 $\mathbb{S}^p$의 임의의 선형 부분공간으로 둡니다. $\mathcal{L}_G$는 $G$에 없는 엣지가 주는 영 제약의 특수한 경우입니다.
+
+::: {.overflow-auto}
+
+$$
+\mathcal{K}_{\mathcal{L}} = \mathcal{L} \cap \mathbb{S}^p_{\succ 0}, \qquad \mathcal{S}_{\mathcal{L}} = \pi_{\mathcal{L}}(\mathbb{S}^p_{\succeq 0}) = \mathcal{K}_{\mathcal{L}}^\vee
+$$
+
+:::
+
+여기서 $\pi_{\mathcal{L}} : \mathbb{S}^p \to \mathbb{S}^p / \mathcal{L}^\perp$이고, $\mathcal{L}$의 기저 $K_1, \ldots, K_d$가 주어지면 이 사상을 다음과 동일시할 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+\pi_{\mathcal{L}} : \mathbb{S}^p \to \mathbb{R}^d, \qquad S \mapsto \big( \langle S, K_1 \rangle, \ldots, \langle S, K_d \rangle \big)
+$$
+
+:::
+
+**스펙트라헤드론과 올.** **스펙트라헤드론(spectrahedron)**은 선형 행렬 부등식으로 정의한 볼록집합입니다. 표본 공분산 행렬 $S$가 주어지면 다음 스펙트라헤드론을 정의하는데, $S$와 충분통계량이 같은 양의 정부호 행렬을 모은 올(fiber)입니다.
+
+::: {.overflow-auto}
+
+$$
+\mathrm{fiber}_{\mathcal{L}}(S) = \big\{ \Sigma \in \mathbb{S}^p_{\succ 0} \ \big|\ \langle \Sigma, K \rangle = \langle S, K \rangle \ \text{ for all } K \in \mathcal{L} \big\}
+$$
+
+:::
+
+그래프 $G$에 대한 가우스 그래프 모형에서는 $S_G$의 양의 정부호 완성 전체입니다.
+
+::: {.overflow-auto}
+
+$$
+\mathrm{fiber}_G(S) = \big\{ \Sigma \in \mathbb{S}^p_{\succ 0} \ \big|\ \Sigma_G = S_G \big\}
+$$
+
+:::
+
+![Figure 9.1: 가우스 그래프 모형에서 최대가능도 추정의 기하를 세 공간으로 그린 도식입니다. 왼쪽 위 원뿔은 $\mathbb{S}^p_{\succ 0}$이고, 그 안의 주황색 평면 조각이 모형의 집중 행렬 전체인 뿔 $\mathcal{K}_G$, 그 위의 점이 $\hat K$입니다. 가로 화살표 $(\cdot)^{-1}$은 역행렬 사상으로, 오른쪽 원뿔 $\mathbb{S}^p_{\succ 0}$ 안의 구불구불한 보라색 면 $\mathcal{K}_G^{-1}$, 곧 대응하는 공분산 행렬의 집합으로 옮깁니다. 분홍색 타원은 $S_G$의 양의 정부호 완성 전체인 $\mathrm{fiber}_G(S)$이고, 표본 공분산 행렬 $S$는 원뿔의 경계에, MLE $\hat\Sigma$는 타원과 보라색 면이 만나는 한 점에 찍혀 있습니다. 아래 붉은 주황색 영역은 $\mathbb{S}^p_{\succeq 0}$을 $E^*$로 사영한 충분통계량의 뿔 $\mathcal{S}_G$이고, 그 안의 점이 $S_G$입니다. 두 대각선 화살표는 사영 $\pi_G$와 합성 사상 $\pi_G \circ (\cdot)^{-1}$입니다. 올과 $\mathcal{K}_G^{-1}$은 많아야 한 점에서 만나며, 그 점이 MLE라는 것이 이 그림의 요점입니다.](./images/figure01_geometry_of_ml_estimation.png)
+
+* 원서의 캡션은 $\mathcal{S}_G$가 $\mathcal{K}_G$의 쌍대이면서 $\mathcal{K}_G$와 위상동형이라고 적습니다. (이 포스트의 안내) 엄밀히는 $\mathcal{S}_G$의 내부와 위상동형이며, 아래에서 보듯 원서의 본문도 상대적 내부라고 씁니다.
+
+**MLE의 존재에 관한 정리.** 9.2절의 볼록 최적화, 9.3절의 행렬 완성, 이 절의 볼록 기하를 합치면, 집중 행렬에 선형 제약을 둔 가우스 모형에서 MLE가 언제 존재하는지를 한 정리로 말할 수 있습니다. 가우스 그래프 모형은 그 특수한 경우입니다. 이 결과는 본질적으로 Grone et al. (1984, Theorem 2)에도 있습니다.
+
+::: {.callout-important}
+## Theorem 9.4.2 (MLE의 존재와 유일성)
+
+$\mathcal{L} \cap \mathbb{S}^p_{\succ 0} \neq \emptyset$인 $\mathcal{L}$로 집중 행렬에 선형 제약을 둔 가우스 모형을 생각합니다.
+
+* 주어진 표본 공분산 행렬 $S$에 대해 MLE $\hat\Sigma$와 $\hat K$가 존재할 필요충분조건은 $\mathrm{fiber}_{\mathcal{L}}(S)$가 공집합이 아니라는 것입니다.
+* 그때 $\mathrm{fiber}_{\mathcal{L}}(S)$는 $\mathcal{K}_{\mathcal{L}}^{-1}$과 정확히 한 점에서 만나고, 그 점이 MLE $\hat\Sigma$입니다.
+* 동치로, $\hat\Sigma$는 스펙트라헤드론 $\mathrm{fiber}_{\mathcal{L}}(S)$ 위에서 행렬식을 최대화하는 유일한 점입니다.
+:::
+
+**증명.** 원서는 볼록 최적화의 간단한 연습이라고 말합니다(입문은 Boyd and Vandenberghe 2004). 원문제와 쌍대 문제는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&\underset{K}{\text{maximize}} & &\log\det K - \mathrm{tr}(SK) \\
+&\text{subject to} & &K \in \mathcal{K}_{\mathcal{L}} \\[6pt]
+&\underset{\Sigma}{\text{minimize}} & &-\log\det \Sigma - p \\
+&\text{subject to} & &\Sigma \in \mathrm{fiber}_{\mathcal{L}}(S)
+\end{aligned}
+$$
+
+:::
+
+* 가정에 따라 원문제는 엄격히 실행가능하므로 슬레이터 제약 자격에 따라 강한 쌍대성이 성립하고, 두 해는 $\hat\Sigma = \hat K^{-1}$을 만족합니다.
+* MLE가 존재할, 곧 두 최적화 문제의 전역 최적값에 도달할 필요충분조건은 쌍대 문제가 실행가능하다는 것, 곧 $\mathrm{fiber}_{\mathcal{L}}(S)$가 공집합이 아니라는 것입니다.
+* $\Sigma \in \mathrm{fiber}_{\mathcal{L}}(S) \cap \mathcal{K}_{\mathcal{L}}^{-1}$이면 쌍 $(\Sigma^{-1}, \Sigma)$가 KKT 조건, 곧 정상성, 원문제와 쌍대 문제의 실행가능성, 상보적 여유성을 만족합니다. 그러므로 이 쌍은 원문제와 쌍대 문제의 최적해입니다.
+* 따라서 $\mathrm{fiber}_{\mathcal{L}}(S)$가 공집합이 아니면 $\mathcal{K}_{\mathcal{L}}^{-1}$과 정확히 한 점에서 만나고, 그 점은 쌍대 최적해인 MLE $\hat\Sigma$입니다. $\square$
+* **정상성과 올의 관계(이 포스트의 보충).** 원문제의 목적함수를 $V \in \mathcal{L}$ 방향으로 미분하면 $\langle K^{-1} - S, V \rangle$입니다. 모든 $V \in \mathcal{L}$에서 이 값이 0이라는 조건이 바로 $K^{-1} \in \mathrm{fiber}_{\mathcal{L}}(S)$입니다.
+
+**그림으로 정리.** Figure 9.1은 가우스 그래프 모형의 경우를 그린 것이고, 일반 선형 집중 모형의 그림도 완전히 유사합니다. 노드가 셋일 때의 볼록 기하는 Figure 9.2입니다. 노드가 셋인 일반 공분산 행렬은 6차원 공간에 있으므로, 3차원 공간에 있는 상관행렬로 대신 그렸습니다.
+
+![Figure 9.2: $p = 3$일 때 가우스 그래프 모형의 기하를 네 입체 그림으로 보여 줍니다. (i)의 노란색 사면체 모양 베개는 대각 성분이 1인 $3 \times 3$ 집중 행렬 전체이고, 초록색 원판이 그것을 자르는 선형 부분공간 $\mathcal{L}_G$입니다. (ii)는 그 단면을 정면에서 본 것으로, 초록색 원판 위의 검은 곡선(모서리가 둥근 삼각형)이 두르는 안쪽이 집중 행렬의 뿔 $\mathcal{K}_G$입니다. (iii)은 대응하는 공분산 행렬의 집합 $(\mathcal{K}_G)^{-1}$로, 역행렬 사상이 평평한 단면을 빨간색과 파란색의 휘어진 곡면으로 바꾼 모습입니다. (iv)의 하늘색 입체는 $\mathcal{K}_G$에 쌍대인 충분통계량의 뿔 $\mathcal{S}_G$이고, 표면에 닫힌 검은 곡선과 그 안쪽의 세 잎 모양 곡선이 그려져 있습니다. 집중 행렬에서는 평평하던 모형이 공분산 행렬에서는 휘어지고, 사영하면 다시 볼록집합이 된다는 것을 눈으로 확인하게 해 줍니다.](./images/figure02_geometry_three_nodes.png)
+
+* (이 포스트의 안내) 단면의 모양은 개략적인 것으로 읽는 편이 좋겠습니다. 원서는 어느 그래프를 그렸는지 밝히지 않는데, 예컨대 엣지 $(1, 3)$만 빠진 그래프라면 대각이 1인 집중 행렬의 단면은 $K_{1,2}^2 + K_{2,3}^2 < 1$인 원판이어서 (ii)의 둥근 삼각형과 다릅니다.
+
+**역사와 지수족의 관점.**
+
+* Theorem 9.4.2는 Dempster (1972)가 가우스 그래프 모형에 대해 처음 증명했고, 뒤에 정칙 지수족으로 일반화되었습니다(Barndorff-Nielsen 1978; Brown 1986).
+* Figure 9.1의 사상 $\pi_G \circ (\cdot)^{-1} : \mathcal{K}_G \to \mathcal{S}_G$는 로그 분배함수의 기울기에 해당함을 보일 수 있습니다.
+* 정칙 지수족의 정준 모수를 $\theta$, 최소 충분통계량을 $t(X)$, 로그 분배함수를 $A(\theta)$로 쓰면, 정칙 지수족 이론은 기울기 $\nabla A(\cdot)$가 정준 모수의 공간과 충분통계량의 볼록껍질의 상대적 내부 사이의 **위상동형사상(homeomorphism)**이고 $\nabla A(\theta) = \mathbb{E}_\theta(t(X))$임을 함의합니다(Barndorff-Nielsen 1978; Brown 1986).
+* 가우스 모형에서는 $A(\theta) = \log\det(\theta)$입니다. 가우스 그래프 모형의 최대가능도 추정에 대수적 구조가 나타나는 것은 $\nabla A(\cdot)$가 유리함수이기 때문입니다.
+* (이 포스트의 안내) 평균이 0일 때 장 도입부의 로그 분배함수는 $-\frac12 \log\det(K)$에 상수를 더한 것이므로, 여기의 $A(\theta)$는 부호와 상수배를 무시한 표현입니다. 어느 쪽이든 기울기는 $K^{-1}$의 상수배여서 유리함수입니다.
+* 가우스 그래프 모형의 기하적 결과와 쌍대 이론은 모든 정칙 지수족으로 확장됩니다(Barndorff-Nielsen 1978; Brown 1986). 대수적인 그림은 $\nabla A(\cdot)$가 유리함수인 지수족으로 확장할 수 있습니다. Michałek et al. (2016)이 이를 보였고, 그런 지수족이 **쌍곡 다항식(hyperbolic polynomial)**으로 정의됨을 증명했습니다.
+
+**존재 문제를 보는 두 수준.** MLE의 존재는 충분통계량의 수준, 곧 뿔 $\mathcal{S}_G$ 안에서 볼 수도 있고 관측의 수준에서 볼 수도 있습니다.
+
+* **충분통계량의 수준.** 9.3절에서 보았듯 MLE가 존재할 필요충분조건은 $S_G$가 뿔 $\mathcal{S}_G$의 내부에 있다는 것이므로, $\mathcal{S}_G$의 경계를 분석해야 합니다.
+  * $\mathcal{K}_G$의 경계는 모든 $(i, j) \notin E^*$에서 $K_{i,j} = 0$인 초곡면 $\det(K) = 0$으로 정의됩니다.
+  * Sturmfels and Uhler (2010)는 $\det(K) = 0$이 정의하는 대수다양체의 쌍대를 연구해 $\mathcal{S}_G$의 경계를 얻을 수 있음을 보였습니다. 이 대수적 분석은 충분통계량의 수준에서 MLE의 존재를 특징짓는 조건을 줍니다.
+* **관측의 수준.** 통계적으로는 이쪽이 더 흥미로울 수 있습니다. $\mathrm{rank}(S) < p$이면 $\mathrm{fiber}_{\mathcal{L}}(S)$가 공집합일 수 있고, 그때 $(\mathcal{L}, S)$에 대한 MLE는 존재하지 않습니다. 9.5절은 특정한 그래프 부류에서 MLE가 확률 1로 존재하도록 보장하는 관측 수 $n$(동치로 $S$의 계수)에 관한 조건을 다룹니다.
+
+## 9.5 여러 그래프 부류에서 MLE의 존재 (Existence of the MLE for Various Classes of Graphs)
+
+변수보다 표본이 적으면 $S$는 특이행렬이므로 포화 모형의 MLE는 없습니다. 그러나 그래프가 희소하면 지정해야 할 성분이 적어 완성할 여지가 생깁니다. 관측이 몇 개면 충분할까요?
+
+**문제의 설정.** 가우스 밀도가 엄격히 양수이므로 확률 1로 $\mathrm{rank}(S) = \min(n, p)$입니다.
+
+::: {.callout-note}
+## 최대가능도 문턱값과 가우스 계수
+
+* **최대가능도 문턱값(maximum likelihood threshold)** $\mathrm{mlt}(G)$는 그래프 $G$에 대한 가우스 그래프 모형의 MLE가 확률 1로 존재하는 최소 관측 수 $n$입니다. 동치로, 계수가 $n$인 모든 일반적인(generic) 양의 준정부호 행렬 $S$에 대해 $S_G = \Sigma_G$인 양의 정부호 행렬 $\Sigma$가 존재하는 가장 작은 정수 $n$입니다. Gross and Sullivant (2014)가 도입했습니다.
+* **가우스 계수(Gaussian rank)**는 Ben-David (2014)가 도입한, 관련되지만 다른 개념입니다. 모든 $n \times n$ 주부분행렬이 비특이인 계수 $n$의 모든 양의 준정부호 행렬 $S$에 대해 MLE가 존재하는 가장 작은 $n$입니다.
+:::
+
+* 이 절은 가우스 그래프 모형만 다루지만, 최대가능도 문턱값의 정의는 일반 선형 가우스 집중 모형으로 쉽게 확장됩니다.
+* 가우스 분포에서 얻은 $n$개의 독립 동일 분포 표본으로 만든 표본 공분산 행렬의 $n \times n$ 주부분행렬은 확률 1로 모두 비특이입니다. 따라서 $G$의 가우스 계수는 $\mathrm{mlt}(G)$의 **상계**입니다.
+* 가우스 모집단에서 얻은 $n \le p$개의 관측에 바탕을 둔 $p \times p$ 표본 공분산 행렬은 확률 1로 계수가 $n$이므로, 이 절은 최대가능도 문턱값에 집중합니다.
+* (이 포스트의 안내) 이 절과 9.8절에서 $n$을 세는 방식은 평균이 알려져 있어(예컨대 0) $S = \frac1n \sum_i X^{(i)} X^{(i)T}$로 쓸 때에 맞습니다. 9.2절의 정의처럼 표본평균을 빼면 확률 1로 $\mathrm{rank}(S) = \min(n-1, p)$이므로, 평균까지 추정할 때 필요한 관측 수는 원서의 값보다 하나씩 큽니다.
+
+**하계: 클리크 크기.** 그래프 $G$의 **클리크(clique)**는 $G$의 완전히 연결된 부분그래프이고, $q(G)$는 $G$의 최대 클리크 크기입니다. $n < q(G)$이면 MLE는 존재할 수 없습니다. 최대 클리크에 해당하는 완전히 지정된 부분행렬이 양의 정부호가 아니기 때문입니다.
+
+::: {.overflow-auto}
+
+$$
+\mathrm{mlt}(G) \ge q(G)
+$$
+
+:::
+
+**현 그래프.** Theorem 9.3.1에 따라 현 그래프에서 MLE가 확률 1로 존재할 필요충분조건은 $n \ge q(G)$입니다. 그러므로 현 그래프에서는 $\mathrm{mlt}(G) = q(G)$입니다. 다음 예에서 보듯 일반적으로는 그렇지 않습니다.
+
+**Example 9.5.1 (4-순환).** $G$가 엣지 $(1,2)$, $(2,3)$, $(3,4)$, $(1,4)$로 된 4-순환이면 $q(G) = 2$입니다. $\mathbb{R}^4$의 표본 두 개로 이루어진 $X \in \mathbb{R}^{4 \times 2}$와 대응하는 표본 공분산 행렬 $S = XX^T$를 다음과 같이 둡니다.
+
+::: {.overflow-auto}
+
+$$
+X = \begin{pmatrix}
+1 & 0 \\
+\frac{1}{\sqrt2} & \frac{1}{\sqrt2} \\
+0 & 1 \\
+-\frac{1}{\sqrt2} & \frac{1}{\sqrt2}
+\end{pmatrix}
+\quad \text{and hence} \quad
+S = \begin{pmatrix}
+1 & \frac{1}{\sqrt2} & 0 & -\frac{1}{\sqrt2} \\
+\frac{1}{\sqrt2} & 1 & \frac{1}{\sqrt2} & 0 \\
+0 & \frac{1}{\sqrt2} & 1 & \frac{1}{\sqrt2} \\
+-\frac{1}{\sqrt2} & 0 & \frac{1}{\sqrt2} & 1
+\end{pmatrix}
+$$
+
+:::
+
+* $S_G$는 양의 정부호 행렬로 완성할 수 없습니다. 게다가 $X$ 둘레에는 MLE가 존재하지 않는 열린 공이 있습니다. 원서는 이 예로부터 현 그래프가 아닌 그래프에서는 일반적으로 $\mathrm{mlt}(G) > q(G)$라고 정리합니다.
+* **"일반적으로"의 뜻(이 포스트의 보충).** 언제나 그렇다는 말은 아닙니다. 4-순환의 한 엣지에 삼각형을 붙인 그래프는 현 그래프가 아니지만, $q(G) = 3$이고 아래에 나오는 상계 $q^\#(G)$도 3이어서 $\mathrm{mlt}(G) = q(G)$입니다.
+* **확인(이 포스트의 보충).** 9.3절의 계산을 되풀이합니다. 노드 1, 2, 3에서 성분 $(1, 3)$은 $\frac12 \pm \frac12$ 안, 곧 $(0, 1)$에, 노드 1, 4, 3에서는 $-\frac12 \pm \frac12$ 안, 곧 $(-1, 0)$에 있어야 합니다. 두 열린구간은 겹치지 않습니다. 열린 공이 있는 이유는 아래 Buhl의 기준에서 드러납니다.
+
+**상계: 현 피복과 트리폭.** Theorem 9.3.1은 일반 그래프의 $\mathrm{mlt}(G)$에 대한 상계도 줍니다.
+
+* $G = (V, E)$의 **현 피복(chordal cover)** $G^+ = (V, E^+)$는 $E \subseteq E^+$인 현 그래프입니다. 그 최대 클리크 크기를 $q^+$로 씁니다.
+* **최소 현 피복(minimal chordal cover)** $G^\# = (V, E^\#)$는 최대 클리크 크기 $q^\#$가 $G$의 모든 현 피복에 대한 최솟값 $q^\# = \min(q^+)$를 이루는 현 피복입니다.
+* $q^\#(G) - 1$은 $G$의 **트리폭(treewidth)**으로도 알려져 있습니다.
+
+$S_{G^\#}$를 양의 정부호 행렬로 완성할 수 있으면 $S_G$도 완성할 수 있으므로 다음을 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+\mathrm{mlt}(G) \le q^\#(G)
+$$
+
+:::
+
+**순환과 Buhl의 기준.** $G$가 (길이가 4 이상인) 순환이면 $q(G) = 2$이고 $q^\#(G) = 3$입니다.
+
+* 그래서 MLE는 $n = 1$이면 존재하지 않고 $n = 3$이면 확률 1로 존재합니다. Example 9.5.1까지 합치면 순환에서는 $\mathrm{mlt}(G) = 3$입니다.
+* Buhl (1993)은 $n = 2$일 때 MLE가 존재할 확률이 열린구간 $(0, 1)$에 있음, 곧 0도 1도 아님을 보였습니다. 두 표본을 벡터 $x_1, \ldots, x_p \in \mathbb{R}^2$로 보고, 이 벡터들이 정하는 직선을 $\ell_1, \ldots, \ell_p$로 쓰겠습니다. 복잡한 삼각함수 논증으로 얻은 결론은, $p$-순환의 MLE가 $n = 2$에서 존재할 필요충분조건이 **직선 $\ell_1, \ldots, \ell_p$가 순환 $G$의 순서와 맞는 두 배열 가운데 하나로 나타나지 않는다**는 것입니다(Figure 9.3).
+
+![Figure 9.3: $n = 2$일 때 $p$-순환에 대한 가우스 그래프 모형에서 MLE가 존재하는지를 가르는 Buhl (1993)의 기하적 기준입니다. 왼쪽 (i)은 노드 $1, 2, 3, 4, \ldots, p$가 시계 방향으로 놓인 $p$-순환입니다. 오른쪽 (ii)는 MLE가 존재하지 않는 두 직선 배열로, 원의 중심을 지나는 빨간 직선 하나가 변수 하나의 두 표본값이 정하는 직선 $\ell_i$입니다. 위 원에서는 직선이 시계 방향으로 $1, 2, 3, 4, \ldots, p$의 순서로, 아래 원에서는 $1, p, p-1, p-2, \ldots, 2$의 순서로 나타납니다. 두 배열 모두 이웃한 직선이 순환의 이웃한 노드와 정확히 맞습니다. 직선들이 순환의 순서를 그대로 또는 거꾸로 따라가면 MLE가 없고, 순서가 섞이면 존재한다는 것이 이 기준입니다.](./images/figure03_buhl_criterion_p_cycle.png)
+
+**대수적 증명.** 원서는 $3 \times 3$ 대칭행렬의 양의 정부호성을 각도로 특징지은 Barrett, Johnson, and Tarazaga (1993)의 결과로 Buhl의 기준을 대수적으로 유도합니다.
+
+::: {.callout-note}
+## Proposition 9.5.2 · Corollary 9.5.3 (Barrett, Johnson, and Tarazaga 1993)
+
+**Proposition 9.5.2.** $0 < \alpha, \beta, \gamma < \pi$인 다음 행렬을 생각합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{pmatrix}
+1 & \cos(\alpha) & \cos(\beta) \\
+\cos(\alpha) & 1 & \cos(\gamma) \\
+\cos(\beta) & \cos(\gamma) & 1
+\end{pmatrix}
+$$
+
+:::
+
+이 행렬이 양의 정부호일 필요충분조건은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\alpha < \beta + \gamma, \quad \beta < \alpha + \gamma, \quad \gamma < \alpha + \beta, \quad \alpha + \beta + \gamma < 2\pi
+$$
+
+:::
+
+**Corollary 9.5.3.** $G$가 $p$-순환이고 $0 < \theta_1, \theta_2, \ldots, \theta_p < \pi$라 하겠습니다. 다음 $G$-부분 지정 행렬을 생각합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{pmatrix}
+1 & \cos(\theta_1) & & & \cos(\theta_p) \\
+\cos(\theta_1) & 1 & \cos(\theta_2) & ? & \\
+ & \cos(\theta_2) & 1 & & \\
+ & ? & & \ddots & \cos(\theta_{p-1}) \\
+\cos(\theta_p) & & & \cos(\theta_{p-1}) & 1
+\end{pmatrix}
+$$
+
+:::
+
+이 행렬에 양의 정부호 완성이 있을 필요충분조건은 $|S|$가 홀수인 모든 $S \subseteq [p]$에 대해 다음이 성립한다는 것입니다.
+
+::: {.overflow-auto}
+
+$$
+\sum_{i \in S} \theta_i < (|S| - 1)\pi + \sum_{j \notin S} \theta_j
+$$
+
+:::
+:::
+
+* Corollary 9.5.3은 Proposition 9.5.2에서 순환의 길이 $p$에 대한 귀납법으로 나옵니다(Barrett, Johnson, and Tarazaga 1993). $p = 3$이면 $|S| = 1$인 세 조건이 삼각부등식, $|S| = 3$인 조건이 $\theta_1 + \theta_2 + \theta_3 < 2\pi$이므로 Proposition 9.5.2와 같습니다(이 포스트의 보충).
+* **(9.5)에 적용(이 포스트의 보충).** $\arccos(0.9) \approx 25.8^\circ$이고 $\arccos(-0.9) \approx 154.2^\circ$입니다. $S = \{4\}$로 두면 $154.2^\circ < 3 \times 25.8^\circ$이어야 하는데 성립하지 않으므로 완성할 수 없습니다.
+
+**Buhl의 결과를 얻는 방법.**
+
+* $n = 2$에서 관측을 벡터 $x_1, \ldots, x_p \in \mathbb{R}^2$로 봅니다. 벡터마다 0이 아닌 상수를 곱하거나 전체를 회전해도(직교변환) MLE의 존재 여부는 달라지지 않습니다. 그래서 일반성을 잃지 않고 $x_1, \ldots, x_p$의 길이가 1이고 모두 위쪽 반원에 있으며 $x_1 = (1, 0)$이라고 둘 수 있습니다.
+* $x_{p+1} := x_1$로 두고 $x_i$와 $x_{i+1}$ 사이의 각을 $\theta_i$로 씁니다. 그러면 Corollary 9.5.3의 각도 조건은 벡터 $x_1, \ldots, x_p$가 Figure 9.3처럼 순환 $G$의 순서와 맞는 두 배열 가운데 하나로 나타나지 **않는다**는 것과 동치임을 보일 수 있습니다.
+* **한 방향의 확인(이 포스트의 보충).** 벡터가 $x_1, x_2, \ldots, x_p$의 순서로 놓이면 이웃한 각을 모두 더한 것이 $x_1$과 $x_p$ 사이의 각이므로 $\theta_p = \theta_1 + \cdots + \theta_{p-1}$입니다. $S = \{p\}$의 조건은 $\theta_p < \theta_1 + \cdots + \theta_{p-1}$이어서 깨집니다. 거꾸로 놓이면 $\theta_1 = \theta_2 + \cdots + \theta_p$가 되어 $S = \{1\}$의 조건이 깨집니다.
+* **Example 9.5.1의 열린 공(이 포스트의 보충).** 그 예의 네 벡터는 각도 $0^\circ, 45^\circ, 90^\circ, 135^\circ$에 순서대로 놓입니다. $X$를 조금 움직여도 직선의 순서는 바뀌지 않으므로 MLE가 없는 상태가 그대로 유지됩니다.
+* **$n = 2$에서 존재할 확률(이 포스트의 보충).** 평균이 0이고 $\Sigma$가 대각이면 $p$개 직선의 방향은 서로 독립이고 균등합니다. 그래서 $\ell_1$에서 시작해 나머지 직선을 만나는 $(p-1)!$가지 순서가 같은 확률로 나오고, $p \ge 4$이면 그 가운데 둘에서만 MLE가 없으므로 존재 확률은 $1 - 2/(p-1)!$입니다. $p = 4$이면 $2/3$입니다.
+
+**필요조건이 충분한 더 넓은 부류.** $G$-부분 지정 행렬을 양의 정부호 행렬로 완성할 수 있으려면, 그래프의 클리크에 해당하는 부분행렬이 모두 양의 정부호이고 $G$의 순환에 해당하는 부분 지정 부분행렬이 모두 Corollary 9.5.3의 조건을 만족해야 합니다.
+
+* Barrett, Johnson, and Loewy (1996)는 이 조건들이 양의 정부호 완성의 존재에 충분하기도 한 그래프를 특징지었습니다. **새로운 4-클리크가 생기지 않는 현 피복**을 갖는 그래프가 그렇습니다.
+* 그런 그래프는 현 그래프와 **직병렬 그래프(series-parallel graph)**, 곧 $q^\#(G) \le 3$인 그래프의 **클리크 합(clique sum)**으로 얻을 수 있습니다(Johnson and McKee 1996).
+* 더 정확히 말하면, 노드 집합을 서로소인 $V = V_1 \cup V_2 \cup V_3$으로 나눌 수 있습니다. $V_1$과 $V_3$ 사이에는 엣지가 없고, $V_2$가 유도하는 부분그래프는 클리크이며, $V_1 \cup V_2$와 $V_2 \cup V_3$이 유도하는 부분그래프는 현 그래프나 직병렬 그래프이거나, 다시 현 그래프 또는 직병렬 그래프의 클리크 합으로 분해됩니다.
+
+그런 그래프에서는 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\mathrm{mlt}(G) = \max(3, q(G)) = q^\#(G)
+$$
+
+:::
+
+* (이 포스트의 안내) 이 식은 포레스트를 빼고 읽어야 합니다. 엣지가 있는 포레스트도 위 부류에 들지만, 현 그래프이므로 $\mathrm{mlt}(G)$와 $q^\#(G)$가 모두 $q(G) = 2$입니다.
+
+**$\mathrm{mlt}(G) < q^\#(G)$인 그래프.** 관측 수가 최소 현 피복의 최대 클리크 크기보다 엄격히 작아도 MLE가 확률 1로 존재하는 그래프가 있을까요? 답은 그렇다입니다.
+
+* $3 \times 3$ 격자에 대해서는 Uhler (2012)가 대수적 논증으로, 더 일반적인 $m \times m$ 격자에 대해서는 Gross and Sullivant (2014)가 조합적 논증으로 보였습니다.
+* $G$가 $m \times m$ 격자이면 $q^\#(G) = m + 1$이지만, Gross and Sullivant (2014)는 격자 크기 $m$과 무관하게 $n = 3$이면 MLE가 확률 1로 존재함을 보였습니다.
+* 격자는 평면 그래프의 특수한 부류입니다. Gross and Sullivant (2014)는 더 일반적으로 모든 평면 그래프에서 $\mathrm{mlt}(G) \le 4$임을 증명했습니다.
+
+이 절의 결과를 표로 모으면 다음과 같습니다(표 정리는 이 포스트의 보충).
+
+::: {.table-responsive}
+
+| 그래프 | 최대가능도 문턱값 | 근거 |
+|:---------------------|:---------------------------|:------------------------|
+| 모든 그래프 | $q(G) \le \mathrm{mlt}(G) \le q^\#(G)$ | 클리크 부분행렬, Theorem 9.3.1 |
+| 현 그래프 | $q(G)$ | Theorem 9.3.1 |
+| 길이 4 이상의 순환 | 3 | Example 9.5.1과 상계 |
+| 새 4-클리크 없는 현 피복을 갖는 그래프 (포레스트 제외) | $\max(3, q(G)) = q^\#(G)$ | Barrett, Johnson, and Loewy (1996) |
+| $m \times m$ 격자 | 3 이하 ($q^\#(G) = m + 1$) | Gross and Sullivant (2014) |
+| 평면 그래프 | 4 이하 | Gross and Sullivant (2014) |
+
+:::
+
+## 9.6 MLE를 계산하는 알고리즘 (Algorithms for Computing the MLE)
+
+MLE가 언제 존재하는지를 보았으니 이제 어떻게 계산하는지로 넘어갑니다.
+
+**내점법.** 9.2절에서 보았듯 역공분산 행렬에 선형 제약을 둔 가우스 모형의 MLE는 볼록 최적화 문제의 해입니다. 그래서 내점법(interior point method) 등으로 다항 시간에 풀 수 있습니다(Boyd and Vandenberghe 2004). 예컨대 규율 볼록 계획법(disciplined convex programming)을 위한 사용하기 쉬운 `matlab` 소프트웨어 `cvx`에 구현되어 있습니다(Grant and Boyd 2014).
+
+**좌표 하강.** 내점법은 다항 시간에 끝나지만, 아주 큰 가우스 그래프 모형에서는 대개 **좌표 하강(coordinate descent)** 알고리즘이 더 실용적입니다. 이 발상은 Dempster (1972)의 원논문에 이미 있었고, $\Sigma$의 성분에 대한 좌표 하강은 Wermuth and Scheidt (1977)가 처음 구현했습니다. 이 알고리즘은 $\Sigma^0 = S$에서 시작해, 다른 성분을 모두 고정하고 $\Sigma_{i,j}$ 방향으로 로그가능도를 최대화하면서 $(i, j) \notin E^*$인 성분을 되풀이해 갱신합니다.
+
+**Algorithm 9.1 ($\Sigma$에 대한 좌표 하강).**
+
+* **입력**: 그래프 $G = (V, E)$, 표본 공분산 행렬 $S$, 정밀도 $\epsilon$
+* **출력**: MLE $\hat\Sigma$
+* **1단계.** $\Sigma^0 = S$로 둡니다.
+* **2단계.** $(u, v) \notin E^*$를 차례로 돌면서 다음 최적화 문제를 풀고 $\Sigma^1 := \Sigma$로 갱신합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&\underset{\Sigma \succeq 0}{\text{maximize}} & &\log\det(\Sigma) \\
+&\text{subject to} & &\Sigma_{i,j} = \Sigma^0_{i,j} \ \text{ for all } (i, j) \neq (u, v)
+\end{aligned}
+$$
+
+:::
+
+* **3–4단계.** $\| \Sigma^0 - \Sigma^1 \|_1 < \epsilon$이면 $\hat\Sigma := \Sigma^1$로 두고 끝냅니다.
+* **5–7단계.** 아니면 $\Sigma^0 := \Sigma^1$로 두고 2단계로 돌아갑니다.
+
+(이 포스트의 안내) $(u, v)$와 $(v, u)$는 대칭성 때문에 함께 움직이고, 고정하는 값은 바로 앞 갱신까지 반영한 현재 값으로 읽으면 됩니다.
+
+**2단계의 닫힌 형식.** $A = \{u, v\}$, $B = V \setminus A$로 두고, 목적함수를 다음 $2 \times 2$ 슈어 보수로 씁니다.
+
+::: {.overflow-auto}
+
+$$
+\Sigma' = \Sigma_{A,A} - \Sigma_{A,B} \Sigma_{B,B}^{-1} \Sigma_{B,A}
+$$
+
+:::
+
+* $\det(\Sigma) = \det(\Sigma') \det(\Sigma_{B,B})$이고 $\Sigma_{B,B}$는 이 최적화에서 고정되어 있으므로, 더해지는 상수를 제외하면 $\log\det(\Sigma) = \log\det(\Sigma')$입니다.
+* 따라서 2단계의 문제는 다음과 동치입니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&\underset{\Sigma' \succeq 0}{\text{maximize}} & &\log\det(\Sigma') \\
+&\text{subject to} & &\Sigma'_{i,i} = \Sigma^0_{i,i} - \Sigma^0_{i,B} (\Sigma^0_{B,B})^{-1} \Sigma^0_{B,i}, \quad i \in A
+\end{aligned}
+$$
+
+:::
+
+* 대각 성분이 정해진 $2 \times 2$ 행렬의 행렬식은 $\Sigma'_{u,u} \Sigma'_{v,v} - (\Sigma'_{u,v})^2$이므로(이 포스트의 보충), 전역 최댓값은 $\Sigma'_{u,v} = 0$에서 얻습니다. 그래서 2단계의 일변수 최적화 문제의 해는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\Sigma_{u,v} = \Sigma_{u,B} \Sigma_{B,B}^{-1} \Sigma_{B,v}
+$$
+
+:::
+
+* 이 갱신은 $\Sigma^{-1}$의 해당 성분을 0으로 만듭니다. Proposition 9.1.1(b)의 증명에서 본 $(K_{A,A})^{-1} = \Sigma'$이 대각이 되기 때문입니다(이유는 이 포스트의 보충).
+* (이 포스트의 안내) 9.5절처럼 관측이 적어 $S$가 특이하면 $\Sigma_{B,B}$도 특이할 수 있습니다. 예컨대 $p = 6$, $n = 3$이면 $S_{B,B}$는 계수가 3인 $4 \times 4$ 행렬입니다. 그때는 $S$ 대신 $S_G$의 양의 정부호 완성을 하나 찾아 시작점으로 삼아야 합니다.
+
+**손으로 따라가기(이 포스트의 보충).** 4-순환에서 대각이 1, 엣지 성분 $S_{1,2}$, $S_{2,3}$, $S_{3,4}$, $S_{1,4}$가 모두 $0.5$, 나머지 $S_{1,3}$, $S_{2,4}$가 $0.2$인 $S$를 생각합니다. 갱신식은 $\Sigma_{1,3} = 0.5 / (1 + \Sigma_{2,4})$와 $\Sigma_{2,4} = 0.5 / (1 + \Sigma_{1,3})$이 됩니다.
+
+::: {.table-responsive}
+
+| 바퀴 | $\Sigma_{1,3}$ | $\Sigma_{2,4}$ |
+|:-------------|:-----------|:-----------|
+| 시작 | 0.2000 | 0.2000 |
+| 1 | 0.4167 | 0.3529 |
+| 2 | 0.3696 | 0.3651 |
+| 3 | 0.3663 | 0.3660 |
+| 극한 | $(\sqrt3 - 1)/2 \approx 0.3660$ | $(\sqrt3 - 1)/2 \approx 0.3660$ |
+
+:::
+
+* $\Sigma_{2,4}$를 갱신하면 방금 0으로 만든 $K_{1,3}$이 다시 0에서 벗어나므로 여러 바퀴를 돌아야 합니다.
+* 극한에서는 $\hat K_{1,3} = \hat K_{2,4} = 0$이고, 아래 Algorithm 9.2로 계산해도 같은 $\hat K$가 나옵니다.
+
+**쌍대 알고리즘.** Algorithm 9.1에 쌍대로, 단위행렬에서 시작해 $(i, j) \in E$에 해당하는 집중 행렬의 성분을 차례로 도는 동등한 알고리즘을 정의할 수 있습니다.
+
+**Algorithm 9.2 ($K$에 대한 좌표 하강).**
+
+* **입력**: 그래프 $G = (V, E)$, 표본 공분산 행렬 $S$, 정밀도 $\epsilon$
+* **출력**: MLE $\hat K$
+* **1단계.** $K^0 = \mathrm{Id}$로 둡니다.
+* **2단계.** $(u, v) \in E$를 차례로 돌면서 다음 최적화 문제를 풀고 $K^1 := K$로 갱신합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&\underset{K \succeq 0}{\text{maximize}} & &\log\det(K) - \mathrm{trace}(KS) \\
+&\text{subject to} & &K_{i,j} = K^0_{i,j} \\
+& & &\text{for all } (i, j) \in (V \times V) \setminus \{(u,u), (v,v), (u,v)\}
+\end{aligned}
+$$
+
+:::
+
+* **3–4단계.** $\| K^0 - K^1 \|_1 < \epsilon$이면 $\hat K := K^1$로 두고 끝냅니다.
+* **5–7단계.** 아니면 $K^0 := K^1$로 두고 2단계로 돌아갑니다.
+
+이번에도 2단계의 해를 닫힌 형식으로 쓸 수 있습니다. 앞과 같이 $A = \{u, v\}$, $B = V \setminus A$로 두면 비슷한 유도로 다음을 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+K_{A,A} = (S_{A,A})^{-1} + K_{A,B} K_{B,B}^{-1} K_{B,A}
+$$
+
+:::
+
+* 이 갱신은 $\Sigma_{A,A}$를 $S_{A,A}$와 같게 만듭니다. $(\Sigma_{A,A})^{-1} = K_{A,A}$ $-\ K_{A,B} K_{B,B}^{-1} K_{B,A}$이기 때문입니다(이유는 이 포스트의 보충).
+* 충분통계량을 맞추어 가는 이 알고리즘은 분할표에서 MLE를 계산하는 **반복 비례 조정(iterative proportional scaling)**과 유사합니다(Haberman 1974). 두 알고리즘의 수렴은 모두 Speed and Kiiveri (1986)가 증명했습니다.
+* (이 포스트의 안내) 이웃이 없는 노드 $i$의 대각 성분은 2단계에서 갱신되지 않으므로 $\hat K_{i,i} = 1 / S_{i,i}$로 따로 두어야 합니다.
+
+**두 좌표 하강의 비교(이 포스트의 보충).**
+
+::: {.table-responsive}
+
+| | Algorithm 9.1 | Algorithm 9.2 |
+|:----------------|:--------------------------|:--------------------------|
+| 움직이는 행렬 | $\Sigma$ | $K$ |
+| 시작점 | $S$ | 단위행렬 |
+| 도는 성분 | 엣지가 아닌 쌍 $(u, v) \notin E^*$ | 엣지 $(u, v) \in E$ |
+| 언제나 지키는 조건 | $\Sigma_G = S_G$ | 엣지가 아닌 쌍에서 $K_{u,v} = 0$ |
+| 한 번의 갱신이 맞추는 조건 | $(\Sigma^{-1})_{u,v} = 0$ | $\Sigma_{A,A} = S_{A,A}$ |
+
+:::
+
+**닫힌 형식의 MLE: 완전 그래프와 현 그래프.** 일반적으로 MLE는 반복 계산으로 구해야 하지만, 닫힌 형식으로 추정할 수 있는 경우도 있습니다.
+
+* **완전 그래프.** 자명한 경우입니다. MLE가 존재하면, 곧 $S$가 비특이이면 $\hat K = S^{-1}$입니다.
+* **현 그래프.** Lauritzen (1996, Section 5.3.2)은 현 그래프에서도 MLE가 닫힌 형식의 해를 가짐을 보였습니다. 현 그래프 $G = (V, E)$가 클리크들의 클리크 합이라는 사실에 바탕을 둡니다.
+  * 곧 노드 집합을 서로소인 $V = A \cup B \cup C$로 나눌 수 있습니다. $A$와 $C$ 사이에는 엣지가 없고, $B$가 유도하는 부분그래프는 클리크이며, $A \cup B$와 $B \cup C$가 유도하는 부분그래프는 클리크이거나 다시 클리크들의 클리크 합으로 분해됩니다.
+  * 이런 분해에서 $B$를 **분리자(separator)**라고 합니다.
+
+::: {.callout-important}
+## 현 그래프의 MLE (Lauritzen 1996, Proposition 5.9)
+
+MLE가 존재한다고 가정하면 현 그래프에 대한 가우스 그래프 모형의 MLE는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat K = \sum_{C \in \mathcal{C}} \big[ (S_{C,C})^{-1} \big]^{\mathrm{fill}} - \sum_{B \in \mathcal{B}} \big[ (S_{B,B})^{-1} \big]^{\mathrm{fill}}
+\tag{9.7}
+$$
+
+:::
+
+* $\mathcal{C}$는 $G$의 극대 클리크의 집합입니다.
+* $\mathcal{B}$는 $G$의 클리크 분해에 나오는 분리자의 모임이고 중복도를 셉니다. 곧 한 클리크가 여러 번 나올 수 있습니다.
+* $[A_{HH}]^{\mathrm{fill}}$은 $H \subset V$에 해당하는 부분행렬이 $A$이고 나머지 성분을 모두 0으로 채운 $p \times p$ 행렬입니다.
+:::
+
+**가장 단순한 경우의 증명.** $A \cup B$와 $B \cup C$에 해당하는 부분그래프가 클리크이면 (9.7)은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat K = \big[ S_1^{-1} \big]^{\mathrm{fill}} + \big[ S_2^{-1} \big]^{\mathrm{fill}} - \big[ S_B^{-1} \big]^{\mathrm{fill}}
+\tag{9.8}
+$$
+
+:::
+
+여기서 $S_1 = S_{AB,AB}$, $S_2 = S_{BC,BC}$, $S_B = S_{B,B}$로 줄여 썼습니다. 부분행렬을 먼저 취한 뒤 역행렬을 구한다는 점도 이 표기에서 분명해집니다.
+
+* $(i, j) \notin E^*$이면 $\hat K_{i,j} = 0$이므로, (9.8)을 증명하려면 $(\hat K^{-1})_G = S_G$임을 보이면 됩니다. 먼저 $\hat K$를 펼쳐 씁니다. 블록 $D$와 아래의 $M$은 줄이 길어 이 포스트가 따로 이름 붙인 것입니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\hat K &= \begin{pmatrix}
+(S_1^{-1})_{A,A} & (S_1^{-1})_{A,B} & 0 \\
+(S_1^{-1})_{B,A} & D & (S_2^{-1})_{B,C} \\
+0 & (S_2^{-1})_{C,B} & (S_2^{-1})_{C,C}
+\end{pmatrix} \\
+D &= (S_1^{-1})_{B,B} + (S_2^{-1})_{B,B} - S_B^{-1}
+\end{aligned}
+\tag{9.9}
+$$
+
+:::
+
+* $\hat K^{-1}$을 $\hat\Sigma$로 쓰고 $C$에 대한 슈어 보수를 취하면 다음을 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\hat\Sigma_{AB,AB} &= \begin{pmatrix}
+(S_1^{-1})_{A,A} & (S_1^{-1})_{A,B} \\
+(S_1^{-1})_{B,A} & M
+\end{pmatrix}^{-1} \\
+M &= D - (S_2^{-1})_{B,C} \big( (S_2^{-1})_{C,C} \big)^{-1} (S_2^{-1})_{C,B}
+\end{aligned}
+$$
+
+:::
+
+* 슈어 보수를 한 번 더 쓰면 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+(S_2^{-1})_{B,B} - (S_2^{-1})_{B,C} \big( (S_2^{-1})_{C,C} \big)^{-1} (S_2^{-1})_{C,B} = S_B^{-1}
+$$
+
+:::
+
+* 그러므로 $M = (S_1^{-1})_{B,B}$이고 $\hat\Sigma_{AB,AB} = S_1$입니다. 같은 방식으로 $\hat\Sigma_{BC,BC} = S_2$이므로 $\hat\Sigma_G = S_G$입니다.
+* 더 일반적인 (9.7)은 (9.9)를 되풀이해 쓰는 귀납법으로 얻습니다. $\square$
+
+**MLE의 유리식과 ML 차수.** 닫힌 형식의 존재보다 더 강한 성질은 MLE를 표본 공분산 행렬 성분의 **유리식**으로 쓸 수 있느냐입니다.
+
+* 중요한 관찰은 가능도 방정식의 임계점 수가 일반적인 자료에 대해 일정하다는 것입니다. 곧 확률 1로 일정하고, 측도가 0인 부분공간에서는 더 작을 수 있습니다.
+* 일반적인 자료에 대한 가능도 방정식의 해의 수, 동치로 해의 최대 개수를 **최대가능도 차수(maximum likelihood degree, ML degree)**라고 합니다. 따라서 모형이 MLE의 유리식을 가질 필요충분조건은 ML 차수가 1이라는 것입니다.
+* Sturmfels and Uhler (2010)는 가우스 그래프 모형의 ML 차수가 1일 필요충분조건이 그래프가 현 그래프라는 것임을 보였습니다.
+* 4-순환의 ML 차수는 쉽게 계산할 수 있고 5로 알려져 있습니다. 오픈소스 컴퓨터 대수 시스템 `Singular`(Decker et al. 2015)로 계산하는 코드는 Drton, Sturmfels, and Sullivant (2009, Example 2.1.13)에 있습니다.
+* 순환의 ML 차수는 길이에 대해 지수적으로 증가해, 길이가 $p \ge 3$이면 $(p-3)\,2^{p-2} + 1$이라고 **추측**됩니다(Drton, Sturmfels, and Sullivant 2009, Section 7.4). $p = 3, 4, 5$를 넣으면 $1, 5, 17$이고, 앞의 두 값은 위의 결과와 맞습니다(이 포스트의 보충).
+* 가우스 그래프 모형의 가능도 함수는 엄격히 오목하므로, ML 차수가 1보다 커도 국소 최댓값은 여전히 하나뿐입니다. 현 그래프가 아니면 ML 방정식에 복소수 해가 여럿 있지만, 실수이면서 양의 정부호 행렬을 주는 해는 언제나 하나입니다(이 포스트의 안내: MLE가 존재하는 자료에서 그렇습니다).
+
+## 9.7 그래프의 학습 (Learning the Underlying Graph)
+
+지금까지는 그래프가 주어졌다고 가정했습니다. 이 절은 자료에서 그래프를 학습하는 대표적인 모형 선택 방법을 짧게 개관합니다. 자세한 내용과 실제 예는 Højsgaard, Edwards, and Lauritzen (2012)에 있습니다.
+
+**단계적 탐색.** 흔히 쓰는 방법입니다.
+
+* 빈 그래프에서 시작해 전진 탐색을 하거나(완전 그래프에서 시작해 후진 탐색을 하거나), 가능한 엣지를 차례로 돌면서 어떤 기준값이 줄어들면 그 엣지를 더합니다(또는 지웁니다).
+* 기준값을 가장 작게 만드는 엣지를 찾아 더하거나 지울 수도 있지만, 이쪽은 상당히 느립니다.
+* 흔히 쓰는 목적함수는 **아카이케 정보 기준(Akaike information criterion, AIC)**(Akaike 1974)과 **베이즈 정보 기준(Bayesian information criterion, BIC)**(Schwarz 1978)입니다. 둘 다 모형의 복잡도에 따라 가능도에 벌점을 줍니다.
+
+::: {.overflow-auto}
+
+$$
+-2\ell + \lambda |E|
+\tag{9.10}
+$$
+
+:::
+
+* $\ell$은 로그가능도 함수, $\lambda$는 모형의 복잡도에 벌점을 주는 모수, $|E|$는 엣지의 수, 곧 모형의 모수의 수입니다(이 포스트의 안내: 그래프와 무관하게 수가 같은 대각 성분과 평균의 모수는 빼고 센 것입니다).
+* (9.10)에서 $\lambda = 2$이면 AIC, $\lambda = \log(n)$이면 BIC입니다.
+
+**유의성 검정.** 특정 편상관이 0인지 검정해 해당 엣지를 지울 수도 있습니다. 편상관이 0이라는 가설의 검정은 피셔의 $z$-변환(Fisher 1915)으로 만듭니다.
+
+* $K_{i,j} = 0$을 검정하려고 $A = \{i, j\}$, $B = V \setminus A$로 둡니다. Proposition 9.1.1에서 $K_{A,A}^{-1} = \Sigma_{A \mid B}$였으므로, $K_{i,j} = 0$의 검정은 상관 $\rho_{i,j \mid B}$가 0인지의 검정과 동치입니다.
+* $\rho_{i,j \mid B}$의 표본 추정값은 표본 조건부 공분산 $c_{i,j}$를 정규화해 얻습니다. $c_{i,j}$는 이 포스트가 붙인 기호입니다.
+
+::: {.overflow-auto}
+
+$$
+c_{i,j} = S_{i,j} - S_{i,B} S_{B,B}^{-1} S_{B,j}, \qquad
+\hat\rho_{i,j \mid B} = \frac{c_{i,j}}{\sqrt{c_{i,i}\, c_{j,j}}}
+$$
+
+:::
+
+**피셔의 $z$-변환**은 다음과 같이 정의합니다.
+
+::: {.overflow-auto}
+
+$$
+\hat z_{i,j \mid B} = \frac12 \log\left( \frac{1 + \hat\rho_{i,j \mid B}}{1 - \hat\rho_{i,j \mid B}} \right)
+$$
+
+:::
+
+검정통계량은 다음과 같고, $T_n$이 $\Phi^{-1}(1 - \alpha/2)$보다 크면 기각합니다. $\Phi$는 $\mathcal{N}(0, 1)$의 누적분포함수이고, 원서는 이 검정의 크기가 $\alpha$임을 Fisher (1915)가 보였다고 적습니다.
+
+::: {.overflow-auto}
+
+$$
+T_n = \sqrt{n - p + 2 - 3}\ \big| \hat z_{i,j \mid B} \big| = \sqrt{n - |B| - 3}\ \big| \hat z_{i,j \mid B} \big|
+$$
+
+:::
+
+::: {.callout-warning}
+## 원서의 검정 식에는 인쇄 오류가 있습니다
+
+(이 포스트의 안내) 원고판과 출판본이 모두 다음과 같이 인쇄했으므로, 위에는 고친 식을 적었습니다.
+
+* **편상관.** 원서는 $\hat\rho_{i,j \mid B}$를 $S_{i,j} - S_{i,B} S_{B,B}^{-1} S_{B,j}$로 적지만, 이것은 조건부 **공분산**의 추정값입니다. 상관이 되려면 조건부 표준편차로 나누어야 하고, 그 결과는 $-(S^{-1})_{i,j}$를 $\sqrt{(S^{-1})_{i,i} (S^{-1})_{j,j}}$로 나눈 값과 같습니다.
+* **검정통계량.** 근호가 $|\hat z_{i,j \mid B}|$까지 덮고 있지만 $n - |B| - 3$에만 걸려야 합니다. 이 값이 양수여야 하므로 $n > p + 1$일 때 쓸 수 있습니다.
+* **기각역.** 원서가 기각역으로 적은 구간 $(-\Phi^{-1}(1 - \alpha/2)$, $\Phi^{-1}(1 - \alpha/2))$는 기각하지 **않는** 영역입니다.
+
+또 $\hat z_{i,j \mid B}$의 정규성은 근사이므로 검정의 크기도 근사적으로 $\alpha$입니다.
+:::
+
+**문턱값 자르기.** 단계적 선택 전략은 큰 문제에서는 실용적이지 않거나, 관련 있는 탐색 공간 가운데 작은 일부만 훑게 된다는 문제가 있습니다. 소박해 보이는 간단한 대안은 편상관에 문턱값을 정해 두고, (절댓값이) 그보다 작은 편상관에 해당하는 엣지를 모두 지우는 것입니다. 흔히 잘 작동하지만, 그렇게 얻은 역공분산 행렬의 추정값이 양의 정부호가 아닐 수 있다는 단점이 있습니다.
+
+**glasso.** 또 다른 대안은 **glasso** 알고리즘(Friedman, Hastie, and Tibshirani 2008)입니다. $\ell_1$-벌점 로그가능도 함수를 최대화합니다.
+
+::: {.overflow-auto}
+
+$$
+\ell_{\mathrm{pen}}(K) = \log\det(K) - \mathrm{tr}(KS) - \lambda |K|_1
+$$
+
+:::
+
+* $\lambda$는 모형의 복잡도에 벌점을 주는 음이 아닌 모수이고, $|K|_1$은 집중 행렬의 **비대각** 성분의 절댓값의 합입니다.
+* $|K|_1$은 $K$의 0이 아닌 성분의 수를 대신하는 볼록 대리 함수입니다. 덕분에 벌점 로그가능도를 내점법이나 9.6절과 비슷한 좌표 하강 같은 볼록 계획법으로 효율적으로 최적화할 수 있습니다(예: Mazumder and Hastie 2012).
+* $\ell_1$-벌점 최대가능도 추정의 큰 장점은 고차원 상황에도 쓸 수 있고 구조 복원에 대한 보장이 따른다는 것입니다(Ravikumar et al. 2011).
+
+**비슷한 보장을 갖는 다른 방법들.** 고차원 가우스 그래프 모형을 학습하는 여러 대안이 제안되었습니다. 12장이 고차원 상황의 그래프 모형을 자세히 다룹니다.
+
+* 라쏘를 쓰는 노드별 회귀(Meinshausen and Bühlmann 2006)
+* 역행렬 추정을 위한 제약 $\ell_1$-최소화 접근(CLIME)(Cai, Liu, and Luo 2011)
+* 거짓발견율(false discovery rate)을 통제하는 검정 접근(Liu 2013)
+
+## 9.8 선형 제약을 갖는 다른 가우스 모형 (Other Gaussian Models with Linear Constraints)
+
+가우스 그래프 모형은 집중 행렬에 특정한 등식 제약, 곧 일부 성분을 0으로 두는 제약을 건 가우스 모형입니다. 마지막 절은 다른 선형 제약을 갖는 가우스 모형을 개관합니다.
+
+**색칠한 그래프와 RCON 모형.** 가우스 그래프 모형은 노드와 엣지에 색을 칠해 일반화할 수 있습니다. 무향 그래프 $G = (V, E)$의 노드를 서로 다른 $s$개의 색으로, 엣지를 $t$개의 색으로 칠하면 노드 집합과 엣지 집합이 색 부류로 분할됩니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+V &= V_1 \cup V_2 \cup \cdots \cup V_s, \quad s \le p \\
+E &= E_1 \cup E_2 \cup \cdots \cup E_t, \quad t \le |E|
+\end{aligned}
+$$
+
+:::
+
+* $G$ 위의 **RCON 모형**은 다음 등식 제약을 더한 $G$ 위의 가우스 그래프 모형입니다.
+  * $i$와 $j$가 같은 노드 색 부류에 있으면 $K_{i,i} = K_{j,j}$입니다.
+  * $(i, j)$와 $(u, v)$가 같은 엣지 색 부류에 있으면 $K_{i,j} = K_{u,v}$입니다.
+* 따라서 그래프 $G$ 위의 가우스 그래프 모형은 모든 노드와 엣지의 색이 서로 다른 RCON 모형입니다.
+
+RCON 모형의 MLE도 볼록 최적화 문제로 구하고, 쌍대 문제는 쉽게 계산할 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&\underset{\Sigma \succeq 0}{\text{minimize}} & &-\log\det \Sigma - p \\
+&\text{subject to} & &\sum_{\alpha \in V_i} \Sigma_{\alpha,\alpha} = \sum_{\alpha \in V_i} S_{\alpha,\alpha}, & &1 \le i \le s \\
+& & &\sum_{(\alpha,\beta) \in E_j} \Sigma_{\alpha,\beta} = \sum_{(\alpha,\beta) \in E_j} S_{\alpha,\beta}, & &1 \le j \le t
+\end{aligned}
+$$
+
+:::
+
+* MLE가 존재하기 위한 제약이 $G$ 위의 가우스 그래프 모형보다 느슨해졌습니다. 가우스 그래프 모형에서는 성분마다 제약이 걸리지만, RCON 모형에서는 색 부류 안 성분의 합에만 제약이 걸립니다.
+* RCON 모형은 Højsgaard and Lauritzen (2008)이 도입했습니다. 바탕 모형에 대칭성을 가정할 수 있는 응용에 쓸모가 있습니다. 대칭성을 더하면 모수의 수가 줄고, 경우에 따라 MLE가 존재하는 데 필요한 관측 수도 줄어듭니다.
+* **예.** $G$가 4-순환이고 노드 색 부류와 엣지 색 부류가 하나씩이면, 곧 모든 노드를 같은 색으로, 모든 엣지를 같은 색으로 칠하면 관측 1개로도 MLE가 확률 1로 존재함을 보일 수 있습니다. 9.5절에서 순환의 $\mathrm{mlt}(G)$가 3이었던 것과 대조됩니다. 다른 예는 Højsgaard and Lauritzen (2008)과 Uhler (2012)에 있습니다.
+
+**위 예의 확인(이 포스트의 보충).** 4-순환의 인접행렬을 $N$이라 하면 모형은 $K = aI + bN$입니다.
+
+* $N$의 고윳값은 $2, 0, 0, -2$이므로 $K$가 양의 정부호일 필요충분조건은 $a > 2|b|$입니다.
+* 쌍대성에 따라 MLE가 존재할 필요충분조건은 $a \ge 2|b|$인 모든 $(a, b) \neq (0, 0)$에서 $a\,\mathrm{tr}(S) + b \langle S, N \rangle > 0$인 것, 곧 $|\langle S, N \rangle| < 2\,\mathrm{tr}(S)$입니다.
+* 관측 하나 $x$로 만든 $S = xx^T$에서는 이 조건이 $|x^T N x| < 2\|x\|^2$입니다. 등호는 $x$가 고윳값 $\pm 2$의 고유벡터, 곧 $(1, \pm1, 1, \pm1)$의 상수배(두 부호는 같음)일 때만 성립하므로 확률 1로 MLE가 존재합니다.
+
+**집중 행렬이나 공분산 행렬의 선형 등식 제약.**
+
+* 더 일반적인 이 모형은 Anderson (1970)이 도입했습니다. 여러 시계열 모형에서 나오는 공분산 행렬과 집중 행렬의 선형 구조가 동기였습니다.
+* 9.2절에서 지적했듯 가우스 가능도는 $\Sigma$의 함수로 보면 양의 정부호 행렬의 뿔 전체에서 오목한 것은 아닙니다. 그래서 **공분산 행렬**에 선형 제약을 둔 가우스 모형의 최대가능도 추정은 일반적으로 볼록 최적화 문제가 되지 않고 국소 최댓값이 많습니다.
+* Anderson은 그런 모형의 MLE를 계산하는 반복 절차로 뉴턴–랩슨 방법(Anderson 1970)과 스코어링 방법(Anderson 1973)을 제안했습니다.
+
+**표본이 충분히 많으면.**
+
+* 가우스 가능도는 $\Sigma$의 함수로 $\mathbb{S}^p_{\succ 0}$의 넓은 영역, 곧 $2S - \Sigma \in \mathbb{S}^p_{\succ 0}$인 $\Sigma$에서는 오목합니다(방향을 고친 이유는 9.2절의 안내 참고).
+* Zwiernik, Uhler, and Richards (2016)는 표본 크기가 충분히 크면($n \simeq 14p$) 공분산 행렬에 선형 등식 제약을 둔 가우스 모형의 MLE가 높은 확률로 이 영역에 있음을 보였습니다. 이 범위에서는 선형 가우스 공분산 모형의 최대가능도 추정이 마치 볼록 최적화 문제인 것처럼 움직입니다.
+
+**선형 공분산 모형의 닫힌 형식.** 9.6절에서 가우스 그래프 모형에 던진 질문을 여기서도 할 수 있습니다.
+
+* Szatrowski (1980, 1985)는 선형 가우스 공분산 모형의 MLE가 명시적 표현을 가질 필요충분조건이 $\Sigma$와 $\Sigma^{-1}$이 같은 선형 제약을 만족하는 것임을 보였습니다.
+* 이는 모형을 정의하는 선형 부분공간 $\mathcal{L}$이 **요르단 대수(Jordan algebra)**를 이룬다는 것, 곧 $\Sigma \in \mathcal{L}$이면 $\Sigma^2 \in \mathcal{L}$이기도 하다는 것과 동치입니다(Jensen 1988).
+* Szatrowski는 이 모형 부류에서 Anderson (1973)의 스코어링 방법이 모형 안의 어떤 양의 정부호 행렬에서 시작하더라도 한 번의 반복으로 MLE를 준다는 것도 증명했습니다.
+
+**집중 행렬의 선형 부등식 제약과 $\mathrm{MTP}_2$.** 집중 행렬에 선형 부등식 제약을 두어도 ML 추정은 볼록 최적화 문제가 됩니다. **2차 다변량 전양(multivariate totally positive of order two, $\mathrm{MTP}_2$)**인 가우스 분포가 그 예입니다.
+
+* $\mathrm{MTP}_2$는 양의 종속성의 한 형태이고, 가우스 분포에서는 모든 $i \neq j$에서 $K_{i,j} \le 0$임을 함의합니다.
+* 가우스 $\mathrm{MTP}_2$ 분포는 Karlin and Rinott (1983)이 연구했고, 더 최근에는 Lauritzen, Uhler, and Zwiernik (2017)과 Slawski and Hein (2015)이 기계학습과 더 응용적인 관점에서 연구했습니다.
+* Fallat et al. (2017)은 $\mathrm{MTP}_2$ 분포가 조건부 독립 제약에 관해 주목할 만한 성질을 가짐을 보였습니다.
+* 이런 모형에서는 표본 상관행렬의 신장 포레스트(spanning forest)가 언제나 최대가능도 그래프의 부분그래프이고, 이 사실로 그래프 학습 알고리즘의 속도를 높일 수 있습니다(Lauritzen, Uhler, and Zwiernik 2017).
+* $\mathrm{MTP}_2$ 가우스 모형의 MLE는 관측 2개만으로도 확률 1로 존재합니다(Slawski and Hein 2015).
+* 이런 성질 때문에 $\mathrm{MTP}_2$ 가우스 모형은 고차원 그래프 모형의 추정에서 흥미로운 대상입니다.
+
+공분산 추정 전반에 대한 포괄적인 개관과 다른 여러 공분산 행렬 제약에 관한 논의는 Pourahmadi (2011)에 있습니다.
+
+## 정리하며 (Closing Remarks)
+
+이 장의 논리 사슬을 표 하나로 요약하면 다음과 같습니다.
+
+::: {.table-responsive}
+
+| 단계 | 내용 | 근거 |
+|:----------|:------------------------------------------|:------------|
+| **① 모형** | 무향 그래프 $G$에 없는 엣지마다 집중 행렬 $K = \Sigma^{-1}$의 성분을 0으로 둔 가우스 모형입니다. 없는 엣지는 나머지 변수를 모두 조건으로 둔 조건부 독립에 대응합니다 | 9.1절, Corollary 9.1.2 |
+| **② 일반 CI** | 임의의 집합을 조건으로 둔 두 변수의 조건부 독립은 $\Sigma$ 또는 $K$의 특정한 거의 주 소행렬식이 0이라는 것과 동치입니다 | Proposition 9.1.3 |
+| **③ 볼록 최적화** | 로그가능도는 $K$의 함수로 오목하고 $\mathcal{K}_G$는 볼록뿔이므로 ML 추정은 볼록 최적화 문제입니다. $\Sigma$의 함수로는 일반적으로 뿔 전체에서 오목한 것은 아닙니다 | Proposition 9.2.1, 식 (9.2)–(9.3) |
+| **④ 쌍대 문제** | 쌍대는 엣지와 대각 성분을 $S$에 고정하고 행렬식을 최대화하는 엔트로피 최대화입니다. 실행가능점이 없는 것과 MLE가 없는 것이 동치입니다 | 식 (9.4) |
+| **⑤ 행렬 완성** | MLE는 $S_G$에 양의 정부호 완성이 있을 때, 그리고 그때만 존재합니다. 완전히 지정된 부분행렬의 양의 정부호성은 언제나 필요하고, 현 그래프일 때에만 모든 부분 지정 행렬에 대해 충분하기도 합니다 | 9.3절, Theorem 9.3.1 |
+| **⑥ 볼록 기하** | 충분통계량의 뿔은 집중 행렬의 뿔의 쌍대이고, 올이 공집합이 아니면 $\mathcal{K}_{\mathcal{L}}^{-1}$과 정확히 한 점, 곧 MLE에서 만납니다 | Proposition 9.4.1, Theorem 9.4.2, Figure 9.1 |
+| **⑦ 필요한 관측 수** | $q(G) \le \mathrm{mlt}(G) \le q^\#(G)$입니다. 현 그래프에서는 $q(G)$이고, 길이 4 이상의 순환에서는 3이며, 평면 그래프에서는 4 이하입니다 | 9.5절, Figure 9.3 |
+| **⑧ 계산** | 일반적으로는 내점법이나 $\Sigma$ 또는 $K$에 대한 좌표 하강으로 반복 계산하고, 현 그래프에서는 MLE가 존재하면 클리크와 분리자에 해당하는 부분행렬의 역행렬로 쓴 닫힌 형식이 있습니다 | Algorithms 9.1–9.2, 식 (9.7) |
+| **⑨ ML 차수** | MLE가 표본 공분산의 유리식일 필요충분조건은 ML 차수가 1인 것이고, 가우스 그래프 모형에서는 그래프가 현 그래프인 것과 동치입니다 | 9.6절 |
+| **⑩ 그래프 학습** | 단계적 탐색, 편상관의 검정과 문턱값 자르기, glasso 등이 있습니다. $\ell_1$-벌점 방법은 고차원에서도 쓸 수 있고 구조 복원의 보장이 따릅니다 | 9.7절, 식 (9.10) |
+| **⑪ 다른 선형 제약** | 집중 행렬에 선형 등식(RCON)이나 부등식($\mathrm{MTP}_2$)을 더해도 볼록 문제로 남고, 경우에 따라 필요한 관측 수가 줄어듭니다. 공분산 행렬의 선형 등식 제약은 일반적으로 볼록 문제가 되지 않지만, 표본이 충분히 크면 높은 확률로 볼록 문제처럼 움직입니다 | 9.8절 |
+
+:::

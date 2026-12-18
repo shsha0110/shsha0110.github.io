@@ -1,0 +1,1177 @@
+---
+title: "Chapter 13. Nonparametric Graphical Models"
+description: "가우스 가정을 완화하면서도 계산할 수 있는 네 가지 그래프 모형(준모수 지수족, 포레스트, 논패라노멀, 텐서곱 평활 스플라인 ANOVA)이 각각 무엇을 제한하고 어떻게 추정되는지 다루는 Handbook of Graphical Models 13장을 정리합니다."
+author: "유성현"
+categories: [Causal Inference]
+format:
+  html:
+    toc: true
+    number-sections: false
+    code-fold: show
+    math: true
+order: 13
+---
+
+> 본 포스트는 **Marloes Maathuis** · **Mathias Drton** · **Steen Lauritzen** · **Martin Wainwright**가 엮은 *Handbook of Graphical Models* (CRC Press, 2018)의 Chapter 13 *Nonparametric Graphical Models* (원서 311–326쪽)를 바탕으로, 원서의 절 순서를 따라 내용을 풀어 쓴 해설 노트입니다. 이 장은 노스웨스턴 대학교의 **Han Liu**와 예일 대학교의 **John Lafferty**가 썼습니다. 문장 단위 번역이 아니라 각 절의 논지 · 모형 · 정리 · 식 · 그림을 빠짐없이 짚으면서 다시 정리한 것이며, 쪽 번호는 편집자들의 2018년 5월 원고판 PDF를, 절 · 그림 · 식 번호는 원서를 따릅니다. 원서에 없는 유도와 예에는 "(이 포스트의 보충)", 표기나 읽는 법에 관한 설명에는 "(이 포스트의 안내)"를 붙였습니다.
+
+## 한 줄 요약 (TL;DR)
+
+> **"이 장의 네 그래프 모형은 가우스 가정을 완화하는 대신, 분포 · 상호작용 · 그래프 · 매끄러움 가운데 저마다 한 곳을 제한해서 계산할 수 있게 만든 모형입니다."**
+>
+> 일반적인 그래프 모형의 밀도는 정규화 상수를 효율적으로 계산하거나 근사할 수 없는 것이 보통이어서 그대로는 쓰기 어렵습니다. 준모수 지수족 모형은 상호작용을 $\beta_{k\ell}x_k x_\ell$로 묶고 주효과를 자유롭게 두며, 장애모수가 소거되는 유사가능도 손실로 추정합니다. 포레스트 모형은 그래프에 순환이 없다고 제한하고, 이변량 밀도 추정과 최대가중 신장 트리로 구조를 찾습니다. 논패라노멀은 변수마다 단조 변환을 거치면 결합분포가 다변량 가우스가 된다고 가정하므로, 변환된 변수의 정밀도 행렬에서 조건부 독립 그래프를 읽습니다. 텐서곱 평활 스플라인 ANOVA 모형은 퍼텐셜의 매끄러움을 제한하고, 정규화 상수가 필요 없는 스코어 매칭으로 추정합니다.
+
+## 13.1 서론 (Introduction)
+
+이 장은 연속 자료와 혼합 자료를 위한 그래프 모형을 여럿 소개합니다. 모두 9장에서 살펴본 가우스 그래프 모형보다 약한 가정을 두는 준모수 · 비모수 기법입니다.
+
+**출발점: 조건부 독립 그래프.** 무향 그래프 모형의 표준적인 정의는 1.7절에 나왔습니다. 분포 $P$를 따르는 확률벡터 $X = (X_1, \ldots, X_d)$에 대응하는 **무향 그래프(undirected graph)** $G = (V, E)$는 변수마다 노드를 하나씩, 모두 $d$개 갖습니다. 엣지 $(i, j)$가 $E$에서 빠진다는 것은 나머지 변수 $X_{\setminus\{i,j\}}$ $\equiv (X_s : 1 \le s \le d,$ $s \neq i, j)$가 주어졌을 때 $X_i$와 $X_j$가 독립이라는 것과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+X_i \perp\!\!\!\perp X_j \mid X_{\setminus\{i,j\}}
+\tag{13.1}
+$$
+
+:::
+
+$G$를 **조건부 독립 그래프(conditional independence graph)**라고도 부릅니다.
+
+**일반형은 너무 일반적입니다.** 무향 그래프가 나타내는 엄격히 양의 확률밀도의 일반형은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+p(x) = \frac{1}{Z(\psi)} \exp\Big(\sum_{C \in \mathcal{C}(G)} \psi_C(x_C)\Big) = \prod_{C \in \mathcal{C}(G)} \phi_C(X_C)
+\tag{13.2}
+$$
+
+:::
+
+* 합은 그래프의 모든 **클리크(clique)**, 곧 서로 모두 이어진 노드 집합에 대해 취하고, 인자 $\phi_C(X_C) > 0$은 **퍼텐셜 함수(potential function)**라고도 부릅니다.
+* 이 식은 일반적인 비모수 회귀 모형에 대응하는 그래프 모형입니다.
+* 그러나 가정을 더하지 않으면 너무 일반적이어서 실용적이지 못합니다. **정규화 상수(normalizing constant)** $Z(\psi)$가 필요한데, 일반적으로 이 값은 효율적으로 계산하거나 근사할 수 없기 때문입니다.
+
+**해결 방향: 모형을 제한하기.** 이 장은 계산할 수 있으면서 통계적 성질도 좋은 모형이 나오도록 제한을 거는 네 가지 방법을 다룹니다. 여기서 제시하는 모형은 **엣지 퍼텐셜(edge potential)**과 **노드 퍼텐셜(vertex potential)**로 표현합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+p(x) &= \frac{1}{Z(\psi)} \exp\Big(\underbrace{\sum_{(i,j) \in E(G)} \psi_{ij}(x_i, x_j)}_{\text{interaction terms}} + \underbrace{\sum_{i \in V(G)} \psi_i(x_i)}_{\text{main effects}}\Big) \\
+&= \prod_{(i,j) \in E(G)} \phi_{i,j}(x_i, x_j) \prod_{i \in V(G)} \phi_i(x_i)
+\end{aligned}
+\tag{13.3}
+$$
+
+:::
+
+$Z(\psi)$는 $p(x)$가 올바른 밀도가 되게 하는 분배함수입니다. 일변량 항 $\psi_i(x_i)$는 **주효과(main effect)**로, 이변량 항 $\psi_{ij}(x_i, x_j)$는 **상호작용 항(interaction term)**으로 볼 수 있습니다.
+
+**네 모형의 퍼텐셜.**
+
+* **지수족 그래프 모형(13.2절).** 준모수 모형의 한 족입니다. 엣지 퍼텐셜은 선형, 곧 $\psi_{ij} = \beta_{ij} x_i x_j$이고, 노드 퍼텐셜 $\psi_i(x_i)$는 정칙성 가정만 따르는 일반적인 함수입니다.
+* **트리와 포레스트(13.3절).** 엣지와 노드 퍼텐셜이 모두 비모수입니다. 대신 조건부 독립 그래프에 순환이 없다고 가정해서 계산 가능성을 얻습니다.
+* **코퓰라 그래프 모형(13.4절).** 가우스 코퓰라, 곧 **논패라노멀(nonparanormal)**에서 상호작용 항은 $\psi_{ij}(x_i, x_j)$ $= \beta_{ij} f_i(x_i) f_j(x_j)$ 꼴이고, $f_i$는 엄격히 증가하는 함수입니다. 주효과는 $\psi_i(x_i)$ $= \beta_i f_i(x_i)^2 + \log f_i'(x_i)$이고 $f_i'$는 도함수입니다. 트리와 코퓰라를 자연스럽게 결합할 수도 있습니다.
+* **텐서곱 평활 스플라인(13.5절).** 평활 스플라인의 쌍별 텐서곱에 바탕을 둔 로그 밀도 ANOVA 모형입니다. 정규화 상수를 계산해야 하는 병목은 **스코어 매칭(score matching)**이라는 대리 손실함수로 피합니다.
+
+(이 포스트의 보충) 논패라노멀의 퍼텐셜이 위 꼴이 되는 까닭은 가우스 지수의 이차식을 풀면 보입니다. $f_j$가 이미 중심화되어 $\mu = 0$이라 하고 $\Omega = \Sigma^{-1}$로 두면 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+-\tfrac12 f(x)^T \Omega f(x) = -\tfrac12 \sum_j \Omega_{jj} f_j(x_j)^2 - \sum_{j<k} \Omega_{jk} f_j(x_j) f_k(x_k)
+$$
+
+:::
+
+따라서 $\beta_j = -\frac12 \Omega_{jj}$, $\beta_{jk} = -\Omega_{jk}$이고, $\log f_j'(x_j)$는 변수변환의 야코비안에서 나옵니다. $\mu \neq 0$이면 $f_j - \mu_j$를 새 변환으로 잡으면 됩니다.
+
+**무엇을 제한하는가.** Figure 13.1이 요약하듯, 네 접근은 서로 다른 가정 · 정칙화 · 계산 방법으로 쌍별 마르코프 확률장을 다룰 수 있게 만듭니다.
+
+::: {.table-responsive}
+
+| | 논패라노멀 (Nonparanormal) | 포레스트 (Forests) | 지수족 (Exponential family) | 로그 밀도 ANOVA (Log-density ANOVA) |
+|:----------|:--------------|:--------------|:--------------|:--------------|
+| **유형** | 준모수 | 비모수 | 준모수 | 비모수 |
+| **정칙화** | 주변 | 그래프 구조 | 상호작용 | 매끄러움 |
+| **계산** | glasso (그래픽 라쏘) | 탐욕적 방법 | 유사가능도 | 스코어 매칭 |
+| **통계 도구** | 순위 상관 | 엔트로피 집중 | 일반화 선형 모형(GLM) | 평활 스플라인 |
+
+:::
+
+Figure 13.1은 원서에서 그림 번호를 달고 있지만 내용은 표이므로 그대로 옮겨 적었습니다. 기본 모형 넷이 각기 다른 가정과 기법으로 계산적 · 통계적 이점을 얻는다는 개관입니다.
+
+* **주변 정칙화(marginal regularization) — 논패라노멀.** 그래프는 임의로 둘 수 있지만 가우스 코퓰라로 분포를 제한합니다. 일변량의 엄격히 증가하는 (매끄럽지 않을 수도 있는) 함수 $\{f_1, \ldots, f_d\}$가 있어서 주효과가 $\psi_j(x_j)$ $= c_j f_j^2(x_j) + \log f_j'(x_j)$, 쌍별 상호작용이 $\psi_{k\ell}(x_k, x_\ell)$ $= c_{k\ell} f_k(x_k) f_\ell(x_\ell)$이어야 합니다.
+* **상호작용 정칙화(interaction regularization) — 지수족.** 주효과 $\psi_j$는 (매끄럽지 않은 것까지) 임의로 둘 수 있지만, 쌍별 상호작용은 $\psi_{k\ell}(x_k, x_\ell)$ $= \beta_{k\ell} x_k x_\ell$로 제한합니다.
+* **그래프 정칙화(graph regularization) — 포레스트.** $\psi_j$와 $\psi_{k\ell}$은 임의의 횔더 매끄러운 함수일 수 있지만, 그래프는 순환이 없는 트리와 포레스트로 제한합니다.
+* **매끄러움 정칙화(smoothness regularization) — 텐서곱 평활 스플라인 ANOVA.** 그래프는 임의로 둘 수 있지만, $\psi_j$와 $\psi_{k\ell}$이 텐서곱 평활 스플라인 공간에 있도록 제한합니다.
+
+저자들은 이 접근들이 저마다 고전적인 가우스 그래프 모형과 거의 같은 계산적 · 통계적 효율을, 훨씬 약하고 유연한 가정 아래에서 갖는 그래프 모형을 만들 수 있게 한다고 정리합니다.
+
+(이 포스트의 안내) 이 장은 같은 기호를 절마다 다른 뜻으로 씁니다. $\beta$는 13.2절에서 상호작용 계수이고 13.3.2절에서 횔더 지수입니다. $R$은 13.2.2절에서 가능도의 비, 13.3절에서 위험, 13.4절에서 상관행렬, 13.5절에서 스코어 매칭 손실입니다. 표본 번호는 13.4절에서만 $X^{(i)}$처럼 위첨자로 씁니다.
+
+## 13.2 준모수 지수족 그래프 모형 (Semiparametric Exponential Family Graphical Models)
+
+가우스, 이징, 포아송 모형은 변수의 종류마다 따로 만든 모형입니다. 이 절의 모형은 **노드마다의 조건부 분포**를 지수족으로 두면서 기저 측도를 미지의 함수로 남겨, 변수의 종류를 미리 정하지 않고 이들을 한꺼번에 다룹니다.
+
+**조건부 밀도로 모형 정하기.** 각 $j \in V$에 대해 $X_j$를 뺀 나머지를 다음과 같이 씁니다.
+
+::: {.overflow-auto}
+
+$$
+X_{\setminus j} := (X_1, \ldots, X_{j-1}, X_{j+1}, \ldots, X_d)^T
+\tag{13.4}
+$$
+
+:::
+
+$X = (X_1, \ldots, X_d)^T$의 결합분포를, $X_{\setminus j}$가 주어졌을 때 $X_j$의 조건부 분포로 규정합니다. 조건부 밀도는 지수 꼴입니다.
+
+::: {.overflow-auto}
+
+$$
+p(x_j \mid x_{\setminus j}) = \exp\big(\eta_j(x_{\setminus j}) \cdot x_j + f_j(x_j) - b_j(\eta_j, f_j)\big)
+\tag{13.5}
+$$
+
+:::
+
+* $\eta_j(x_{\setminus j})$ $= \alpha_j + \sum_{k \neq j} \beta_{jk} x_k$는 **정준 모수(canonical parameter)**입니다.
+* $f_j(\cdot)$는 **미지의** 기저 측도 함수이고, $b_j(\cdot, \cdot)$는 로그분배함수입니다.
+* **식별을 위한 약속.** $\alpha_j x_j$는 $f_j(x_j)$에 흡수할 수 있으므로 $\alpha_j = 0$으로 둡니다.
+* **준모수인 까닭.** 유한 차원 벡터 $\beta_j = (\beta_{j1}, \ldots, \beta_{j,j-1},$ $\beta_{j,j+1}, \ldots, \beta_{jd})^T$ $\in \mathbb{R}^{d-1}$과 일변량 함수 $f_j(\cdot)$를 모두 모수로 다룹니다.
+* $X$가 연속 변수와 이산 변수를 함께 담는 혼합 자료에도 쓸 수 있습니다.
+
+**엣지 읽기.** 해머슬리–클리퍼드 정리(1장의 Observation 1.7.2)에 따라, $\beta_{jk} = 0$이라는 것은 $\{X_\ell : \ell \neq j, k\}$가 주어졌을 때 $X_j$와 $X_k$가 조건부 독립이라는 것과 같습니다. 그래서 $\beta_{jk} \neq 0$일 때 그리고 그때에만 $(j, k) \in E$로 둡니다.
+
+**결합분포가 존재하는가.** (13.5)는 변수마다의 조건부 분포만 정하므로, 이들과 맞는 결합분포가 실제로 있는지를 따져야 합니다. Chen, Witten, and Shojaie (2015)가 보인 **충분조건**은 다음 두 가지입니다.
+
+* **대칭성.** $1 \le j, k \le d$에 대해 $\beta_{jk} = \beta_{kj}$입니다.
+* **적분 가능성.** $g(x) := \exp\{\sum_{j<k} \beta_{jk} x_j x_k$ $+ \sum_{j=1}^d f_j(x_j)\}$가 적분 가능합니다.
+
+이 조건 아래에서 (13.5)의 모형에 맞는 결합 확률분포가 존재하고, 그 밀도는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+p(x) = \exp\Big(&\sum_{k<\ell} \beta_{k\ell} x_k x_\ell + \sum_{j=1}^d f_j(x_j) \\
+&- A\big(\{\beta_i, f_i\}_{i \in [d]}\big)\Big)
+\end{aligned}
+\tag{13.6}
+$$
+
+:::
+
+여기서 $\beta_{k\ell} \neq 0$일 때 그리고 그때에만 $(k, \ell) \in E$입니다. 로그분배함수 $A(\cdot)$는 다음과 같이 정의합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&A\big(\{\beta_i, f_i\}_{i \in [d]}\big) \\
+&\quad := \log\Big(\int_{\mathbb{R}^d} \exp\Big(\sum_{k<\ell} \beta_{k\ell} x_k x_\ell + \sum_{j=1}^d f_j(x_j)\Big)\, \nu(\mathrm{d}x)\Big)
+\end{aligned}
+\tag{13.7}
+$$
+
+:::
+
+* $\nu(\cdot)$는 이 모형에 대응하는 기준 측도입니다. 연속 변수에는 르베그 측도, 이산 변수에는 셈측도를 생각하면 됩니다.
+* 관련 모형은 Yang et al. (2015)도 참고할 수 있습니다.
+
+### 13.2.1 예 (Examples)
+
+널리 쓰이는 모수적 그래프 모형 가운데 많은 것이 이 모형의 특수한 경우입니다. 각 예에서 $X_j$의 조건부 밀도를 (13.5)와 견주어 $\beta_j$, $f_j$, $b_j$를 읽습니다.
+
+#### 가우스 그래프 모형 (Gaussian Graphical Models)
+
+$X \in \mathbb{R}^d$가 다변량 정규분포 $N(\mathbf{0}, \Theta^{-1})$을 따릅니다. $\Theta \in \mathbb{R}^{d \times d}$는 정밀도 행렬이고 $j \in [d]$마다 $\Theta_{jj} = 1$입니다. $X_{\setminus j}$가 주어졌을 때 $X_j$의 조건부 분포는 다음을 만족합니다.
+
+::: {.overflow-auto}
+
+$$
+X_j \mid X_{\setminus j} = \alpha_j^T X_{\setminus j} + \epsilon_j \quad \text{with } \ \epsilon_j \sim N(0, 1), \qquad \alpha_j = -\Theta_{\setminus j, j}
+$$
+
+:::
+
+조건부 밀도는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&p(x_j \mid x_{\setminus j}) \\
+&\quad = \sqrt{1/(2\pi)}\, \exp\big[-x_j(\Theta_{\setminus j,j}^T x_{\setminus j}) - \tfrac12 x_j^2 - \tfrac12 (\Theta_{\setminus j,j}^T x_{\setminus j})^2\big]
+\end{aligned}
+$$
+
+:::
+
+(13.5)와 견주면 $\beta_j = -\Theta_{\setminus j, j}$, $f_j(x) = -x^2/2$이고, $b_j(\beta_j, f_j)$ $= (\Theta_{\setminus j,j}^T x_{\setminus j})^2/2$ $+ \log(2\pi)/2$입니다. 여기의 $\alpha_j$는 (13.5)의 절편이 아니라 회귀계수 벡터입니다.
+
+#### 이징 모형 (Ising Models)
+
+외부장이 없는 이징 모형에서 $X$는 $\{0, 1\}^d$의 값을 갖고 결합 확률질량함수는 $p(x) \propto$ $\exp\{\sum_{j<k} \theta_{jk} x_j x_k\}$입니다. 조건부 분포는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+p(x_j \mid x_{\setminus j}) &= \frac{\exp\{\sum_{k<\ell} \theta_{k\ell} x_k x_\ell\}}{\sum_{x_j \in \{0,1\}} \exp\{\sum_{k<\ell} \theta_{k\ell} x_k x_\ell\}} \\
+&= \exp\big\{x_j(\theta_j^T x_{\setminus j}) - \log[1 + \exp(\theta_j^T x_{\setminus j})]\big\}
+\end{aligned}
+$$
+
+:::
+
+여기서 $\theta_j = (\theta_{j1}, \ldots, \theta_{j,j-1},$ $\theta_{j,j+1}, \ldots, \theta_{jd})^T$입니다. 따라서 $\beta_j = \theta_j$, $f_j(x) = 0$, $b_j(\beta_j, f_j)$ $= \log[1 + \exp(\beta_j^T x_{\setminus j})]$입니다.
+
+#### 지수 그래프 모형 (Exponential Graphical Models)
+
+$X$는 $[0, +\infty)^d$의 값을 갖고 결합 밀도는 $p(x) \propto$ $\exp\{-\sum_{i=1}^d \phi_i x_i$ $- \sum_{k<\ell} \theta_{k\ell} x_k x_\ell\}$입니다. 이 분포를 정규화할 수 있도록 모든 $j, k \in [d]$에 대해 $\phi_j > 0$, $\theta_{jk} \ge 0$을 요구합니다. 조건부 밀도는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+p(x_j \mid x_{\setminus j}) &= \frac{\exp\{-\sum_{i=1}^d \phi_i x_i - \sum_{k<\ell} \theta_{k\ell} x_k x_\ell\}}{\int_{x_j \ge 0} \exp\{-\sum_{i=1}^d \phi_i x_i - \sum_{k<\ell} \theta_{k\ell} x_k x_\ell\}\, \mathrm{d}x_j} \\
+&= \exp\big\{-x_j(\phi_j + \theta_j^T x_{\setminus j}) + \log(\phi_j + \theta_j^T x_{\setminus j})\big\}
+\end{aligned}
+$$
+
+:::
+
+따라서 $\beta_j = -\theta_j$, $f_j(x) = -\phi_j x$, $b_j(\beta_j, f_j)$ $= -\log(\phi_j - \beta_j^T x_{\setminus j})$입니다.
+
+#### 포아송 그래프 모형 (Poisson Graphical Models)
+
+모든 노드 $X_j$가 $\mathbb{N} = \{0, 1, 2, \ldots\}$의 값을 갖는 이산 확률변수이고, 결합 확률질량함수는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+p(x) \propto \exp\Big\{\sum_{j=1}^d \phi_j x_j - \sum_{j=1}^d \log(x_j!) + \sum_{k<\ell} \theta_{k\ell} x_k x_\ell\Big\}
+$$
+
+:::
+
+지수 그래프 모형처럼 정규화할 수 있으려면 모수를 제한해야 하고, 여기서는 모든 $j, k \in [d]$에 대해 $\theta_{jk} \le 0$을 요구합니다. 조건부 확률질량함수는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+p(x_j \mid x_{\setminus j}) = \exp\big\{x_j(\theta_j^T x_{\setminus j}) + \phi_j x_j - \log(x_j!) - b_j(\theta_j, f_j)\big\}
+$$
+
+:::
+
+따라서 $\beta_j = \theta_j$, $f_j(x) = \phi_j x - \log(x!)$이고 $b_j$는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+b_j(\beta_j, f_j) = \log\Big\{\sum_{y=0}^\infty \exp\big[y(\beta_j^T x_{\setminus j}) + f_j(y)\big]\Big\}
+$$
+
+:::
+
+네 예를 한 표로 모으면 다음과 같습니다(이 포스트의 보충). 포아송의 $b_j$는 위의 급수를 $\sum_{y} m^y / y! = e^m$, $m = \exp(\phi_j + \beta_j^T x_{\setminus j})$로 계산한 값입니다. 지수 · 포아송 모형은 부호 제한 때문에, 이웃의 값이 커질 때 $X_j$의 조건부 평균이 줄거나 그대로인 상호작용만 나타낼 수 있습니다.
+
+::: {.table-responsive}
+
+| 모형 | $X_j$의 값 | $\beta_j$ | $f_j(x)$ | $b_j(\beta_j, f_j)$ | 모수의 제한 |
+|:--------|:--------|:--------|:------------|:--------------------|:------------|
+| 가우스 | $\mathbb{R}$ | $-\Theta_{\setminus j,j}$ | $-x^2/2$ | $(\beta_j^T x_{\setminus j})^2/2 + \log(2\pi)/2$ | $\Theta$ 양의 정부호, $\Theta_{jj} = 1$ |
+| 이징 | $\{0, 1\}$ | $\theta_j$ | $0$ | $\log[1 + \exp(\beta_j^T x_{\setminus j})]$ | 없음 |
+| 지수 | $[0, +\infty)$ | $-\theta_j$ | $-\phi_j x$ | $-\log(\phi_j - \beta_j^T x_{\setminus j})$ | $\phi_j > 0$, $\theta_{jk} \ge 0$ |
+| 포아송 | $\{0, 1, 2, \ldots\}$ | $\theta_j$ | $\phi_j x - \log(x!)$ | $\exp(\phi_j + \beta_j^T x_{\setminus j})$ | $\theta_{jk} \le 0$ |
+
+:::
+
+(이 포스트의 안내) 부호가 원서와 다른 곳이 둘 있습니다.
+
+* **가우스 예.** 원서는 $\alpha_j = \Theta_{\setminus j, j}$로 인쇄했지만, 조건부 밀도의 평균이 $-\Theta_{\setminus j,j}^T x_{\setminus j}$이므로 음의 부호가 있어야 합니다.
+* **지수 예.** 원서는 조건부 밀도의 로그 앞 부호를 $-$로, $b_j$를 $\log(\beta_j^T x_{\setminus j} + \phi_j)$로 인쇄했습니다. 비율이 $\lambda$인 지수분포의 밀도는 $\lambda e^{-\lambda x}$이므로 로그의 부호는 $+$이고, $\theta_j = -\beta_j$를 대입하면 표의 $b_j$가 됩니다.
+
+### 13.2.2 장애모수 없는 손실함수 (A Nuisance-Free Loss Function)
+
+**문제.** $X$의 분포에서 나온 $n$개의 독립 동일 분포 표본 $X_1, \ldots, X_n$으로 (13.5)를 적합하려 합니다. $\beta_j$는 관심 모수이고 기저 측도 $f_j(\cdot)$는 장애모수입니다. $f_j(\cdot)$가 있기 때문에 $\beta_j$의 조건부 최대가능도 추정량을 찾는 일은 계산적으로 다루기 힘듭니다(intractable).
+
+**해결.** Ning, Zhao, and Liu (2014)는 **쌍별 국소 순서통계량(pairwise local order statistics)**에 바탕을 둔 유사가능도 손실을 제안했습니다. 이 손실은 장애모수가 바뀌어도 변하지 않습니다.
+
+* $x_1, x_2, \ldots, x_n$을 $X_1, X_2, \ldots, X_n$의 실현값이라 하고, 자료 번호 쌍 $i$, $i'$를 고릅니다.
+* 사건 $\mathcal{A}^j_{ii'}$는 $X_{i \setminus j}$와 $X_{i' \setminus j}$, 그리고 $X_{ij}$와 $X_{i'j}$의 **순서통계량**은 관측했지만 **상대적인 순위**는 모르는 사건입니다. 두 관측값 $x_i$, $x_{i'}$는 알지만 $x_{ij} > x_{i'j}$인지 $x_{ij} < x_{i'j}$인지는 모른다는 뜻입니다. 그래서 아래 정의의 $(X_{ij}, X_{i'j})$는 순서쌍이 아니라 **순서 없는 쌍**으로 읽습니다.
+
+::: {.overflow-auto}
+
+$$
+\mathcal{A}^j_{ii'} := \big\{(X_{ij}, X_{i'j}) = (x_{ij}, x_{i'j}),\ X_{i \setminus j} = x_{i \setminus j},\ X_{i' \setminus j} = x_{i' \setminus j}\big\}
+$$
+
+:::
+
+이때 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&\mathbb{P}\big(X_i = x_i, X_{i'} = x_{i'} \mid \mathcal{A}^j_{ii'}\big) \\
+&\quad = \Big\{1 + \exp\big[-(x_{ij} - x_{i'j})\, \beta_j^T (x_{i \setminus j} - x_{i' \setminus j})\big]\Big\}^{-1}
+\end{aligned}
+$$
+
+:::
+
+우변에는 장애 함수 $f_j(\cdot)$가 없습니다.
+
+**왜 장애모수가 사라지는가 (이 포스트의 보충).** $\eta_i := \beta_j^T x_{i \setminus j}$로 두겠습니다. 순서 없는 쌍을 알고 있으므로 가능한 배치는 둘뿐입니다. 관측된 대로이거나, $x_{ij}$와 $x_{i'j}$가 서로 바뀌었거나입니다. (13.5)에서 두 배치의 가능도에는 $f_j(x_{ij}) + f_j(x_{i'j})$와 로그분배함수 두 개가 **똑같이** 들어갑니다. $f_j$의 합은 값의 쌍에만, 로그분배함수는 바뀌지 않는 $x_{i \setminus j}$, $x_{i' \setminus j}$에만 의존하기 때문입니다. 그래서 비를 만들면 모두 약분됩니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\frac{\text{뒤바뀐 배치의 가능도}}{\text{관측된 배치의 가능도}} &= \frac{\exp\{x_{i'j}\, \eta_i + x_{ij}\, \eta_{i'}\}}{\exp\{x_{ij}\, \eta_i + x_{i'j}\, \eta_{i'}\}} \\
+&= \exp\{-(x_{ij} - x_{i'j})(\eta_i - \eta_{i'})\}
+\end{aligned}
+$$
+
+:::
+
+조건부 확률은 $1/(1 + \text{이 비})$이므로 위 식이 나옵니다. 여기서는 $x_{ij} \neq x_{i'j}$라고 했습니다. 이산 변수에서 두 값이 같으면 두 배치가 구별되지 않고 비는 $\beta_j$와 무관하게 1이므로, 그런 쌍은 아래 손실에 상수 $\log 2$만 더할 뿐 추정에 영향을 주지 않습니다.
+
+**손실함수.** $R^j_{ii'}(\beta_j)$ $:= \exp[-(x_{ij} - x_{i'j})$ $\beta_j^T (x_{i \setminus j} - x_{i' \setminus j})]$로 두면 유사가능도 손실은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+L_j(\beta_j) := \frac{2}{n(n-1)} \sum_{1 \le i < i' \le n} \log\big[1 + R^j_{ii'}(\beta_j)\big]
+\tag{13.8}
+$$
+
+:::
+
+::: {.callout-important}
+## $L_j$는 $\beta_j$만 담은 로지스틱 꼴의 손실입니다
+
+* $L_j(\beta_j)$에는 $\beta_j$만 들어 있고 $f_j$는 들어 있지 않습니다. 형태는 로지스틱 손실을 닮았습니다.
+* 표본 쌍에 대한 평균이므로 $L_j$는 U-통계량에 바탕을 둔 로지스틱 손실이고, 통계적 분석에 알맞습니다(Yang, Ning, and Liu 2014).
+* (이 포스트의 보충) 각 항은 $\beta_j$의 선형함수 $z = (x_{ij} - x_{i'j})$ $\beta_j^T (x_{i \setminus j} - x_{i' \setminus j})$에 볼록함수 $\log(1 + e^{-z})$를 합성한 것입니다. 그래서 $L_j$ 자체는 볼록하고, 아래 (13.9)의 비볼록성은 벌점에서 옵니다.
+:::
+
+**희소 추정.** 희소한 추정값을 얻으려고 손실에 벌점을 더합니다.
+
+::: {.overflow-auto}
+
+$$
+\widehat\beta_j = \mathop{\mathrm{arg\,min}}_{\mathbb{R}^{d-1}}\ L_j(\beta_j) + \sum_{k \neq j} p_\lambda(|\beta_{jk}|)
+\tag{13.9}
+$$
+
+:::
+
+* $\lambda$는 조율 모수이고, 벌점 함수 $p_\lambda(\cdot) : [0, +\infty)$ $\to [0, +\infty)$는 몇 가지 정칙성 조건을 만족해야 합니다(예를 들어 Fan, Xue, and Zou 2014).
+* 최적화 문제 (13.9)는 **일반적으로 비볼록**이고 국소해가 여럿일 수 있습니다.
+* 이를 다루는 전략으로 **국소 선형 근사(local linear approximation)**(Zou and Li 2008; Fan, Xue, and Zou 2014)와 **다단계 볼록 완화(multi-stage convex relaxation)**(Zhang 2010, 2013) 등이 연구되었습니다.
+
+## 13.3 트리와 포레스트 그래프 모형 (Tree and Forest Graphical Models)
+
+순환이 없는 그래프에서 나오는 모형은 일반적으로 계산하기가 더 쉽습니다(4장과 11장). 결합확률이 변수 두 개만 들어가는 조건부 확률들로 인수분해되기 때문입니다. 그래서 이 확률들을 이변량 밀도 추정으로 비모수적으로 추정할 수 있습니다.
+
+**설정.** $p^\ast(x)$는 $\mathbb{R}^d$ 위의 르베그 측도 $\mu(\cdot)$에 대한 확률밀도이고, $X_1, \ldots, X_n$은 $p^\ast(x)$에서 나온 $\mathbb{R}^d$ 값의 독립 동일 분포 자료 벡터입니다. $X_i = (X_{i1}, \ldots, X_{id})^T$로 씁니다. $\mathcal{X}_j \subset \mathbb{R}$는 $j$번째 변수의 정의역이고 $\mathcal{X} = \mathcal{X}_1 \times \cdots \times \mathcal{X}_d$입니다.
+
+::: {.callout-note}
+## 포레스트가 지지하는 밀도와 오라클 포레스트
+
+순환이 없는 그래프를 **포레스트(forest)**라고 합니다. 확률밀도 $p(x)$를 다음과 같이 쓸 수 있으면 **포레스트 $F$가 지지한다(supported by a forest $F$)**고 합니다.
+
+::: {.overflow-auto}
+
+$$
+p_F(x) = \prod_{(j,k) \in E_F} \frac{p(x_j, x_k)}{p(x_j)\, p(x_k)} \prod_{\ell \in V_F} p(x_\ell)
+\tag{13.10}
+$$
+
+:::
+
+$p(x_j, x_k)$는 $\mathcal{X}_j \times \mathcal{X}_k$ 위의 이변량 밀도, $p(x_\ell)$은 $\mathcal{X}_\ell$ 위의 일변량 밀도입니다.
+
+밀도 $q(x)$의 **음의 로그가능도 위험(negative log-likelihood risk)**은 다음과 같이 정의합니다.
+
+::: {.overflow-auto}
+
+$$
+R(q) = -\mathbb{E} \log q(X) = -\int_{\mathcal{X}} p^\ast(x) \log q(x)\, dx
+\tag{13.11}
+$$
+
+:::
+
+$\mathcal{F}_d$를 노드가 $d$개인 포레스트의 족, $\mathcal{P}_d$를 대응하는 밀도의 족이라 할 때 **오라클 포레스트(oracle forest)**는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+q^\ast = \mathop{\mathrm{arg\,min}}_{q \in \mathcal{P}_d} D(p^\ast \Vert q) = \mathop{\mathrm{arg\,min}}_{q \in \mathcal{P}_d} R(q)
+\tag{13.12}
+$$
+
+:::
+
+$D(\cdot \Vert \cdot)$는 쿨백–라이블러 발산입니다.
+:::
+
+Bach and Jordan (2003)이 보인 대로, 어떤 포레스트 $F^\ast \in \mathcal{F}_d$에 대해 오라클 포레스트는 다음 꼴입니다.
+
+::: {.overflow-auto}
+
+$$
+q^\ast = p^\ast_{F^\ast} = \prod_{(j,k) \in E_{F^\ast}} \frac{p^\ast(x_j, x_k)}{p^\ast(x_j)\, p^\ast(x_k)} \prod_{\ell \in V_{F^\ast}} p^\ast(x_\ell)
+\tag{13.13}
+$$
+
+:::
+
+$p^\ast(x_j, x_k)$와 $p^\ast(x_\ell)$은 $p^\ast$의 이변량 · 일변량 주변 밀도입니다.
+
+(이 포스트의 보충) **오라클 포레스트가 이 꼴인 까닭.** $D(p^\ast \Vert q)$ $= \int p^\ast \log p^\ast\, dx$ $+ R(q)$이고 첫 항은 유한하다면 $q$와 무관한 상수이므로, (13.12)의 두 최소화는 같은 문제입니다. 이제 포레스트 $F$를 고정하고 트리마다 뿌리를 잡으면 $F$가 지지하는 밀도는 $q(x) = \prod_j q(x_j \mid x_{\mathrm{pa}(j)})$로 쓸 수 있습니다. 여기서 $\mathrm{pa}(j)$는 많아야 하나인 부모이고, 뿌리는 부모가 없습니다. 위험 $R(q)$는 항별 합 $-\sum_j \mathbb{E} \log q(X_j \mid X_{\mathrm{pa}(j)})$이고, 기댓값이 유한하다면 깁스 부등식에 따라 각 항은 $q(x_j \mid x_{\mathrm{pa}(j)})$ $= p^\ast(x_j \mid x_{\mathrm{pa}(j)})$일 때 가장 작습니다. 그러므로 남는 문제는 포레스트 $F$를 고르는 일뿐입니다. $p^\ast$ 자체가 포레스트에서 나왔다고 가정하지는 않습니다. $q^\ast$는 $p^\ast$에 가장 가까운 포레스트 밀도입니다.
+
+### 13.3.1 트리 추정 (Tree Estimation)
+
+포레스트 밀도 $p^\ast_F$의 위험은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+R(p^\ast_F) &= -\int_{\mathcal{X}} p^\ast(x) \Big(\sum_{(j,k) \in E_F} \log \frac{p^\ast(x_j, x_k)}{p^\ast(x_j)\, p^\ast(x_k)} \\
+&\qquad\qquad + \sum_{\ell \in V_F} \log(p^\ast(x_\ell))\Big)\, dx \\
+&= -\sum_{(j,k) \in E_F} I(X_j; X_k) + \sum_{\ell \in V_F} H(X_\ell)
+\end{aligned}
+\tag{13.14}
+$$
+
+:::
+
+여기서
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&I(X_j; X_k) \\
+&\quad = \int_{\mathcal{X}_j \times \mathcal{X}_k} p^\ast(x_j, x_k) \log \frac{p^\ast(x_j, x_k)}{p^\ast(x_j)\, p^\ast(x_k)}\, dx_j\, dx_k
+\end{aligned}
+\tag{13.15}
+$$
+
+:::
+
+는 변수 쌍 $X_j$, $X_k$의 **상호정보량(mutual information)**이고,
+
+::: {.overflow-auto}
+
+$$
+H(X_k) = -\int_{\mathcal{X}_k} p^\ast(x_k) \log p^\ast(x_k)\, dx_k
+\tag{13.16}
+$$
+
+:::
+
+는 **엔트로피(entropy)**입니다.
+
+**결론.** 엔트로피의 합은 그래프와 무관하므로, 위험을 줄이는 일은 엣지의 상호정보량 합을 키우는 일입니다. 따라서 오라클 포레스트는 사실 노드 $d$개의 완전 그래프에서 엣지 $(j, k)$에 무게 $I(X_j; X_k)$를 준 **최대가중 신장 트리(maximum weight spanning tree)**입니다.
+
+**추정 방법.** 상호정보량의 플러그인 추정값과, 최대가중 신장 트리를 찾는 **크러스컬 알고리즘(Kruskal's algorithm)** 같은 탐욕적 절차를 결합할 수 있습니다. 이런 추정량의 세부는 Liu et al. (2011)이 연구했습니다.
+
+(이 포스트의 보충) 크러스컬 알고리즘은 무게가 큰 엣지부터 보면서 순환을 만들지 않는 엣지만 더합니다. 세 변수에서 $I(X_1; X_2) = 0.5$, $I(X_2; X_3) = 0.4$, $I(X_1; X_3) = 0.3$이면 $(1, 2)$, $(2, 3)$을 차례로 고르고, $(1, 3)$은 순환을 만들므로 버립니다. $k$번째 엣지를 더한 뒤 멈추면 엣지가 $k$개인 포레스트가 되므로, 한 번의 실행이 크기별 후보를 모두 줍니다. 상호정보량은 음수가 아니므로 엣지를 더해도 (13.14)의 위험은 커지지 않고, 무게가 0인 엣지는 빼도 같은 밀도입니다.
+
+### 13.3.2 오라클 성질 (Oracle Properties)
+
+포레스트 밀도 추정량의 통계적 성질은 고전적인 커널 밀도 추정과 같은 유형의 가정 아래에서 분석할 수 있습니다.
+
+* **매끄러움 가정.** 일변량 · 이변량 밀도가 지수 $\beta$의 **횔더 클래스(Hölder class)**에 속한다고 가정합니다.
+* **기준이 되는 속도.** 이 가정 아래에서 제곱오차 손실의 미니맥스 수렴 속도는 이변량 밀도가 $O(n^{-\beta/(\beta+1)})$, 일변량 밀도가 $O(n^{-2\beta/(2\beta+1)})$입니다.
+* **균등 수렴.** 커널에 대한 기술적 가정을 더하면 커널 밀도 추정의 $L_\infty$ 집중 결과를 얻습니다(Giné and Guillou 2002).
+* (이 포스트의 안내) 원서는 두 속도의 지수를 음의 부호 없이 인쇄했습니다. $m$차원 밀도의 표준적인 속도 $n^{-2\beta/(2\beta+m)}$과 아래 (13.19)의 분모에 맞추어 부호를 넣었습니다.
+
+**엣지 수와 위험.** 엣지가 많아야 $k$개인 포레스트가 지지하는 $d$차원 밀도의 족을 $\mathcal{P}_d^{(k)}$라 하면 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\mathcal{P}_d^{(0)} \subset \mathcal{P}_d^{(1)} \subset \cdots \subset \mathcal{P}_d^{(d-1)}
+\tag{13.17}
+$$
+
+:::
+
+이 포함 관계 때문에 최소 위험은 $k$가 커질수록 줄거나 그대로입니다.
+
+::: {.overflow-auto}
+
+$$
+\inf_{q_F \in \mathcal{P}_d^{(0)}} R(q_F) \ge \inf_{q_F \in \mathcal{P}_d^{(1)}} R(q_F) \ge \cdots \ge \inf_{q_F \in \mathcal{P}_d^{(d-1)}} R(q_F)
+\tag{13.18}
+$$
+
+:::
+
+* **참 분포를 안다면** 일반적으로 엣지 $d - 1$개의 신장 트리를 고르게 됩니다.
+* **유한한 자료로 밀도를 추정한다면**($\widehat p_{n_1}$) 사정이 다릅니다. 이때는 $d - 1$개보다 적은 엣지를 쓰는 것이 최적의 절차입니다.
+
+**$k$가 주어졌을 때의 위험.** 플러그인 추정량과 크러스컬 알고리즘의 변형으로 가장 좋은 $k$-엣지 포레스트를 고르면, 위험은 다음 오라클 꼴의 부등식을 만족합니다(Liu et al. 2011).
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&R(\widehat p_{\widehat F_d^{(k)}}) - \inf_{q_F \in \mathcal{P}_d^{(k)}} R(q_F) \\
+&\quad = O_P\Bigg(k \sqrt{\frac{\log n + \log d}{n^{\beta/(1+\beta)}}} + d \sqrt{\frac{\log n + \log d}{n^{2\beta/(1+2\beta)}}}\Bigg)
+\end{aligned}
+\tag{13.19}
+$$
+
+:::
+
+(이 포스트의 보충) 첫 항은 엣지 $k$개의 이변량 밀도를, 둘째 항은 변수 $d$개의 일변량 밀도를 추정하는 대가이고, 비교 대상은 엣지가 많아야 $k$개인 포레스트 가운데 최선입니다. 엣지를 더하면 (13.18)의 최소 위험은 줄거나 그대로지만 첫 항은 커집니다. 그래서 엣지를 $d - 1$개보다 적게 쓰는 편이 나을 수 있습니다. 밀도를 추정한 자료로 위험까지 재면 추정 오차가 가려지므로, 엣지 수는 따로 떼어 둔(held-out) 자료로 고르는 것이 보통입니다. $\widehat p_{n_1}$의 $n_1$은 원서가 설명하지 않는데, 밀도 추정에 쓴 표본의 크기로 읽으면 됩니다.
+
+**더 강한 보장.** 상호정보량 추정값을 더 자세히 분석하면 더 강한 통계적 보장이 나옵니다.
+
+* 2차 횔더 클래스에서 이차원 밀도 추정의 최적 대역폭은 $h \asymp n^{-1/6}$입니다. 더 작은 대역폭 $h \asymp n^{-1/4}$을 쓰면 밀도는 **과소평활(undersmoothing)**됩니다.
+* 알맞은 정칙성 가정 아래에서, 이렇게 얻은 엔트로피와 상호정보량의 플러그인 추정값은 평균 주위에 지수적으로 집중합니다(Liu, Lafferty, and Wasserman 2012).
+
+이 집중 결과를 쓰면 최적의 $k$-엣지 포레스트 $F^\ast_k$를 최적 속도로 추정할 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+\sup_{p \in \mathcal{P}_d} \mathbb{P}\big(\widehat F \neq F^\ast_k\big) = O\Bigg(\sqrt{\frac{k}{n}}\Bigg)
+\tag{13.20}
+$$
+
+:::
+
+상한은 이변량 주변 밀도가 2차 횔더 공간에 있는 모든 $d$차원 밀도에 대해 취합니다. 포레스트를 추정한 뒤 대역폭을 다시 조정하고 엣지의 밀도를 다시 추정하면 최적의 미니맥스 추정 속도를 얻습니다(Liu, Lafferty, and Wasserman 2012).
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&\sup_{p \in \mathcal{P}_d} \mathbb{E} \int_{\mathcal{X}} |\widehat p_{\widehat F}(x) - p_{F^\ast}(x)|\, dx \\
+&\quad = O\Bigg(\sqrt{\frac{k}{n^{2/3}} + \frac{d - k}{n^{4/5}}}\Bigg)
+\end{aligned}
+\tag{13.21}
+$$
+
+:::
+
+(이 포스트의 안내) 두 식을 읽는 데 필요한 점을 덧붙입니다.
+
+* **$k$는 엣지 수입니다.** 원서는 $F^\ast_k$를 $k$-노드 포레스트라고 적지만, 앞의 (13.17)–(13.19)에서 $k$는 엣지 수였습니다. 노드 $d$개에 엣지가 $k$개인 포레스트는 트리 $d - k$개로 이루어지므로 (13.21)의 $d - k$와도 맞습니다.
+* **(13.20)에는 조건이 더 필요합니다.** 어느 엣지를 고를지 가르는 상호정보량들이 거의 같으면, 어떤 추정량도 $F^\ast_k$를 안정적으로 가려낼 수 없습니다. 그래서 원서가 적은 횔더 조건 외에, 그 값들이 표본 크기에 비해 충분히 떨어져 있다는 조건이 있어야 합니다.
+* **대역폭과 지수.** 2차 횔더 클래스에서 커널 추정의 편향은 $h^2$ 크기입니다. $h \asymp n^{-1/4}$이면 편향이 $n^{-1/2}$이 되어, 적분량인 엔트로피와 상호정보량을 모수적 속도로 추정하는 데 방해가 되지 않습니다. 밀도 자체를 추정하는 (13.21)의 지수 $2/3$과 $4/5$는 앞의 두 속도에 $\beta = 2$를 넣은 값입니다.
+
+## 13.4 가우스 코퓰라와 변형 (Gaussian Copulas and Variants)
+
+포레스트는 그래프를 제한했습니다. 이 절은 그래프를 자유롭게 두고 분포를 제한합니다. 변수마다 알맞은 눈금으로 바꾸면 벡터 전체가 다변량 가우스가 된다고 가정하는 것입니다.
+
+::: {.callout-note}
+## 논패라노멀 분포
+
+확률벡터 $X = (X_1, \ldots, X_d)^T$에 대해 $Z \equiv f(X) \sim N(\mu, \Sigma)$인 함수 $\{f_j\}_{j=1}^d$가 존재하면 $X$가 **논패라노멀(nonparanormal)** 분포를 따른다고 하고 다음과 같이 씁니다.
+
+::: {.overflow-auto}
+
+$$
+X \sim \mathit{NPN}(\mu, \Sigma, f), \qquad f(X) = (f_1(X_1), \ldots, f_d(X_d))
+$$
+
+:::
+
+$f_j$가 단조이고 미분 가능하면 $X$의 결합 확률밀도는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&p_X(x) = \frac{1}{(2\pi)^{d/2} |\Sigma|^{1/2}}\, \prod_{j=1}^d |f_j'(x_j)| \\
+&\quad \times \exp\Big\{-\frac12 (f(x) - \mu)^T \Sigma^{-1} (f(x) - \mu)\Big\}
+\end{aligned}
+\tag{13.22}
+$$
+
+:::
+
+곱으로 된 항은 야코비안입니다.
+:::
+
+**식별 조건.** $f_j$의 위치와 척도를 바꾸고 $\mu$와 $\Sigma$를 그에 맞춰 바꿔도 $X$의 분포는 그대로입니다. 그래서 $f_j$가 주변 평균과 분산을 보존하도록 요구해 족을 식별 가능하게 만듭니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\mu_j &= \mathbb{E}(Z_j) = \mathbb{E}(X_j) \quad \text{and} \\
+\sigma_j^2 &\equiv \Sigma_{jj} = \mathrm{Var}(Z_j) = \mathrm{Var}(X_j)
+\end{aligned}
+\tag{13.23}
+$$
+
+:::
+
+이 조건은 $\mathrm{diag}(\Sigma)$에만 의존하고 공분산 행렬 전체에는 의존하지 않습니다.
+
+**변환은 주변분포가 정합니다.** $F_j(x)$를 $X_j$의 주변 분포함수라 하면, $f_j(X_j)$가 가우스이고 $f_j$는 증가함수이므로 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+F_j(x) = \mathbb{P}(X_j \le x) = \mathbb{P}(Z_j \le f_j(x)) = \Phi\Big(\frac{f_j(x) - \mu_j}{\sigma_j}\Big)
+$$
+
+:::
+
+따라서 변환 $f_j$는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+f_j(x) = \mu_j + \sigma_j \Phi^{-1}(F_j(x))
+\tag{13.24}
+$$
+
+:::
+
+::: {.callout-important}
+## 조건부 독립 그래프는 $\Omega = \Sigma^{-1}$에 담깁니다
+
+(13.22)의 밀도는 $\Omega$의 그래프를 따라 인수분해되므로, 그 그래프의 전역 마르코프 성질을 만족합니다. 그래서 모수적 정규분포처럼 논패라노멀의 조건부 독립 그래프도 $\Omega$에서 읽습니다. 다만 이것은 변환된 변수의 행렬입니다(이 포스트의 보충).
+
+* **남는 것.** 변환이 **좌표마다 따로** 작용하고 일대일이므로 $X_C$를 아는 것과 $Z_C$를 아는 것은 같은 정보입니다. 그래서 서로소인 임의의 $A$, $B$, $C$에 대해 $X_A \perp\!\!\!\perp X_B \mid X_C$라는 것은 $Z_A \perp\!\!\!\perp Z_B \mid Z_C$라는 것과 같습니다. 특히 $\Omega_{jk} = 0$이라는 것은 나머지 변수가 주어졌을 때 $X_j$와 $X_k$가 조건부 독립이라는 것과 같습니다.
+* **남지 않는 것.** $\Omega$는 **변환된 변수** $Z$의 정밀도 행렬입니다. 원래 변수 $X$의 공분산 행렬을 뒤집은 것에는 일반적으로 이 성질이 없습니다. 분산이 1이고 $\rho_{12} = \rho_{23} = \frac12$, $\rho_{13} = \frac14$인 정규벡터 $Z$에서는 $\Omega_{13} = 0$입니다. $X_j = e^{Z_j}$(곧 $f_j = \log$, 식별 조건의 척도는 맞추지 않은 예)로 두면 $X_1 \perp\!\!\!\perp X_3 \mid X_2$는 그대로 성립하지만, $X_2$를 통제한 $X_1$과 $X_3$의 편상관은 0이 아니라 약 0.027입니다.
+:::
+
+![Figure 13.2: 이차원 논패라노멀(코퓰라) 밀도의 예입니다. 성분 함수는 부호를 지킨 거듭제곱 $f_\alpha(x) = \mathrm{sign}(x)|x|^\alpha$이고 $\alpha_1 = 1.3$, $\alpha_2 = 1.4$, 평균은 $\mu = (0, 0)$, 공분산 $\Sigma$는 대각 성분이 1이고 비대각 성분이 $-0.5$입니다. 왼쪽은 밀도를 높이로 그린 투시도로, 회색 곡면에 봉우리가 네 개 솟아 있습니다. 오른쪽은 같은 밀도의 등고선이고 선의 색이 밝은 파랑일수록 밀도가 높습니다. 두 좌표축을 따라 십자 모양의 골이 파여 봉우리가 사분면마다 하나씩 생기고, 상관이 음수라서 등고선 그림의 왼쪽 위와 오른쪽 아래 봉우리가 더 높습니다. 왼쪽 상자 바깥의 화살표 셋은 축의 방향이고, 두 그림 모두 축에 눈금값은 없습니다. 단조 변환만으로도 봉우리가 여러 개 생겨 혼합분포처럼 보일 수 있다는 것을 보여 주는 그림입니다.](./images/figure02_nonparanormal_density_example.png)
+
+* Figure 13.2의 밀도는 혼합분포의 특징을 보입니다. 단조 변환이 여러 봉우리를 만드는 효과를 냅니다.
+* (이 포스트의 보충) **봉우리가 갈라지는 까닭.** 야코비안 인자가 $|f_j'(x_j)|$ $= \alpha_j |x_j|^{\alpha_j - 1}$이고 $\alpha_j > 1$이므로 $x_j = 0$에서 0이 됩니다. 그래서 밀도는 두 축 위에서 0이고 네 사분면으로 갈라집니다. 수치로 구하면 높은 봉우리는 $\pm(0.68, -0.73)$ 근처에서 약 0.202, 낮은 봉우리는 $\pm(0.43, 0.51)$ 근처에서 약 0.153입니다.
+
+**왜 단조성이 필요한가.**
+
+* $f(X) = (f_1(X_1), \ldots,$ $f_d(X_d))$가 정규분포를 따른다는 가정 덕분에 **일차원 함수들만** 추정하면 되는 준모수 모형이 됩니다.
+* 계산 가능성은 $f_j$가 단조이고 치역이 $\mathbb{R}$ 전체라는 데서 나옵니다. 이때는 $z = f(x)$로 변수를 바꿀 수 있어서, (13.22)의 정규화 상수가 가우스의 것 그대로입니다. 더 일반적인 함수 $f$에 대해서는 다음 밀도의 정규화 상수를 닫힌 꼴로 계산할 수 없습니다.
+
+::: {.overflow-auto}
+
+$$
+p_X(x) \propto \exp\Big\{-\frac12 (f(x) - \mu)^T \Sigma^{-1} (f(x) - \mu)\Big\}
+$$
+
+:::
+
+**가우스 코퓰라와의 연결.** 코퓰라 밀도는 다음 꼴입니다.
+
+::: {.overflow-auto}
+
+$$
+p(x_1, \ldots, x_d) = c(F_1(x_1), \ldots, F_d(x_d)) \prod_{j=1}^d p(x_j)
+$$
+
+:::
+
+$p(x_j)$는 $X_j$의 주변 밀도이고 $F_j$는 분포함수입니다. 논패라노멀에서는 결합 분포함수가 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+F(x_1, \ldots, x_d) = \Phi_{\mu, \Sigma}\big(\Phi^{-1}(F_1(x_1)), \ldots, \Phi^{-1}(F_d(x_d))\big)
+\tag{13.25}
+$$
+
+:::
+
+$\Phi_{\mu, \Sigma}$는 다변량 가우스 분포함수, $\Phi$는 일변량 표준 가우스 분포함수입니다.
+
+(이 포스트의 안내) 인쇄된 (13.25)는 $\mu = 0$이고 모든 $\sigma_j = 1$일 때 맞습니다. (13.24)에 따르면 결합 분포함수는 $\Phi_{\mu, \Sigma}(f_1(x_1), \ldots,$ $f_d(x_d))$이므로, 일반적인 $\mu$, $\Sigma$에서는 $\Phi_{\mu, \Sigma}$를 $\Phi_{0, R}$로 바꿔야 합니다. $R$은 바로 아래의 상관행렬입니다.
+
+가우스 코퓰라는 보통 상관행렬 $R = \mathrm{diag}(\sigma)^{-1} \Sigma\, \mathrm{diag}(\sigma)^{-1}$로 표현합니다. 정규분포의 일변량 주변 밀도는 $u_j = (x_j - \mu_j)/\sigma_j$로 두면 $p(x_j) = \frac{1}{\sigma_j}\phi(u_j)$이므로, 다변량 정규밀도는 다음과 같이 쓸 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&p_{\mu,\Sigma}(x_1, \ldots, x_d) \\
+&\quad = \frac{1}{(2\pi)^{d/2} |R|^{1/2} \prod_{j=1}^d \sigma_j} \exp\Big(-\frac12 u^T R^{-1} u\Big)
+\end{aligned}
+\tag{13.26}
+$$
+
+:::
+
+$u^T R^{-1} u = u^T (R^{-1} - I) u + u^T u$로 나누고 $u^T u$를 $\phi(u_j)$들에 넘기면 다음이 됩니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&p_{\mu,\Sigma}(x_1, \ldots, x_d) \\
+&\quad = \frac{1}{|R|^{1/2}} \exp\Big(-\frac12 u^T (R^{-1} - I) u\Big) \prod_{j=1}^d \frac{\phi(u_j)}{\sigma_j}
+\end{aligned}
+\tag{13.27}
+$$
+
+:::
+
+$j$번째 변수의 분포함수는 $F_j(x_j) = \Phi((x_j - \mu_j)/\sigma_j)$ $= \Phi(u_j)$이므로 $(X_j - \mu_j)/\sigma_j$ $\overset{d}{=} \Phi^{-1}(F_j(X_j))$입니다. 따라서 **가우스 코퓰라 밀도**는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&c(F_1(x_1), \ldots, F_d(x_d)) \\
+&\ = \frac{1}{|R|^{1/2}} \\
+&\quad \times \exp\Big\{-\frac12 \Phi^{-1}(F(x))^T (R^{-1} - I)\, \Phi^{-1}(F(x))\Big\}
+\end{aligned}
+\tag{13.28}
+$$
+
+:::
+
+여기서 $\Phi^{-1}(F(x))$ $= (\Phi^{-1}(F_1(x_1)), \ldots,$ $\Phi^{-1}(F_d(x_d)))$입니다. 연쇄법칙과 다음 항등식을 쓰면 이것이 (13.22)와 동치임을 볼 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+(\Phi^{-1})'(\eta) = \frac{1}{\phi(\Phi^{-1}(\eta))}
+\tag{13.29}
+$$
+
+:::
+
+**동치 확인 (이 포스트의 보충).** $u_j := \Phi^{-1}(F_j(x_j))$로 두면 (13.24)에서 $u_j = (f_j(x_j) - \mu_j)/\sigma_j$입니다. (13.24)를 미분하고 (13.29)를 쓰면 $f_j'(x_j)$ $= \sigma_j\, p(x_j)/\phi(u_j)$입니다. 이것과 $|\Sigma|^{1/2} = |R|^{1/2} \prod_j \sigma_j$를 (13.22)에 넣으면 $\sigma_j$가 약분됩니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+p_X(x) &= \frac{1}{(2\pi)^{d/2} |R|^{1/2}} \exp\Big(-\frac12 u^T R^{-1} u\Big) \prod_{j=1}^d \frac{p(x_j)}{\phi(u_j)} \\
+&= \frac{1}{|R|^{1/2}} \exp\Big(-\frac12 u^T (R^{-1} - I) u\Big) \prod_{j=1}^d p(x_j)
+\end{aligned}
+$$
+
+:::
+
+마지막 식은 (13.28)의 코퓰라 밀도에 주변 밀도의 곱을 곱한 것입니다.
+
+### 13.4.1 추정 (Estimation)
+
+변환을 먼저 추정하고 그다음에 가우스 그래프 모형의 추정법을 쓰는 방법입니다.
+
+**1단계: 변환 추정.** $F_j$의 추정량 $\widetilde F_j$로 다음을 정의합니다.
+
+::: {.overflow-auto}
+
+$$
+\widetilde h_j(x) = \Phi^{-1}(\widetilde F_j(x))
+$$
+
+:::
+
+그리고 (13.24)에 따라 주변 변환을 추정합니다.
+
+::: {.overflow-auto}
+
+$$
+\widetilde f_j(x) = \widehat\mu_j + \widehat\sigma_j \widetilde h_j(x)
+\tag{13.30}
+$$
+
+:::
+
+$\widehat\mu_j$와 $\widehat\sigma_j$는 표본평균과 표본표준편차입니다.
+
+::: {.overflow-auto}
+
+$$
+\widehat\mu_j \equiv \frac1n \sum_{i=1}^n X_j^{(i)} \quad \text{and} \quad \widehat\sigma_j = \sqrt{\frac1n \sum_{i=1}^n \big(X_j^{(i)} - \widehat\mu_j\big)^2}
+$$
+
+:::
+
+**2단계: 정밀도 행렬 추정.** 변환된 변수 $\widetilde f(X^{(1)}), \ldots, \widetilde f(X^{(n)})$의 표본공분산 행렬을 $S_n(\widetilde f)$로 씁니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+S_n(\widetilde f) &\equiv \frac1n \sum_{i=1}^n \big(\widetilde f(X^{(i)}) - \mu_n(\widetilde f)\big) \big(\widetilde f(X^{(i)}) - \mu_n(\widetilde f)\big)^T \\
+\mu_n(\widetilde f) &\equiv \frac1n \sum_{i=1}^n \widetilde f(X^{(i)})
+\end{aligned}
+\tag{13.31}
+$$
+
+:::
+
+그다음 $S_n(\widetilde f)$로 $\Omega$를 추정합니다. 예를 들어 최대가능도 추정량은 $\widehat\Omega_n^{\mathrm{MLE}} = S_n(\widetilde f)^{-1}$이고(역행렬이 존재할 때), $\ell_1$-정칙화 추정량은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\widehat\Omega_n = \mathop{\mathrm{arg\,min}}_{\Omega} \Big\{\mathrm{tr}\big(\Omega S_n(\widetilde f)\big) - \log|\Omega| + \lambda \|\Omega\|_1\Big\}
+\tag{13.32}
+$$
+
+:::
+
+$\lambda$는 정칙화 모수이고 $\|\Omega\|_1 = \sum_{j=1}^d \sum_{k=1}^d |\Omega_{jk}|$입니다. 추정된 그래프는 $\widehat E_n = \{(j, k) : \widehat\Omega_{jk} \neq 0\}$입니다.
+
+### 13.4.2 순위 상관 (Rank Correlation)
+
+**왜 다른 방법이 필요한가.** 앞의 방법은 그래프를 두 단계로 추정합니다. 비모수 변환 $f_j$를 장애모수로 보고 순위 상관 통계량으로 상관행렬 $R$을 **직접** 추정하면 통계적 효율이 더 높아집니다. Liu, Han, et al. (2012)이 발전시킨 접근입니다.
+
+$\tau_{jk} = \mathrm{Cor}(\mathrm{sign}(X_j - X_j'),$ $\mathrm{sign}(X_k - X_k'))$를 **켄달의 타우(Kendall's tau)** 통계량이라 하겠습니다(Kendall 1962). $X'$는 $X$와 독립이고 분포가 같은 벡터입니다. 그러면 대각 성분이 1인 공분산 $\Sigma^0$, 곧 상관행렬 $R$의 성분은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\Sigma^0_{jk} = \sin\Big(\frac{\pi}{2} \tau_{jk}\Big)
+\tag{13.33}
+$$
+
+:::
+
+U-통계량에 대한 집중 분석은 다음을 보입니다.
+
+::: {.overflow-auto}
+
+$$
+\max_{jk} \big|\widehat S^\tau_{jk} - \Sigma^0_{jk}\big| = O_P\Bigg(\sqrt{\frac{\log(dn)}{n}}\Bigg)
+\tag{13.34}
+$$
+
+:::
+
+$\widehat S^\tau_{jk}$는 다음 표본 상관을 (13.33)에 넣은 플러그인 추정량입니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\widehat\tau_{jk} = \ &\frac{2}{n(n-1)} \\
+&\times \sum_{1 \le i < i' \le n} \mathrm{sign}\big((X_j^{(i)} - X_j^{(i')})(X_k^{(i)} - X_k^{(i')})\big)
+\end{aligned}
+\tag{13.35}
+$$
+
+:::
+
+이로부터 차원이 표본 크기와 함께 커지는 고차원 설정에서도 가우스 코퓰라의 그래프 추정이 **모수적 속도**를 갖습니다(Liu, Han, et al. 2012; Xue and Zou 2012).
+
+(이 포스트의 보충) **$f_j$를 추정하지 않아도 되는 까닭.** $f_j$가 엄격히 증가하면 $f_j(X_j) - f_j(X_j')$와 $X_j - X_j'$의 부호가 같습니다. 그래서 $X$에서 잰 $\tau_{jk}$는 가우스 벡터 $Z$에서 잰 값과 같고, 가우스 분포에서 $\tau$와 상관계수를 잇는 (13.33)을 그대로 쓸 수 있습니다. 앞 절의 방법에서는 $\widetilde F_j$가 0이나 1이 되면 $\Phi^{-1}$이 무한대여서 손질이 필요하지만, 여기서는 그럴 일도 없습니다. $\widehat S^\tau$를 (13.32)의 $S_n(\widetilde f)$ 자리에 넣으면 그래프 추정값이 나옵니다. 다만 성분마다 사인을 취하므로 $\widehat S^\tau$가 양의 준정부호라는 보장은 없습니다.
+
+### 13.4.3 트리와 코퓰라 (Trees and Copulas)
+
+기존 모형 족을 부품으로 삼아 새 족을 만들 수 있다는 것을 보여 주는 예가, 포레스트와 논패라노멀을 결합한 **꽃 트리 그래프 모형(blossom tree graphical model)**입니다(Zhe Liu and Lafferty 2014). 이 모형은 트리들의 포레스트와, 순환을 많이 담은 "꽃" 부분그래프들로 이루어집니다. 꽃마다 논패라노멀 그래프 모형을 두고, 트리의 가지(엣지)에는 비모수 이변량 밀도를 씁니다.
+
+::: {.callout-note}
+## 꽃 트리의 구조
+
+그래프 $G = (V, E)$의 엣지 집합이 $E = F \cup \{\cup_{B \in \mathcal{B}} B\}$로 분해되고 다음을 만족합니다.
+
+* **(1)** $F$는 순환이 없습니다.
+* **(2)** $B \neq B'$인 $B, B' \in \mathcal{B}$에 대해 $V(B) \cap V(B') = \emptyset$입니다. $V(B)$는 $B$의 노드 집합입니다.
+* **(3)** 각 $B \in \mathcal{B}$에 대해 $|V(B) \cap V(F)| \le 1$입니다.
+* **(4)** $V(F) \cup \bigcup_{\mathcal{B}} V(B) = V$입니다.
+
+부분그래프 $B \in \mathcal{B}$를 **꽃(blossom)**이라고 합니다. 하나뿐인 노드 $\rho(B) \in V(B) \cap V(F)$는 꽃의 **꽃자루(pedicel)**이고, 없을 수도 있습니다. 꽃자루의 집합을 $\mathcal{P}(F) \subset V(F)$로 씁니다.
+:::
+
+엣지 집합이 $F \cup \{\cup_{\mathcal{B}} B\}$인 꽃 트리가 주는 밀도 $p(x)$는 다음과 같이 쓸 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+p(x) = \prod_{(s,t) \in F} \frac{p(X_s, X_t)}{p(X_s)\, p(X_t)} \prod_{s \in V(F) \setminus \mathcal{P}(F)} p(X_s) \prod_{B \in \mathcal{B}} p(X_{V(B)})
+$$
+
+:::
+
+* (이 포스트의 보충) **유도.** 꽃 $B$는 꽃자루에서만 포레스트와 만나므로, 꽃자루가 주어지면 꽃의 나머지 노드는 꽃 바깥과 조건부 독립입니다. 그래서 결합 밀도는 포레스트 밀도 (13.10)에 꽃마다 $p(X_{V(B)})/p(X_{\rho(B)})$를 곱한 것입니다. 꽃자루가 없는 꽃은 $p(X_{V(B)})$를 곱합니다. (2)에 따라 꽃자루마다 꽃이 하나뿐이므로, 나눈 $p(X_{\rho(B)})$가 포레스트 쪽 노드 항에서 꽃자루의 항을 정확히 하나씩 지웁니다.
+* 노드 하나의 주변 확률 $p(X_s)$는 임의로 둘 수 있고, 꽃의 분포는 $X_{V(B)} \sim \mathit{NPN}(\mu_B, \Sigma_B, f_B)$를 만족합니다. 이때 꽃자루 $\rho(B)$의 주변분포가 포레스트가 정한 그 노드의 주변분포와 일치하도록 강제합니다.
+
+**구조 만들기.** 엣지에서 이변량 비가우스성을 모형화하려면, 정규성에서 떨어진 정도를 재는 **네겐트로피(negentropy)**를 써서 크러스컬 알고리즘으로 포레스트의 엣지를 구성할 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+J(X_i; X_j) = H(\phi(x_i, x_j)) - H(p^\ast(x_i, x_j))
+\tag{13.36}
+$$
+
+:::
+
+* $H(\cdot)$는 밀도의 미분 엔트로피이고, $\phi(x_i, x_j)$는 $p^\ast(x_i, x_j)$와 평균 · 공분산 행렬이 같은 가우스 밀도입니다. $J$는 음수가 아니고 $p^\ast(x_i, x_j)$가 가우스일 때만 0입니다.
+* 포레스트에 들지 않은 노드를 꽃으로 묶을 때는 비모수적 편상관 측도로 각 노드를 꽃자루에 대응시킵니다.
+* 포레스트 구조는 커널 밀도 추정으로, 꽃은 각각 논패라노멀로 모형화합니다. 세부는 Zhe Liu and Lafferty (2014)에 있습니다.
+
+## 13.5 텐서곱 평활 스플라인 ANOVA 모형 (Tensor Product Smoothing Spline ANOVA Models)
+
+지금까지의 모형은 모두 (13.3) 꼴, 곧 퍼텐셜이 주효과와 이변량 상호작용의 합으로 나뉘는 모형이었습니다. 이 절은 일반형 (13.2)에서 출발해 **고차 상호작용**까지 가질 수 있는 그래프 모형을 다룹니다.
+
+* 반복적인 스크리닝으로 텐서곱 평활 스플라인의 틀에서 성분 함수를 추정합니다(Tan, Lu, and Liu 2016).
+* 모형을 적합할 때는 분배함수 $Z(\psi)$를 피하는 대리 손실함수를 씁니다.
+* 관련 연구로 Janofsky (2015)가 지수 급수(exponential series)를 써서 가우스 그래프 모형과 비모수 그래프 모형 모두에 스코어 매칭을 쓰는 방법을 연구했습니다.
+
+### 13.5.1 텐서곱 평활 스플라인 (Tensor Product Smoothing Splines)
+
+텐서곱 공간을 먼저 소개합니다. 자세한 개관은 Lin (2000)에 있습니다.
+
+* $m \ge \frac12$에 대해 $H_j^m$을 $[0, 1]$ 위에서 정의된 $x_j$의 일변량 함수들로 된 **$m$차 소볼레프 힐베르트 공간**이라 합니다.
+* $J \subseteq [d]$는 크기가 $|J| = r$인 색인 집합이고, $\mathcal{H}_J = \otimes_{j \in J} H_j^m$은 $j \in J$에 대한 $H_j^m$들의 완비화된 텐서곱 공간입니다.
+* 다변량 함수를 $\psi_J = \psi_{j_1 \cdots j_r}$로 쓰고 $\psi_J \in \mathcal{H}_J$라고 가정합니다.
+
+전체 텐서곱 공간은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\{1\} \ \oplus\ \sum_{j=1}^d H_j^m \ \oplus \sum_{J \subseteq [d],\, |J| = 2} \mathcal{H}_J \ \oplus \sum_{J \subseteq [d],\, |J| = 3} \mathcal{H}_J \ \oplus\ \cdots
+$$
+
+:::
+
+이 공간의 함수 $\psi(x)$는 다음과 같이 분해됩니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\psi(x) = \mu &+ \sum_{j=1}^d \psi_j(x_j) + \sum_{j<k} \psi_{jk}(x_j, x_k) \\
+&+ \sum_{j<k<\ell} \psi_{jk\ell}(x_j, x_k, x_\ell) + \cdots
+\end{aligned}
+\tag{13.37}
+$$
+
+:::
+
+* 일반성을 잃지 않고 $\mu = 0$으로 가정합니다. 상수항은 정규화 상수에 흡수되기 때문입니다.
+* 이렇게 하면 그래프의 클리크에 대응하는 고차 상호작용 항을 둘 수 있습니다. 예를 들어 삼차 항 $\psi_{jk\ell}(x_j, x_k, x_\ell)$은 $X_j$, $X_k$, $X_\ell$이 삼각형을 이룰 때만 0이 아닐 수 있습니다.
+
+### 13.5.2 피셔–휘배리넨 스코어링 (Fisher-Hyvärinen Scoring)
+
+**왜 다른 손실이 필요한가.** 로그가능도에는 정규화 상수 $Z(\psi)$가 들어갑니다. 이 계산을 피하려고 전통적인 로그가능도 대신 **스코어 매칭 손실**을 씁니다. 자세한 내용은 Hyvärinen (2005, 2007)에 있습니다.
+
+$X$를 분포 $\mathcal{P}$, 결합 밀도 $p(\cdot)$를 갖는 확률벡터라 하겠습니다. 밀도가 $q(\cdot)$인 분포 $\mathcal{Q}$에 대해, $\mathcal{P}$에 대한 $\mathcal{Q}$의 **피셔–휘배리넨 스코어 매칭(Fisher-Hyvärinen score matching)** 손실은 다음과 같이 정의합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&R(p, q) \\
+&\ = \frac12 \int_{[0,1]^d} p(x)\, \big\|\mathbf{r}(x) \circ [\nabla \log p(x) - \nabla \log q(x)]\big\|_2^2\, dx
+\end{aligned}
+\tag{13.38}
+$$
+
+:::
+
+* $\circ$는 두 벡터의 성분별 곱인 아다마르 곱이고, $\mathbf{r}(x)$는 성분이 $r_j(x) = x_j(1 - x_j)$인 $d$차원 벡터입니다.
+* $\mathcal{Q}$의 함수로 본 (13.38)은 $\mathcal{Q} = \mathcal{P}$일 때 최소가 됩니다.
+
+몇 가지 정칙성 조건 아래에서, 비모수 그래프 모형 (13.2)의 $\psi(x)$에 대한 점근적으로 일치하는 추정값은 다음 스코어 매칭 손실을 최소화해서 얻을 수 있습니다. 이 손실은 분배함수 $Z(\psi)$에 의존하지 않습니다(Tan, Lu, and Liu 2016; Janofsky 2015).
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+S(x, \psi) = \ &2 \sum_{j=1}^d r_j(x_j)\, r_j'(x_j)\, \psi^{(j)}(x) \\
+&+ \sum_{j=1}^d r_j^2(x_j)\, \psi^{(jj)}(x) \\
+&+ \frac12 \sum_{j=1}^d r_j^2(x_j) \big(\psi^{(j)}(x)\big)^2
+\end{aligned}
+\tag{13.39}
+$$
+
+:::
+
+$\psi^{(j)}$와 $\psi^{(jj)}$는 $\psi(x)$를 $x_j$로 한 번, 두 번 미분한 도함수입니다.
+
+(이 포스트의 안내) 원서는 (13.39)의 첫 두 항 앞에 $-$를 붙여 인쇄했습니다. 그것은 $q \propto \exp(-\psi)$로 둘 때의 식입니다. (13.2)와 아래의 $\mathcal{Q}^{(r)}$처럼 $q \propto \exp(\psi)$로 쓰면, 다음 유도에서 보듯 $+$가 맞습니다.
+
+**유도 (이 포스트의 보충).** $q \propto \exp(\psi)$이면 $\log q = \psi - \log Z(\psi)$이고, $Z(\psi)$는 $x$에 의존하지 않으므로 $\nabla \log q = \nabla \psi$입니다. 정규화 상수는 여기서 빠집니다. (13.38)의 제곱을 풀면, $q$에 의존하는 부분은 다음 두 항입니다.
+
+::: {.overflow-auto}
+
+$$
+\sum_{j=1}^d \int p \Big[\frac12 r_j^2 \big(\psi^{(j)}\big)^2 - r_j^2\, \psi^{(j)}\, \partial_j \log p\Big]\, dx
+$$
+
+:::
+
+둘째 항에는 미지의 $\partial_j \log p$가 있습니다. $p\, \partial_j \log p = \partial_j p$이므로 부분적분하면 미지의 도함수가 사라집니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+-\int r_j^2\, \psi^{(j)}\, \partial_j p\, dx &= \int p\, \partial_j\big(r_j^2\, \psi^{(j)}\big)\, dx \\
+&= \int p\, \big[2 r_j r_j' \psi^{(j)} + r_j^2\, \psi^{(jj)}\big]\, dx
+\end{aligned}
+$$
+
+:::
+
+* 경계항이 사라지려면 $x_j \to 0$과 $x_j \to 1$에서 $r_j^2\, p\, \psi^{(j)} \to 0$이어야 합니다. $r_j$가 경계에서 0이므로, 예를 들어 $p$와 $\psi^{(j)}$가 경계 근처에서 유계이면 충분합니다. 무게 $\mathbf{r}(x)$를 넣는 까닭이 여기에 있습니다.
+* 그래서 $\mathbb{E}_p[S(X, \psi)]$는 $R(p, q)$와 $\psi$에 무관한 상수만큼만 다르고, 표본평균 $\frac1n \sum_i S(X_i, \psi)$로 추정할 수 있습니다.
+
+**층별 스크리닝 알고리즘(layerwise screening algorithm).** Tan, Lu, and Liu (2016)는 스코어 매칭 손실을 최소화해 $\psi(x)$를 추정하는 층별 스크리닝 알고리즘을 제안했습니다. $X_1, \ldots, X_n$은 밀도 $p_\psi(x)$에서 나온 독립 관측값입니다. 주효과만 있는 모형에서 시작해 함수를 차례로 근사해 가는 전략입니다.
+
+**첫 단계: 주효과.** 다음 문제로 주효과를 고릅니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\widehat\psi^{(1)} = \ &\mathop{\mathrm{arg\,min}}_{\psi \in \mathcal{H}^{(1)}}\ \frac1n \sum_{i=1}^n S(X_i, \psi) \\
+&\text{subject to} \ \sum_{j=1}^d \|P_j(\psi)\|_2 \le L_1
+\end{aligned}
+\tag{13.40}
+$$
+
+:::
+
+* $P_j(\psi)$는 $\psi$를 $H_j^m$으로 보낸 직교사영입니다.
+* $L_1$은 양의 조율 모수이고, 추정된 주효과가 0이 되도록 유도합니다.
+* $\mathcal{H}^{(1)}$은 주효과의 함수공간들로 만든 공간, 곧 (13.37)의 주효과 부분에 대응하는 $\sum_j H_j^m$입니다.
+
+**둘째 단계: 이변량 상호작용.** 추정된 주효과의 지지집합에 조건을 걸고, 주효과가 0이 아니라고 추정된 변수들 사이에서만 이변량 상호작용을 추정합니다. $\widehat\psi^{(1)}$의 지지집합 $\widehat{\mathcal{S}}^{(1)}$이 주어지면 다음과 같이 $\widehat\psi^{(2)}$를 고릅니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\widehat\psi^{(2)} = \ &\mathop{\mathrm{arg\,min}}_{\psi \in \mathcal{H}^{(2)},\ \mathcal{S}(\psi) = \{\sigma(\widehat{\mathcal{S}}^{(1)}) \cup \widehat{\mathcal{S}}^{(1)}\}}\ \frac1n \sum_{i=1}^n S(X_i, \psi) \\
+&\text{subject to} \ \sum_{j \in \widehat{\mathcal{S}}^{(1)}} \|P_j(\psi)\|_2 \\
+&\qquad + \sum_{\{j_1, j_2\} \in \sigma(\widehat{\mathcal{S}}^{(1)})} \|P_{j_1 j_2}(\psi)\|_2 \le L_2
+\end{aligned}
+\tag{13.41}
+$$
+
+:::
+
+* $P_{j_1 j_2}(\psi)$는 $\psi$를 $H_{j_1}^m \otimes H_{j_2}^m$으로 보낸 직교사영입니다.
+* $\sigma(\widehat{\mathcal{S}}^{(1)})$은 0이 아니라고 추정된 주효과들로 만들 수 있는 모든 쌍의 색인 집합입니다. 예를 들어 $\widehat{\mathcal{S}}^{(1)} = \{\{1\}, \{2\}, \{3\}\}$이면 $\sigma(\widehat{\mathcal{S}}^{(1)})$ $= \{\{1, 2\}, \{1, 3\}, \{2, 3\}\}$입니다.
+* 이 과정을 고차 상호작용이 더 발견되지 않을 때까지 계속합니다.
+* 실제로는 (13.40)과 (13.41)을 기저 전개로 풀 수 있고 효율적인 알고리즘을 만들 수 있습니다. 세부는 Tan, Lu, and Liu (2016)에 있습니다.
+
+::: {.callout-warning}
+## 적합된 모형은 계층적이어서 놓치는 상호작용이 있습니다
+
+앞 단계에서 살아남은 효과들로만 다음 단계의 상호작용을 만들므로 적합된 모형은 **계층적(hierarchical)**입니다. 그 대가로, 주효과 없이 상호작용만 있는 항은 놓치게 됩니다.
+:::
+
+**위험 일치성(risk consistency).** 층별 스크리닝 추정량은 (13.38)의 스코어 매칭 위험 아래에서 위험 일치성을 갖는다는 것을 보일 수 있습니다.
+
+::: {.callout-important}
+## 선택 후 위험 일치성
+
+$\mathcal{F}^{(r)}$을 $\psi(x) = \sum \beta_J g_J(x_J)$ 꼴이고, 지지집합이 $\widehat{\mathcal{S}}^{(r-1)} \cup \sigma(\widehat{\mathcal{S}}^{(r-1)})$로 제한되며, $\sum |\beta_J| \le L_r$인 함수의 클래스라 하고 $\mathcal{Q}^{(r)} = \{q \mid q \propto \exp(\psi(x)),$ $\psi \in \mathcal{F}^{(r)}\}$이라 하겠습니다. 지지집합 $\widehat{\mathcal{S}}^{(r-1)}$에 조건을 걸면 추정량 $\widehat p^{(r)} \propto \exp(\widehat\psi^{(r)})$은 스코어 매칭 위험 함수 아래에서 **선택 후 위험 일치성(post-selection risk consistency)**을 갖습니다. 곧 $L_r = o\big((n/(r^3 \log d))^{1/4}\big)$이면 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+R(p, \widehat p^{(r)}) - \inf_{q \in \mathcal{Q}^{(r)}} R(p, q) = O_P\Bigg(L_r^2 \sqrt{\frac{r^3 \log d}{n}}\Bigg)
+$$
+
+:::
+
+$L_r$에 대한 이 조건은 우변이 0으로 간다는 것과 같습니다.
+:::
+
+* 세부는 Tan, Lu, and Liu (2016)에 있습니다.
+* (이 포스트의 보충) 비교 대상이 $\mathcal{Q}^{(r)}$ 안의 최선이라는 점에 주의합니다. 앞 단계가 중요한 변수를 놓쳤다면 $\mathcal{Q}^{(r)}$ 자체가 참 분포에서 멀 수 있고, 이 결과는 그 손실을 다루지 않습니다.
+* Janofsky (2015)는 합의(consensus) 교대 방향 승수법(alternating direction method of multipliers, ADMM)에 바탕을 둔 알고리즘으로 정칙화된 스코어 매칭을 다룹니다.
+
+**스타인 방법과의 연결.** 스코어 매칭 손실은 **스타인 방법(Stein's method)**의 관점에서도 유도할 수 있습니다. 스타인 방법은 알맞은 함수 클래스 $\mathcal{G}$에 대해 다음 불일치 측도를 정의합니다(Ross 2011).
+
+::: {.overflow-auto}
+
+$$
+d_{\mathcal{G}}(\theta_0, \theta) = \sup_{g \in \mathcal{G}} \big|\mathbb{E}_{\theta_0}(g(X)) - \mathbb{E}_\theta(g(X))\big|
+\tag{13.42}
+$$
+
+:::
+
+특히 다음과 같이 규정한 지수족 밀도에서
+
+::: {.overflow-auto}
+
+$$
+\nabla \log p_\theta(x) = \theta^T \psi(x) + b(x)
+\tag{13.43}
+$$
+
+:::
+
+스코어 매칭은 다음 꼴의 함수 클래스에 스타인 불일치를 적용한 데서 나온다고 볼 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+g(x) = \langle h(x), \nabla \log p_\theta(x) \rangle + \langle \nabla, h(x) \rangle
+\tag{13.44}
+$$
+
+:::
+
+저자들은 이 연결을 탐구하는 것이 흥미로운 후속 연구가 될 수 있다고 적습니다.
+
+**연결의 얼개 (이 포스트의 보충).** $\langle \nabla, h(x) \rangle$는 발산 $\sum_j \partial_j h_j(x)$이고, (13.43)의 $\psi(x)$는 로그 밀도의 기울기에 들어가는 함수로 앞의 $\psi(x)$와 다른 기호입니다. 경계에서 $p_\theta h$가 사라진다면 $\mathbb{E}_\theta[g(X)]$는 $\int \nabla \cdot (p_\theta h)\, dx = 0$입니다. 그래서 (13.42)에는 $\mathbb{E}_{\theta_0}[g(X)]$만 남습니다. $p_{\theta_0} h$도 경계에서 사라지면 $\theta_0$에 대해서도 같은 항등식이 성립하고, 두 식을 빼면 다음을 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+\mathbb{E}_{\theta_0}[g(X)] = \mathbb{E}_{\theta_0}\big\langle h(X),\ \nabla \log p_\theta(X) - \nabla \log p_{\theta_0}(X) \big\rangle
+$$
+
+:::
+
+$h$를 두 기울기의 차 $\nabla \log p_\theta - \nabla \log p_{\theta_0}$로 잡으면 우변은 그 차의 제곱 노름의 기댓값, 곧 무게 없는 스코어 매칭 손실의 두 배입니다. $h$의 $j$번째 성분에 $r_j^2$을 곱하면 (13.38)의 두 배가 됩니다.
+
+## 13.6 요약과 확장 (Summary and Extensions)
+
+이 장은 계산적 · 통계적 효율을 위해 서로 다른 가정을 두는 비모수 · 준모수 그래프 모형의 기본 접근을 여럿 소개했습니다. 이 모형들의 확장은 다음과 같습니다.
+
+* **동적 · 혼합 가우스 코퓰라 모형.** Lu, Kolar, and Liu (2015)의 동적 논패라노멀 모형과 Fan, Liu, et al. (2014)의 혼합 자료용 준모수 잠재 모형이 있습니다.
+* **트랜스엘립티컬(transelliptical) 그래프 모형.** 논패라노멀을 일반화한 모형입니다(Liu, Han, and Zhang 2012).
+* **삼각형 없는 그래프.** 포레스트 그래프 모형을 삼각형이 없는(triangle-free) 그래프로 넓힌 모형입니다(Lu and Liu 2015).
+* **잠재 변수가 있는 모형.** Song et al. (2016)과 Tan, Ning, et al. (2017)이 도입했습니다.
+* **재생핵 힐베르트 공간(RKHS).** 이 장이 다루지 않은 접근으로, Sriperumbudur et al. (2017)과 Sun, Kolar, and Xu (2015)는 RKHS로 쌍별 상호작용을 유연하게 모형화합니다.
+
+저자들은 쓸모 있는 확장이 앞으로도 많이 가능할 것이라고 맺습니다.
+
+## 정리하며 (Closing Remarks)
+
+이 장의 논리 사슬을 표 하나로 요약하면 다음과 같습니다.
+
+::: {.table-responsive}
+
+| 단계 | 내용 | 근거 |
+|:----------|:------------------------------------------|:------------|
+| **① 문제** | 엄격히 양의 밀도의 일반형은 클리크 퍼텐셜의 곱이지만, 정규화 상수를 일반적으로 효율적으로 계산하거나 근사할 수 없습니다. 그래서 분포 · 상호작용 · 그래프 · 매끄러움 가운데 하나를 제한합니다 | 식 (13.2)–(13.3), Figure 13.1 |
+| **② 준모수 지수족** | 노드마다의 조건부 밀도를 선형 상호작용과 미지의 기저 측도로 두며, $\beta_{jk} = 0$이라는 것은 나머지 변수가 주어졌을 때 $X_j$와 $X_k$가 조건부 독립이라는 것과 같습니다. 대칭성과 적분 가능성은 결합분포가 존재하기 위한 충분조건입니다 | 식 (13.5)–(13.7), 13.2.1절 |
+| **③ 장애모수 없는 손실** | 두 표본의 $j$번째 값이 순서 없이 알려졌다고 조건을 걸면 기저 측도가 약분되어, $\beta_j$만 담은 로지스틱 꼴의 손실이 나옵니다. 여기에 벌점을 더한 문제는 일반적으로 비볼록입니다 | 식 (13.8)–(13.9) |
+| **④ 포레스트** | 포레스트 밀도의 위험은 엔트로피의 합에서 엣지의 상호정보량 합을 뺀 것이므로, 오라클 포레스트는 최대가중 신장 트리입니다 | 식 (13.10)–(13.16) |
+| **⑤ 포레스트의 속도** | 유한한 자료로 밀도를 추정할 때는 $d - 1$개보다 적은 엣지를 쓰는 것이 최적입니다. 위험의 부등식은 지수 $\beta$의 횔더 가정, 구조와 밀도의 속도는 이변량 주변 밀도의 2차 횔더 가정과 알맞은 정칙성 가정 아래에서 나옵니다 | 식 (13.17)–(13.21) |
+| **⑥ 논패라노멀** | 좌표마다 단조 변환하면 결합분포가 다변량 가우스가 되는 분포이며, 조건부 독립 그래프는 **변환된 변수**의 정밀도 행렬 $\Omega$에서 읽습니다. 주변 밀도를 떼어 내면 가우스 코퓰라입니다 | 식 (13.22)–(13.29), Figure 13.2 |
+| **⑦ 논패라노멀의 추정** | 변환을 추정해 $\ell_1$-정칙화 추정량에 넣는 두 단계 방법이 있고, 켄달의 타우로 상관행렬을 직접 추정하면 변환을 추정하지 않고도 모수적 속도를 얻습니다 | 식 (13.30)–(13.35) |
+| **⑧ 결합 모형** | 꽃 트리는 포레스트의 엣지에는 비모수 이변량 밀도를, 순환을 담은 꽃에는 논패라노멀을 씁니다 | 13.4.3절, 식 (13.36) |
+| **⑨ 텐서곱 스플라인 ANOVA** | 고차 상호작용까지 허용하되 성분 함수를 텐서곱 소볼레프 공간으로 제한하고, 분배함수가 나타나지 않는 스코어 매칭 손실로 추정합니다 | 식 (13.37)–(13.39) |
+| **⑩ 층별 스크리닝** | 주효과에서 시작해 살아남은 효과의 조합만 다음 단계에서 추정합니다. 앞 단계의 지지집합에 조건을 건 위험 일치성이 성립하지만, 주효과 없는 상호작용은 놓칩니다 | 식 (13.40)–(13.41), 13.5.2절 |
+| **⑪ 확장** | 동적 · 혼합 코퓰라, 트랜스엘립티컬, 삼각형 없는 그래프, 잠재 변수, RKHS 모형으로 이어집니다 | 13.6절 |
+
+:::

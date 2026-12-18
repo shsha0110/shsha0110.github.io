@@ -1,0 +1,1339 @@
+---
+title: "Chapter 07. Sequential Monte Carlo Methods"
+description: "은닉 마르코프 모형의 전방 · 후방 알고리즘에서 출발해 입자 필터와 평활, 비편향성 · 중심극한정리 · 분산 추정, 재표집과 보조 입자 필터 · αSMC · SMC 표집기, 입자 MCMC까지 순차 몬테카를로 방법을 개관하는 Handbook of Graphical Models 7장을 정리합니다."
+author: "유성현"
+categories: [Causal Inference]
+format:
+  html:
+    toc: true
+    number-sections: false
+    code-fold: show
+    math: true
+order: 7
+---
+
+> 본 포스트는 **Marloes Maathuis** · **Mathias Drton** · **Steen Lauritzen** · **Martin Wainwright**가 엮은 *Handbook of Graphical Models* (CRC Press, 2018)의 Chapter 7 *Sequential Monte Carlo Methods* (원서 165–189쪽)를 바탕으로, 원서의 절 순서를 따라 내용을 풀어 쓴 해설 노트입니다. 이 장은 University of Oxford 통계학과의 **Arnaud Doucet**와 University of Warwick 통계학과의 **Anthony Lee**가 썼습니다. 문장 단위 번역이 아니라 각 절의 논지 · 알고리즘 · 정리 · 식 · 그림을 빠짐없이 짚으면서 다시 정리한 것이며, 쪽 번호는 편집자들의 2018년 5월 원고판 PDF를, 절 · 정리 · 알고리즘 · 그림 · 식 번호는 원서를 따릅니다. 원서에 없는 유도와 예에는 "(이 포스트의 보충)", 표기나 읽는 법에 관한 설명에는 "(이 포스트의 안내)"를 붙였습니다.
+
+## 한 줄 요약 (TL;DR)
+
+> **"순차 몬테카를로는 $N$개의 입자를 가중하고 재표집하고 전이시키면서 분포의 열을 차례로 근사하며, 그 정규화 상수 추정이 비편향이라는 성질이 입자 MCMC를 타당하게 만드는 열쇠입니다."**
+>
+> 은닉 마르코프 모형(HMM)의 예측 · 필터링 · 평활 분포와 관측의 확률은 상태공간이 유한하면 전방 · 후방 알고리즘으로 정확히 계산됩니다. 상태공간이 아주 크면 이 계산이 감당하기 어려울 수 있고, 연속이면 대개 선형 가우스 모형에서만 가능합니다. 입자 필터는 다룰 수 없는 분포를 입자들의 경험 측도로 바꿔 같은 재귀를 흉내 냅니다. 시간 길이 $n$을 고정하고 $N \to \infty$로 보내면 유계 함수에 대한 추정량은 거의 확실하게 수렴하고 중심극한정리를 따릅니다. 약한 의존성에 관한 강하지만 표준적인 가정 아래에서는 정규화 상수 추정의 점근 상대분산이 $n$에 대해 선형으로만 커집니다. 장의 뒷부분은 점근 분산을 줄이거나 병렬 · 분산 처리에 맞추거나 거의 임의의 목표분포로 범위를 넓히는 변형들, 그리고 입자 필터를 MCMC 안에 넣는 입자 주변 MH와 입자 깁스를 소개합니다.
+
+## 7.1 서론 (Introduction)
+
+**왜 몬테카를로인가.**
+
+* 확률적 그래프 모형의 추론은 비가우스 연속값 모형에서는 일반적으로 해석적으로 풀 수 없고, 고차원 이산값 모형에서는 계산 비용이 너무 큽니다.
+* 이런 상황에서 근사 추론을 하는 널리 쓰이는 방법이 **몬테카를로 기법**입니다(이 책의 5.3.5절). 이 장은 그 가운데 **순차 몬테카를로(sequential Monte Carlo, SMC)**와 이에 관련된 몇몇 **마르코프 연쇄 몬테카를로(Markov chain Monte Carlo, MCMC)** 방법에 집중합니다.
+
+**주된 예는 이산 상태공간의 HMM입니다.**
+
+* 이 장은 이산 상태공간 **은닉 마르코프 모형(hidden Markov model, HMM)**의 추론이라는 하나의 응용을 동기로 삼아 전개합니다.
+* SMC의 적용 범위는 훨씬 넓습니다. 일반 상태공간 HMM에도, 7.7절에서 훑어보듯 꽤 임의적인 모형에도 쓸 수 있습니다.
+* 저자들이 이산 상태공간을 고른 것은 중요한 생각을 드러내기 위해서입니다. 일반 상태공간 HMM의 SMC도 본질은 비슷하지만 표기가 번거로워집니다.
+
+**장의 구성.**
+
+* 7.2절은 HMM과 정확한 추론 방법을, 7.3절은 그 입자 근사를 소개합니다.
+* 7.4절은 이 부류의 방법 뒤에 있는 일반 원리와 몇 가지 수렴 결과를, 7.5절은 기본 알고리즘의 여러 확장을 다룹니다.
+* 7.6절은 MCMC 안에서 SMC를 쓰는 방법에 초점을 맞추고, 7.7절은 HMM보다 훨씬 넓은 그래프 모형으로의 적용을 짧게 설명합니다.
+* 이 장은 Doucet and Johansen (2011)의 튜토리얼을 보완합니다. 그 튜토리얼은 더 정교한 입자 필터링 방법을 자세히 다루지만, 알고리즘을 병렬화하는 최근 기법, 분산 추정 방법, SMC와 MCMC의 결합은 논의하지 않습니다.
+
+## 7.2 은닉 마르코프 모형 (Hidden Markov Models)
+
+먼저 이 장 전체에서 쓰는 표기를 모으고, HMM에서 답하고 싶은 세 질문과 상태공간이 유한할 때의 정확한 답을 차례로 봅니다.
+
+::: {.callout-note}
+## 분포와 전이 밀도에 관한 표기
+
+$\mathsf{E}$는 가산집합입니다.
+
+* **분포(distribution)**: $\sum_{x \in \mathsf{E}} \mu(x) = 1$을 만족하는 음이 아닌 함수 $\mu : \mathsf{E} \to [0, 1]$입니다. 마지막 조건을 $0 < \sum_{x \in \mathsf{E}} \mu(x) < \infty$로 약하게 바꾸면 **정규화되지 않은 분포(unnormalized distribution)**라고 합니다.
+* **마르코프 전이 밀도(Markov transition density)**: 각 $x \in \mathsf{E}$에서 함수 $M(x, \cdot) := y \mapsto M(x, y)$가 분포인 $M : \mathsf{E} \times \mathsf{E} \to [0, 1]$입니다.
+* **$\nu = \mu M$**: 정규화되지 않은 분포 $\mu$에 대해 $\nu(i) = \sum_{j \in \mathsf{E}} \mu(j) M(j, i)$로 정한 정규화되지 않은 분포입니다. $\mathsf{E}$가 유한하면 벡터와 행렬의 곱입니다.
+* **$M(f)$**: 실수값 함수 $f$에 대해 $M(f)(x)$ $:= \sum_{x' \in \mathsf{E}} M(x, x') f(x')$입니다.
+* **$X \sim \mu$**: $\mathsf{E}$에 값을 갖는 확률변수 $X$가 모든 $x \in \mathsf{E}$에서 $\Pr(X = x) = \mu(x)$를 만족한다는 뜻입니다.
+* **$f \cdot g$와 $f / g$**: 점별 곱 $x \mapsto f(x) g(x)$와 점별 나눗셈 $x \mapsto f(x) / g(x)$입니다.
+* **$x_{p:q}$**: 벡터 $x$와 $p, q \in \mathbb{Z}$에 대해 $x_{p:q} := (x_p, \ldots, x_q)$이고, $q < p$이면 $x_{p:q} = \emptyset$으로 약속합니다.
+
+정규화되지 않은 분포 $\mu$와 실수값 함수 $f$에 대해서는 다음과 같이 씁니다.
+
+::: {.overflow-auto}
+
+$$
+\mu(f) := \sum_{x \in \mathsf{E}} \mu(x) f(x)
+$$
+
+:::
+:::
+
+* 같은 글자 $\mu$가 점 $x$에서의 값 $\mu(x)$와 함수의 기댓값 $\mu(f)$를 모두 나타냅니다. 괄호 안이 $\mathsf{E}$의 원소인지 함수인지로 구별합니다(이 포스트의 안내).
+
+![Figure 7.1: 은닉 마르코프 모형을 유향 그래프로 그린 것입니다. 윗줄의 원 $X_0$, $X_1$, $X_{n-1}$, $X_n$은 숨은 상태이고, 왼쪽에서 오른쪽으로 가는 굵은 화살표에 붙은 $M_1$, $M_2$, $M_{n-1}$, $M_n$은 한 시점에서 다음 시점으로 넘어가는 전이 밀도입니다. 가운데 점들은 생략한 상태입니다. 아랫줄의 $Y_0$, $Y_1$, $Y_{n-1}$은 관측이고, 바로 위의 상태에서 내려오는 화살표 하나씩만 받으며 여기에 붙은 $M_0^Y$, $M_1^Y$, $M_{n-1}^Y$가 관측의 전이 밀도입니다. 마지막 상태 $X_n$ 아래에는 관측이 없습니다. 각 관측의 부모가 같은 시점의 상태뿐이고 각 상태의 부모가 바로 앞 시점의 상태뿐이라는 구조가 이 절의 재귀식을 가능하게 합니다.](./images/figure01_hidden_markov_model.png)
+
+**HMM의 정의.** Figure 7.1의 이산 상태공간 HMM은 (시간에 대해 비균질일 수 있는) 이변량 마르코프 연쇄입니다. $X_{0:n}$은 그 자체로 마르코프 연쇄이고, $Y_{0:n-1}$은 특정한 조건부 독립 구조를 갖는 확률변수 벡터입니다. 구체적으로 $p \in \{0, \ldots, n-1\}$에 대해 $X_p$가 주어지면 $Y_p$는 나머지 모든 확률변수와 조건부 독립입니다.
+
+$X_{0:n}$의 법칙은 초기분포 $\mu$와 마르코프 전이 밀도의 열 $M_1, \ldots, M_n$이 정합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&X_0 \sim \mu \ \text{ and} \\
+&X_p \mid \{X_{p-1} = x\} \sim M_p(x, \cdot), \qquad p \in \{1, \ldots, n\}
+\end{aligned}
+\tag{7.1}
+$$
+
+:::
+
+$X_{0:n}$이 주어졌을 때 $Y_{0:n-1}$의 조건부 법칙은 또 다른 마르코프 전이 밀도의 열 $M_0^Y, \ldots, M_{n-1}^Y$가 정합니다.
+
+::: {.overflow-auto}
+
+$$
+Y_p \mid \{X_p = x\} \sim M_p^Y(x, \cdot), \qquad p \in \{0, \ldots, n-1\}
+\tag{7.2}
+$$
+
+:::
+
+* $\mathbb{P}$는 $(X_{0:n}, Y_{0:n-1})$의 법칙이고 $\mathbb{E}$는 $\mathbb{P}$에 관한 기댓값입니다.
+* 표기를 가볍게 하려고 $X_0, \ldots, X_n$은 모두 가산집합 $\mathsf{X}$에, $Y_0, \ldots, Y_{n-1}$은 모두 가산집합 $\mathsf{Y}$에 값을 갖는다고 가정합니다. 또 단순하게 모든 $(x, y) \in \mathsf{X} \times \mathsf{Y}$에서 $M_p^Y(x, y) > 0$이라고 가정합니다.
+* $X_{0:n}$을 보통 **은닉(hidden)** 또는 **잠재(latent)** 과정, $Y_{0:n-1}$을 **관측(observation)** 과정이라 부릅니다. HMM을 쓰는 많은 통계 응용에서 $Y_{0:n-1}$의 관측값으로 추론하고 $X_{0:n}$은 관측되지 않기 때문입니다.
+
+**세 가지 질문.** HMM에 관해 흔히 묻는 통계적 질문은 다음 셋입니다. $p$는 $\{0, \ldots, n\}$의 알맞은 값입니다.
+
+* **Q1.** $Y_{0:p} = y_{0:p}$ 또는 $Y_{0:p-1} = y_{0:p-1}$이 주어졌을 때 $X_p$의 조건부 분포는 무엇인가?
+* **Q2.** 관측 $Y_{0:n-1} = y_{0:n-1}$은 얼마나 그럴듯한가?
+* **Q3.** $p < n$일 때, $Y_{0:n-1} = y_{0:n-1}$이 주어졌을 때 $X_p$의 조건부 분포는 무엇인가?
+
+세 질문은 모두 관측이 주어졌을 때 계산하고 싶은 양에 관한 것이고, 각각 다음 문제에 대응합니다.
+
+* Q1은 대략 **예측(prediction)** 또는 **필터링(filtering)** 문제입니다. 시점 $p-1$이나 $p$까지의 관측으로 $X_p$의 분포를 구하는 것이고, 자료가 차례로 모이는 동안 $X_p$의 그럴듯한 값을 추적하려는 상황에서 중요합니다.
+* Q2는 관측의 확률이고, 둘 이상의 HMM이 자료에 얼마나 잘 맞는지 비교할 때 중요합니다.
+* Q3은 **평활(smoothing)** 문제입니다. 시점 $p-1$이나 $p$까지가 아니라 시점 $n-1$까지 모인 모든 자료에 비추어 $X_p$의 분포를 봅니다.
+
+**Q1에 답하기: 예측분포와 필터링 분포.** 먼저 양의 **퍼텐셜 함수(potential function)** $G_0, \ldots, G_{n-1}$을 다음과 같이 정의합니다. 이제부터 관측값 $y_{0:n-1}$은 이 함수들을 통해 암묵적으로만 나타납니다.
+
+::: {.overflow-auto}
+
+$$
+G_p(x) := M_p^Y(x, y_p), \qquad p \in \{0, \ldots, n-1\}
+$$
+
+:::
+
+* **예측분포(predictive distribution)** $\eta_p$는 $Y_{0:p-1} = y_{0:p-1}$이 주어졌을 때 $X_p$의 조건부 분포이고, $\eta_0 := \mu$로 약속합니다.
+* **필터링 분포(filtering distribution)** $\hat\eta_p$는 $Y_{0:p} = y_{0:p}$가 주어졌을 때 $X_p$의 조건부 분포입니다.
+
+**관측을 반영하는 단계.** 베이즈 규칙과 HMM의 정의에 따라 각 $p \in \{0, \ldots, n-1\}$과 $x \in \mathsf{X}$에 대해 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\hat\eta_p(x) &:= \mathbb{P}(X_p = x \mid Y_{0:p} = y_{0:p}) \\
+&= \frac{\mathbb{P}(X_p = x \mid Y_{0:p-1} = y_{0:p-1})\, \mathbb{P}(Y_p = y_p \mid X_p = x, Y_{0:p-1} = y_{0:p-1})}{\mathbb{P}(Y_p = y_p \mid Y_{0:p-1} = y_{0:p-1})} \\
+&= \frac{\mathbb{P}(X_p = x \mid Y_{0:p-1} = y_{0:p-1})\, \mathbb{P}(Y_p = y_p \mid X_p = x)}{\sum_{x' \in \mathsf{X}} \mathbb{P}(X_p = x' \mid Y_{0:p-1} = y_{0:p-1})\, \mathbb{P}(Y_p = y_p \mid X_p = x')} \\
+&= \frac{\eta_p(x) G_p(x)}{\sum_{x' \in \mathsf{X}} \eta_p(x') G_p(x')}
+\end{aligned}
+$$
+
+:::
+
+따라서 다음과 같이 쓸 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+\hat\eta_p = \frac{\eta_p \cdot G_p}{\eta_p(G_p)}, \qquad p \in \{0, \ldots, n-1\}
+\tag{7.3}
+$$
+
+:::
+
+**한 시점 앞으로 가는 단계.** 마찬가지로 각 $p \in \{1, \ldots, n\}$과 $x \in \mathsf{X}$에 대해 HMM의 정의에서 다음을 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\eta_p(x) &:= \mathbb{P}(X_p = x \mid Y_{0:p-1} = y_{0:p-1}) \\
+&= \sum_{x' \in \mathsf{X}} \mathbb{P}(X_{p-1} = x' \mid Y_{0:p-1} = y_{0:p-1}) \\
+&\qquad\quad \times \mathbb{P}(X_p = x \mid X_{p-1} = x', Y_{0:p-1} = y_{0:p-1}) \\
+&= \sum_{x' \in \mathsf{X}} \mathbb{P}(X_{p-1} = x' \mid Y_{0:p-1} = y_{0:p-1})\, \mathbb{P}(X_p = x \mid X_{p-1} = x') \\
+&= \sum_{x' \in \mathsf{X}} \hat\eta_{p-1}(x') M_p(x', x)
+\end{aligned}
+$$
+
+:::
+
+곧 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\eta_p = \hat\eta_{p-1} M_p, \qquad p \in \{1, \ldots, n\}
+\tag{7.4}
+$$
+
+:::
+
+이 장은 이제부터 주로 예측분포 $\eta_0, \ldots, \eta_n$에 초점을 둡니다. (7.3)과 (7.4)를 합치면 $\eta_0 = \mu$와 다음 식으로 재귀적으로 정의할 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+\eta_p = \frac{\eta_{p-1} \cdot G_{p-1}}{\eta_{p-1}(G_{p-1})} M_p, \qquad p \in \{1, \ldots, n\}
+\tag{7.5}
+$$
+
+:::
+
+**Q2에 답하기: 주변가능도.** $\prod_{i=0}^{-1} v_i = 1$로 약속하고, $q = 0$일 때의 조건부 확률 $\mathbb{P}(Y_0 = y_0 \mid Y_{0:-1} = y_{0:-1})$은 $\mathbb{P}(Y_0 = y_0)$으로 약속합니다. 처음 $p$개 관측에 대한 **주변가능도(marginal likelihood)**를 $p \in \{0, \ldots, n\}$에 대해 다음과 같이 정의합니다.
+
+::: {.overflow-auto}
+
+$$
+Z_p := \mathbb{P}(Y_{0:p-1} = y_{0:p-1}) = \prod_{q=0}^{p-1} \mathbb{P}(Y_q = y_q \mid Y_{0:q-1} = y_{0:q-1})
+$$
+
+:::
+
+각 인수는 다음과 같이 분해됩니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&\mathbb{P}(Y_p = y_p \mid Y_{0:p-1} = y_{0:p-1}) \\
+&\qquad = \sum_{x \in \mathsf{X}} \mathbb{P}(Y_p = y_p \mid X_p = x)\, \mathbb{P}(X_p = x \mid Y_{0:p-1} = y_{0:p-1}) = \eta_p(G_p)
+\end{aligned}
+$$
+
+:::
+
+* 따라서 $Z_p = \prod_{q=0}^{p-1} \eta_q(G_q)$입니다.
+
+::: {.callout-note}
+## Algorithm 7.1 (정확한 전방 알고리즘, Exact forward algorithm)
+
+* **Step 1.** $\eta_0 \leftarrow \mu$, $Z_0 \leftarrow 1$로 둡니다.
+* **Step 2.** $p = 1, \ldots, n$에 대해 다음을 차례로 계산합니다.
+
+::: {.overflow-auto}
+
+$$
+Z_p \leftarrow Z_{p-1} \eta_{p-1}(G_{p-1}), \quad \hat\eta_{p-1} \leftarrow \frac{\eta_{p-1} \cdot G_{p-1}}{\eta_{p-1}(G_{p-1})}, \quad \eta_p \leftarrow \hat\eta_{p-1} M_p
+$$
+
+:::
+:::
+
+* **전방 알고리즘(forward algorithm)**은 $\mathsf{X}$가 유한집합일 때 Q1과 Q2의 정확한 답을 계산합니다. 핵심 단계는 (7.5)입니다.
+* 시간 복잡도는 $\mathcal{O}(n |\mathsf{X}|^2)$이고, 벡터와 행렬의 곱이 지배적인 연산입니다.
+
+**Q3에 답하기: 평활 분포.** 시점 $p$의 **평활 분포(smoothing distribution)** $\bar\eta_p$는 $Y_{0:n-1} = y_{0:n-1}$이 주어졌을 때 $X_p$의 조건부 분포입니다. HMM의 정의에 따라 $\bar\eta_n = \eta_n$이고, 각 $p \in \{0, \ldots, n-1\}$과 $x \in \mathsf{X}$에 대해 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\bar\eta_p(x) &= \sum_{x' \in \mathsf{X}} \mathbb{P}(X_p = x, X_{p+1} = x' \mid Y_{0:n-1} = y_{0:n-1}) \\
+&= \sum_{x' \in \mathsf{X}} \mathbb{P}(X_p = x \mid Y_{0:n-1} = y_{0:n-1}, X_{p+1} = x')\, \bar\eta_{p+1}(x') \\
+&= \sum_{x' \in \mathsf{X}} \mathbb{P}(X_p = x \mid Y_{0:p} = y_{0:p}, X_{p+1} = x')\, \bar\eta_{p+1}(x') \\
+&= \sum_{x' \in \mathsf{X}} \frac{\hat\eta_p(x) M_{p+1}(x, x')}{\eta_{p+1}(x')}\, \bar\eta_{p+1}(x')
+\end{aligned}
+$$
+
+:::
+
+* 셋째 등호가 핵심입니다. $X_{p+1}$이 주어지면 $X_p$는 시점 $p+1$부터의 관측 $Y_{p+1:n-1}$과 조건부 독립이므로, 조건에서 이 관측들을 지울 수 있습니다(이 포스트의 보충).
+* 넷째 등호는 시점 $p$까지의 관측을 조건으로 둔 베이즈 규칙입니다. 사전분포가 $\hat\eta_p$, 가능도가 $M_{p+1}(x, x')$, 정규화 상수가 (7.4)의 $\eta_{p+1}(x')$입니다. $\bar\eta_{p+1}(x') = 0$인 항은 $0$으로 보며, 나머지 항에서는 $\eta_{p+1}(x') > 0$이라 나눌 수 있습니다(이 포스트의 보충).
+
+그러므로 $\bar\eta_p = \bar\eta_{p+1} \bar M_p$로 쓸 수 있고, 여기서 뒤로 가는 전이 밀도는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\bar M_p(x, x') := \frac{\hat\eta_p(x') M_{p+1}(x', x)}{\eta_{p+1}(x)}
+\tag{7.6}
+$$
+
+:::
+
+::: {.callout-note}
+## Algorithm 7.2 (정확한 후방 알고리즘) · Algorithm 7.3 (정확한 후방 표집 알고리즘)
+
+**Algorithm 7.2 (Exact backward algorithm).**
+
+* **Step 1.** $\bar\eta_n \leftarrow \eta_n$으로 둡니다.
+* **Step 2.** $p = n-1, \ldots, 0$에 대해 $\bar\eta_p \leftarrow \bar\eta_{p+1} \bar M_p$로 둡니다.
+
+**Algorithm 7.3 (Exact backward sampling algorithm).**
+
+* **Step 1.** $X_n \sim \eta_n$을 표집합니다.
+* **Step 2.** $p = n-1, \ldots, 0$에 대해 $X_p \sim \bar M_p(X_{p+1}, \cdot)$을 표집합니다.
+:::
+
+* Algorithm 7.1 다음에 Algorithm 7.2를 실행하면 Q3의 정확한 답을 얻습니다. 둘을 합쳐 **전방–후방 알고리즘(forward–backward algorithm)**이라 하고, 이 책의 4장과 5장이 다루는 신뢰 전파 메시지 전달 알고리즘의 한 사례입니다.
+* 분포 전체가 아니라 **결합 평활 분포(joint smoothing distribution)**에서 뽑은 표본 $X_{0:n}$ 하나만 필요할 때는 Algorithm 7.3을 씁니다.
+
+::: {.overflow-auto}
+
+$$
+\mathbb{P}(X_{0:n} = x_{0:n} \mid Y_{0:n-1} = y_{0:n-1}) = \eta_n(x_n) \prod_{p=0}^{n-1} \bar M_p(x_{p+1}, x_p)
+\tag{7.7}
+$$
+
+:::
+
+* (7.7)은 $Y_{0:n-1} = y_{0:n-1}$을 조건으로 둔 $X_{0:n}$이 시간을 거꾸로 가는 비균질 마르코프 연쇄임을 보여 줍니다. 초기분포는 $\eta_n$이고 전이 밀도는 (7.6)의 $\bar M_{n-1}, \ldots, \bar M_0$입니다.
+
+**손으로 따라가는 예 (이 포스트의 보충).** $\mathsf{X} = \mathsf{Y} = \{0, 1\}$이고 초기분포가 균등하며, 상태는 확률 $0.9$로 그대로 남고 관측은 확률 $0.8$로 상태와 같다고 하겠습니다. $n = 2$이고 관측이 $y_0 = y_1 = 1$이면 $G_0 = G_1 = (0.2, 0.8)$입니다. 아래 벡터는 $(x = 0, x = 1)$ 순서입니다.
+
+* **전방.** $\eta_0 = (0.5, 0.5)$에서 $Z_1 = 0.5$, $\hat\eta_0 = (0.2, 0.8)$, $\eta_1 = (0.26, 0.74)$입니다. 이어서 $\eta_1(G_1) = 0.644$이므로 $Z_2 = 0.322$, $\hat\eta_1 \approx (0.081, 0.919)$, $\eta_2 \approx (0.165, 0.835)$입니다.
+* **후방.** $\bar\eta_2 = \eta_2$에서 시작하면 $\bar\eta_1(1) \approx 0.919$, $\bar\eta_0(1) \approx 0.919$입니다. 첫 관측만 본 $\hat\eta_0(1) = 0.8$보다 둘째 관측까지 본 $\bar\eta_0(1)$이 더 큽니다.
+* 여덟 경로의 확률을 직접 더해도 같은 $Z_2$와 $\bar\eta_p$를 얻습니다. 이 모형을 7.4.2절과 7.6절에서 다시 씁니다.
+
+## 7.3 입자 필터링과 평활 (Particle Filtering and Smoothing)
+
+**정확한 계산의 한계.**
+
+* $|\mathsf{X}|$가 아주 크면 Algorithm 7.1이나 Algorithm 7.2를 실행하는 것이 불가능하거나 비현실적일 수 있습니다.
+* $\mathsf{X}$가 연속 상태공간이면 대개 HMM이 선형 가우스일 때만 정확한 계산이 가능합니다. 이때는 각 $\eta_p$가 가우스 분포이고, 평균 벡터와 공분산 행렬을 유명한 **칼만 필터(Kalman filter)**로 계산할 수 있습니다.
+
+**입자 근사라는 발상.**
+
+* **입자 필터링(particle filtering)** 방법은 Algorithm 7.1과 매우 비슷한 방식으로 시간을 따라가며 각 $\eta_0, \ldots, \eta_n$을 근사합니다.
+* 핵심은 $\eta_p$를 정확히 계산하는 대신, 조건부로 독립이고 같은 분포를 따르는(i.i.d.) $N$개 확률변수의 **경험 측도(empirical measure)**, 곧 무작위 분포로 근사하는 것입니다.
+* 이 발상은 Stewart and McCarty Jr (1992), Gordon et al. (1993), Kitagawa (1993)가 독립적으로 발전시켰습니다. 변형이 많고 몇 가지는 뒤에서 다룹니다. 여기서는 한 가지 특정한 입자 근사의 열을 정의합니다.
+
+$x \in \mathsf{X}$에 대해 $\delta_x$는 다음 분포입니다.
+
+::: {.overflow-auto}
+
+$$
+\delta_x(y) =
+\begin{cases}
+1 & x = y, \\
+0 & x \neq y
+\end{cases}
+$$
+
+:::
+
+::: {.callout-note}
+## Algorithm 7.4 (입자 필터, A particle filter)
+
+* **Step 1.** $Z_0^N \leftarrow 1$로 두고, $i \in \{1, \ldots, N\}$에 대해 $\zeta_0^i \overset{\text{i.i.d.}}{\sim} \mu$를 표집한 뒤 $\eta_0^N \leftarrow \frac1N \sum_{i=1}^N \delta_{\zeta_0^i}$로 둡니다.
+* **Step 2.** $p = 1, \ldots, n$에 대해 먼저 다음과 같이 둡니다.
+
+::: {.overflow-auto}
+
+$$
+Z_p^N \leftarrow Z_{p-1}^N \eta_{p-1}^N(G_{p-1}), \qquad \hat\eta_{p-1}^N \leftarrow \frac{\eta_{p-1}^N \cdot G_{p-1}}{\eta_{p-1}^N(G_{p-1})}
+$$
+
+:::
+
+이어서 다음을 표집하고 $\eta_p^N \leftarrow \frac1N \sum_{i=1}^N \delta_{\zeta_p^i}$로 둡니다.
+
+::: {.overflow-auto}
+
+$$
+\zeta_p^i \overset{\text{i.i.d.}}{\sim} \hat\eta_{p-1}^N M_p = \frac{\sum_{j=1}^N G_{p-1}(\zeta_{p-1}^j) M_p(\zeta_{p-1}^j, \cdot)}{\sum_{j=1}^N G_{p-1}(\zeta_{p-1}^j)}, \quad i \in \{1, \ldots, N\} \quad (\star)
+$$
+
+:::
+:::
+
+**Algorithm 7.1과 다른 두 곳.** 전체 모양은 Algorithm 7.1을 그대로 비추지만, 계산에서 결정적인 두 가지가 다릅니다.
+
+* 일반적으로 다룰 수 없는 $\hat\eta_{p-1}$을 입자 근사 $\hat\eta_{p-1}^N$으로 바꿉니다.
+* 역시 일반적으로 다룰 수 없는 $\hat\eta_{p-1}^N M_p$를 직접 쓰지 않고, 여기서 조건부 i.i.d.로 뽑은 표본의 경험분포를 $\eta_p^N$으로 씁니다.
+
+이 알고리즘은 **부트스트랩 입자 필터(bootstrap particle filter)**라고도 부릅니다.
+
+**(⋆)를 두 단계로 나누기.**
+
+* $|\mathsf{X}|$가 무한해도 구현할 수 있고, 시간 복잡도는 $n$에 선형이며 $N$에 대해 증가합니다.
+* 계산의 대부분은 (⋆)의 모의실험, 곧 $N$개 분포의 가중 혼합에서 독립으로 $N$번 표집하는 일입니다. 단순한 방법은 둘로 나누는 것입니다. 먼저 혼합 성분 $\zeta_{p-1}^k$를 $G_{p-1}(\zeta_{p-1}^k)$에 비례하는 확률로 뽑고, 이어서 $M_p(\zeta_{p-1}^k, \cdot)$에서 표집합니다.
+* 실제 구현이 바로 이렇게 하며, 덤으로 입자들의 **계보(genealogy)**라는 해석을 줍니다. $p \in \{1, \ldots, n\}$과 $i \in \{1, \ldots, N\}$에 대해 입자 $\zeta_p^i$의 **조상 색인(ancestor index)**을 $A_{p-1}^i$로 씁니다.
+
+::: {.callout-note}
+## Algorithm 7.5 ((⋆)의 조상 모의실험, Ancestral simulation)
+
+* **Step 1.** $i \in \{1, \ldots, N\}$에 대해 다음을 표집합니다.
+
+::: {.overflow-auto}
+
+$$
+A_{p-1}^i \overset{\text{i.i.d.}}{\sim} \mathrm{Categorical}\big(G_{p-1}(\zeta_{p-1}^1), \ldots, G_{p-1}(\zeta_{p-1}^N)\big)
+$$
+
+:::
+
+* **Step 2.** $i \in \{1, \ldots, N\}$에 대해 독립으로 $\zeta_p^i \sim M_p\big(\zeta_{p-1}^{A_{p-1}^i}, \cdot\big)$을 표집합니다.
+:::
+
+* $\mathrm{Categorical}$의 인자는 확률이 아니라 확률에 비례하는 가중치입니다(이 포스트의 안내).
+* **복잡도.** 조상 색인 벡터 $(A_{p-1}^1, \ldots, A_{p-1}^N)$을 $\mathcal{O}(N)$ 시간에 모의실험하려면, 역변환법을 정렬된 균등 난수를 생성하는 방법과 함께 쓰거나(예컨대 Devroye 1986, Section V.3) 별칭(Alias) 알고리즘(Walker 1974, 1977)을 씁니다. 앞의 방법은 7.5.1절의 다른 재표집 방식으로 자연스럽게 이어집니다.
+* 그래서 Algorithm 7.4의 입자 필터의 전체 시간 복잡도는 $\mathcal{O}(Nn)$입니다.
+* 이제부터 $\mathsf{P}$는 (⋆)를 Algorithm 7.5로 구현한 Algorithm 7.4가 만드는 확률변수들의 법칙이고, $\mathsf{E}$는 $\mathsf{P}$에 관한 기댓값입니다. HMM 자체의 법칙 $\mathbb{P}$, 기댓값 $\mathbb{E}$와는 글꼴로 구별합니다. 7.2절에서 가산집합을 나타낸 $\mathsf{E}$와는 다른 뜻입니다(이 포스트의 안내).
+
+**진화하는 계로 보기.** 조상 색인 덕분에 Algorithm 7.4를 일종의 진화하는 계로 볼 수 있습니다. 시점 $p > 0$의 입자는 부모가 정확히 하나이고, 시점 $p < n$의 입자는 정수 개의 자손을 갖습니다. 입자 $\zeta_{p-1}^i$의 자손 수를 다음과 같이 씁니다.
+
+::: {.overflow-auto}
+
+$$
+O_{p-1}^i := \sum_{j=1}^N \mathbb{I}(A_{p-1}^j = i)
+$$
+
+:::
+
+* 조상 색인 $A_{p-1}^1, \ldots, A_{p-1}^N$이 조건부 i.i.d.이고 범주형 분포를 따르므로 $(O_{p-1}^1, \ldots, O_{p-1}^N)$은 다항 확률변수입니다. 그래서 지금까지 설명한 알고리즘을 **다항 재표집(multinomial resampling)** 입자 필터라고 합니다.
+* **재표집의 직관(이 포스트의 보충).** 퍼텐셜이 큰 입자, 곧 방금 본 관측을 잘 설명하는 입자는 평균적으로 자손을 많이 남기고, 퍼텐셜이 작은 입자는 대가 끊기기 쉽습니다. 다음 시점의 계산은 관측을 잘 설명하는 영역에 모입니다.
+
+**입자 평활.** 필터링 분포의 입자 근사가 있으면 평활 분포의 입자 근사도 쉽게 얻습니다. Algorithm 7.2의 각 $\hat\eta_p$를 $\hat\eta_p^N$으로, $\eta_n$을 $\eta_n^N$으로 바꾸면 됩니다.
+
+::: {.callout-note}
+## Algorithm 7.6 (입자 평활기) · Algorithm 7.7 (입자 경로 표집기) · Algorithm 7.8 (조상 계열 표집)
+
+**Algorithm 7.6 (A particle smoother).**
+
+* **Step 1.** $\bar\eta_n^N \leftarrow \eta_n^N$으로 둡니다.
+* **Step 2.** $p = n-1, \ldots, 0$에 대해 $\bar\eta_p^N \leftarrow \bar\eta_{p+1}^N \bar M_p^N$으로 둡니다. 여기서 $\bar M_p^N$은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\bar M_p^N(x, x') = \frac{\hat\eta_p^N(x') M_{p+1}(x', x)}{\sum_{z \in \mathsf{X}} \hat\eta_p^N(z) M_{p+1}(z, x)}\, \mathbb{I}\big(x' \in \{\zeta_p^1, \ldots, \zeta_p^N\}\big)
+\tag{7.8}
+$$
+
+:::
+
+**Algorithm 7.7 (A particle path sampler).**
+
+* **Step 1.** $X_n \sim \eta_n^N$을 표집합니다.
+* **Step 2.** $p = n-1, \ldots, 0$에 대해 $X_p \sim \bar M_p^N(X_{p+1}, \cdot)$을 표집합니다.
+
+**Algorithm 7.8 (Sampling an ancestral line).**
+
+* **Step 1.** $K_n \sim \mathrm{Uniform}(\{1, \ldots, N\})$을 표집하고 $X_n \leftarrow \zeta_n^{K_n}$으로 둡니다.
+* **Step 2.** $p = n-1, \ldots, 0$에 대해 $K_p \leftarrow A_p^{K_{p+1}}$, $X_p \leftarrow \zeta_p^{K_p}$로 둡니다.
+:::
+
+* **Algorithm 7.6**의 시간 복잡도는 $\mathcal{O}(N^2 n)$입니다.
+* **Algorithm 7.7**은 결합 평활 분포 (7.7)의 근사 표본 하나만 필요할 때 쓰는 Algorithm 7.3의 유사물이고, 시간 복잡도는 $\mathcal{O}(Nn)$입니다. 기각 표집으로 계산 복잡도를 줄일 수 있는 경우도 있습니다(Douc et al. 2011).
+* **Algorithm 7.8**은 Algorithm 7.4의 (⋆)를 Algorithm 7.5로 구현했을 때 쓸 수 있는 대안입니다. 조상 계열을 하나 따라 올라가기만 하므로 시간 복잡도가 $\mathcal{O}(n)$이고 전이 밀도를 계산할 필요도 없습니다.
+
+**경로 하나의 법칙은 같습니다.** 조상 색인을 뺀 입자계만 주어졌을 때, Algorithm 7.7로 얻은 경로 하나 $X_{0:n}$의 조건부 분포는 Algorithm 7.8의 것과 같습니다. $p \in \{0, \ldots, n-1\}$에 대해 다음이 성립하기 때문입니다.
+
+::: {.overflow-auto}
+
+$$
+\mathsf{P}\big(A_p^k = i \mid \zeta_p^1, \ldots, \zeta_p^N, \zeta_{p+1}^k\big) = \frac{G_p(\zeta_p^i) M_{p+1}(\zeta_p^i, \zeta_{p+1}^k)}{\sum_{j=1}^N G_p(\zeta_p^j) M_{p+1}(\zeta_p^j, \zeta_{p+1}^k)}
+$$
+
+:::
+
+따라서 $p \in \{0, \ldots, n-1\}$에 대해 다음을 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&\mathsf{P}\big(\zeta_p^{K_p} = x' \mid K_{p+1} = k, \zeta_p^1, \ldots, \zeta_p^N, \zeta_{p+1}^{K_{p+1}} = x\big) \\
+&\qquad = \sum_{i=1}^N \mathsf{P}\big(A_p^k = i, \zeta_p^i = x' \mid \zeta_p^1, \ldots, \zeta_p^N, \zeta_{p+1}^k = x\big) \\
+&\qquad = \bar M_p^N(x, x')
+\end{aligned}
+$$
+
+:::
+
+**경로 여러 개의 결합분포는 다릅니다.**
+
+* Algorithm 7.7을 여러 번 실행해 얻은 경로들의 결합분포는 Algorithm 7.8을 여러 번 실행한 것과 같지 않습니다.
+* 특히 Algorithm 7.8이 정하는 $X_{0:n}$의 분포는 많아야 $N$개의 서로 다른 경로에 모여 있습니다. 마지막 입자를 고르면 경로가 정해지기 때문입니다.
+* 반면 Algorithm 7.7은 시점 $0, \ldots, n$마다 입자를 새로 고르므로, 그 분포는 입자 색인으로 세어 $N^{n+1}$개의 경로에 퍼질 수 있습니다. 원서 172쪽은 이 수를 $N^n$으로 적었습니다(이 포스트의 안내).
+
+**공간 복잡도.**
+
+* $\bar\eta_0^N$에서 표본을 얻는 데는 $\eta_n^N$에서 표본을 얻을 때보다 공간이 더 듭니다. 앞의 것은 Algorithm 7.7로 $\mathcal{O}(Nn)$의 공간이 필요하고, Algorithm 7.4–7.5가 정하는 조상 계보의 트리를 압축하는 기법과 함께 Algorithm 7.8을 쓰면 그보다 적게 듭니다(Jacob et al. 2015).
+* $\eta_n^N$을 만드는 데는 $\mathcal{O}(N)$이면 충분합니다. Algorithm 7.4의 $p$번째 반복이 끝나면 $A_{p-1}^1, \ldots, A_{p-1}^N$과 $\zeta_{p-1}^1, \ldots, \zeta_{p-1}^N$의 실현값을 버려도 되기 때문입니다.
+
+## 7.4 순차 몬테카를로 (Sequential Monte Carlo)
+
+입자 필터를 HMM에서 떼어 내 더 추상적인 틀로 옮기고, 그 틀에서 수렴 결과와 분산 추정을 다룹니다.
+
+### 7.4.1 일반적인 구성 (A General Construction)
+
+Algorithm 7.1–7.4를 살펴보면 HMM보다 추상적인 바탕이 보입니다. 퍼텐셜 함수의 열이 꼭 어떤 관측 과정에 대응해야 할까요? 그렇지 않습니다. 이 알고리즘은 임의의 비균질 마르코프 연쇄와 임의의 양의 퍼텐셜 함수의 열에 대해 잘 정의됩니다.
+
+::: {.callout-note}
+## 정규화되지 않은 분포의 열 $\gamma_p$와 정규화된 열 $\eta_p$
+
+$G_0, \ldots, G_{n-1}$이 양이고 위로 유계인 함수의 열이라 하겠습니다. $\gamma_0 := \mu$로 두고, 각 $p \in \{1, \ldots, n\}$에 대해 다음과 같이 정의합니다.
+
+::: {.overflow-auto}
+
+$$
+\gamma_p := (\gamma_{p-1} \cdot G_{p-1}) M_p
+\tag{7.9}
+$$
+
+:::
+
+구성상 어느 $\gamma_p$도 영함수가 아니므로 다음을 정의할 수 있습니다. 여기서 $1$은 상수함수 $x \mapsto 1$입니다.
+
+::: {.overflow-auto}
+
+$$
+\eta_p := \frac{\gamma_p}{\gamma_p(1)}, \qquad p \in \{0, \ldots, n\}
+\tag{7.10}
+$$
+
+:::
+:::
+
+**앞의 재귀와 같다는 확인.** $\eta_0, \ldots, \eta_n$은 각각 $\gamma_0, \ldots, \gamma_n$을 정규화한 분포의 열입니다. $\gamma_0(1) = 1$이고, (7.9)와 (7.10)에서 $p \in \{1, \ldots, n\}$에 대해 다음을 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+\gamma_p(1) = \gamma_{p-1}(1) (\eta_{p-1} \cdot G_{p-1}) M_p(1) = \gamma_{p-1}(1)\, \eta_{p-1}(G_{p-1})
+$$
+
+:::
+
+* $M_p(x, \cdot)$이 분포이므로 $M_p(1) = 1$이라는 사실을 썼습니다(이 포스트의 보충).
+* 따라서 $\gamma_p(1) = \prod_{q=0}^{p-1} \eta_q(G_q) = Z_p$이고, $\eta_0 = \mu$이며 $p \in \{1, \ldots, n\}$에 대해 다음과 같이 (7.5)가 되살아납니다.
+
+::: {.overflow-auto}
+
+$$
+\eta_p = \frac{(\gamma_{p-1} \cdot G_{p-1}) M_p}{\gamma_p(1)} = \frac{\gamma_{p-1}(1)}{\gamma_p(1)} (\eta_{p-1} \cdot G_{p-1}) M_p = \frac{\eta_{p-1} \cdot G_{p-1}}{\eta_{p-1}(G_{p-1})} M_p
+$$
+
+:::
+
+이 일반성이 대단해 보이지 않을 수 있지만, 7.5.4절에서는 이를 이용해 임의의 분포에 대한 입자 근사를 정의합니다. 그래서 SMC로 **원리적으로는** 임의의 그래프 모형에서 추론할 수 있습니다.
+
+### 7.4.2 수렴 결과 (Convergence Results)
+
+일반적인 형태를 정의했으니, $n$을 고정하고 $N \to \infty$로 보내는 상황에서 Algorithm 7.4를 정당화하는 기본 수렴 결과를 제시할 수 있습니다. 이 장은 단순한 결과만 다루며, 수렴 결과를 포괄적으로 개관하려면 Del Moral (2004)의 책을 보라고 안내합니다.
+
+**필요한 기호.** (7.9)의 정규화되지 않은 분포 $\gamma_n$의 입자 근사를 $\gamma_n^N := Z_n^N \eta_n^N$으로 정의합니다. 또 다음을 정의합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&Q_p(x_{p-1}, x_p) := G_{p-1}(x_{p-1}) M_p(x_{p-1}, x_p), \quad p \ge 1 \\
+&Q_{n,n} := \mathrm{Id}, \quad Q_{p,n} := Q_{p+1} \cdots Q_n, \quad 0 \le p < n
+\end{aligned}
+$$
+
+:::
+
+**점근 분산 범함수**는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\sigma^2(f) := \sum_{p=0}^n v_p(f)
+\tag{7.11}
+$$
+
+:::
+
+각 항은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+v_p(f) := \frac{\eta_p(Q_{p,n}(f)^2)}{\eta_p Q_{p,n}(1)^2} - \eta_n(f)^2
+$$
+
+:::
+
+* $\eta_p Q_{p,n}(1)^2$은 수 $\eta_p(Q_{p,n}(1))$을 제곱한 것이고, 분자의 $\eta_p(Q_{p,n}(f)^2)$은 함수 $Q_{p,n}(f)$를 점별로 제곱한 뒤 $\eta_p$로 평균한 것입니다(이 포스트의 안내).
+* $\mathrm{var}$는 분산, $\xrightarrow[N \to \infty]{a.s.}$는 거의 확실한 수렴, $\xrightarrow[N \to \infty]{L}$은 약수렴이고, 모두 Algorithm 7.4의 입자 필터의 법칙 $\mathsf{P}$에 관한 것입니다.
+
+다음 결과는 Del Moral (2004, Theorem 7.4.2와 Section 9.4)과 Cérou et al. (2011, Theorem 1.4)에서 나옵니다.
+
+::: {.callout-important}
+## Theorem 7.4.1 (입자 근사의 수렴)
+
+$f : \mathsf{X} \to \mathbb{R}$이 유계이고 $\bar f = f - \eta_n(f)$라 하겠습니다. 그러면 다음이 성립합니다.
+
+**1.** 비편향성입니다.
+
+::: {.overflow-auto}
+
+$$
+\mathsf{E}\big[\gamma_n^N(f)\big] = \gamma_n(f)
+$$
+
+:::
+
+**2.** 거의 확실한 수렴입니다.
+
+::: {.overflow-auto}
+
+$$
+\gamma_n^N(f) \xrightarrow[N \to \infty]{a.s.} \gamma_n(f) \quad \text{and} \quad \eta_n^N(f) \xrightarrow[N \to \infty]{a.s.} \eta_n(f)
+$$
+
+:::
+
+**3.** 중심극한정리입니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&\sqrt{N}\left[\frac{\gamma_n^N(f) - \gamma_n(f)}{\gamma_n(1)}\right] \xrightarrow[N \to \infty]{L} \mathcal{N}(0, \sigma^2(f)) \quad \text{and} \\
+&\sqrt{N}\big[\eta_n^N(f) - \eta_n(f)\big] \xrightarrow[N \to \infty]{L} \mathcal{N}(0, \sigma^2(\bar f))
+\end{aligned}
+$$
+
+:::
+
+**4.** 분산과 평균제곱오차의 수렴입니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&N\, \mathrm{var}\left(\frac{\gamma_n^N(f)}{\gamma_n(1)}\right) \xrightarrow[N \to \infty]{} \sigma^2(f) \quad \text{and} \\
+&N\, \mathsf{E}\Big[\big\{\eta_n^N(f) - \eta_n(f)\big\}^2\Big] \xrightarrow[N \to \infty]{} \sigma^2(\bar f)
+\end{aligned}
+$$
+
+:::
+:::
+
+* 처음 두 항은 **어떤 $N$에서든** $\gamma_n^N(f)$가 $\gamma_n(f)$의 비편향 근사이고, $N \to \infty$일 때 $\gamma_n^N(f)$와 $\eta_n^N(f)$가 각각 $\gamma_n(f)$와 $\eta_n(f)$로 거의 확실하게 수렴한다고 말합니다.
+* 셋째 항은 $\gamma_n^N(f)$와 $\eta_n^N(f)$에 중심극한정리가 성립한다는 것이고, 그 극한 분산은 범함수 (7.11)로 정한 점근 분산과 같습니다.
+* 비편향성은 $\gamma_n^N(f)$에 관한 진술입니다. 비로 정의된 $\eta_n^N(f)$에 대해서는 정리가 비편향성을 말하지 않으며, 아래 표에서 보듯 일반적으로 편향이 있습니다(이 포스트의 보충).
+
+**비편향성의 증명 (이 포스트의 보충).** 원서는 증명을 싣지 않지만, 1번은 짧게 보일 수 있습니다.
+
+* 시점 $p-1$까지의 입자를 $\mathcal{F}_{p-1}$이라 하겠습니다. 이들이 주어지면 $\zeta_p^i$는 (⋆)를 따르고 $Z_p^N$은 이미 정해져 있으므로 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\mathsf{E}\big[\gamma_p^N(f) \mid \mathcal{F}_{p-1}\big] &= Z_p^N\, (\hat\eta_{p-1}^N M_p)(f) \\
+&= Z_{p-1}^N\, \eta_{p-1}^N(G_{p-1})\, \frac{\eta_{p-1}^N(G_{p-1} \cdot M_p(f))}{\eta_{p-1}^N(G_{p-1})} \\
+&= \gamma_{p-1}^N(Q_p(f))
+\end{aligned}
+$$
+
+:::
+
+* 정규화 상수 $\eta_{p-1}^N(G_{p-1})$이 정확히 약분됩니다. $p = n, n-1, \ldots, 1$로 되풀이하면 $\mathsf{E}[\gamma_n^N(f)]$ $= \mathsf{E}[\gamma_0^N(Q_{0,n}(f))]$ $= \mu(Q_{0,n}(f))$이고, 마지막 값은 (7.9)에 따라 $\gamma_n(f)$입니다.
+
+**작은 예로 확인하기 (이 포스트의 보충).** 7.2절의 두 상태 예($n = 2$, $y_0 = y_1 = 1$)에서 $f$를 $x = 1$이면 $1$, 아니면 $0$인 함수로 두겠습니다. 상태 $1$에 있는 입자 수는 이항분포로 움직이는 마르코프 연쇄이므로 아래 기댓값은 모의실험 없이 정확히 계산할 수 있습니다. 참값은 $Z_2 = 0.322$, $\eta_2(f) \approx 0.8354$, $\sigma^2(1) \approx 0.8701$, $\sigma^2(\bar f) \approx 0.1621$입니다.
+
+::: {.table-responsive}
+
+| $N$ | $\mathsf{E}[Z_2^N]$ | $\mathsf{E}[\eta_2^N(f)]$ | $N\,\mathrm{var}(Z_2^N / Z_2)$ | $N\,\mathsf{E}[\{\eta_2^N(f) - \eta_2(f)\}^2]$ |
+|:-------|:--------|:--------|:------------|:----------------|
+| 1 | 0.3220 | 0.5000 | 0.8093 | 0.3625 |
+| 2 | 0.3220 | 0.6638 | 0.8397 | 0.3863 |
+| 10 | 0.3220 | 0.8196 | 0.8640 | 0.1932 |
+| 100 | 0.3220 | 0.8342 | 0.8695 | 0.1641 |
+| 1000 | 0.3220 | 0.8353 | 0.8700 | 0.1623 |
+
+:::
+
+* $\mathsf{E}[Z_2^N]$은 입자가 하나일 때도 정확히 참값입니다(1번).
+* $\mathsf{E}[\eta_2^N(f)]$은 유한한 $N$에서 참값과 다르고, 그 차이는 $N$이 커지면 줄어듭니다.
+* 마지막 두 열은 $\sigma^2(1)$과 $\sigma^2(\bar f)$로 다가갑니다(4번).
+
+**점근 분산의 해석.** HMM에서는 항 $v_p(f)$를 확률의 언어로 읽을 수 있습니다. 먼저 다음을 봅니다.
+
+::: {.overflow-auto}
+
+$$
+\gamma_n(x) = \mathbb{P}(X_n = x, Y_{0:n-1} = y_{0:n-1})
+$$
+
+:::
+
+$g_n(x) = 1$, $f_n(x) = f(x)$로 두고, $p \in \{0, \ldots, n-1\}$에 대해 다음을 정의합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+g_p(x) &:= \frac{\mathbb{P}(Y_{p:n-1} = y_{p:n-1} \mid X_p = x)}{\mathbb{P}(Y_{p:n-1} = y_{p:n-1} \mid Y_{0:p-1} = y_{0:p-1})} \\
+f_p(x) &:= \mathbb{E}\big[f(X_n) \mid X_p = x, Y_{p+1:n-1} = y_{p+1:n-1}\big]
+\end{aligned}
+$$
+
+:::
+
+그러면 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+v_p(f) &= \frac{\eta_p(Q_{p,n}(f)^2)}{\eta_p Q_{p,n}(1)^2} - \eta_n(f)^2 \\
+&= \mathbb{E}\big[g_p(X_p)^2 f_p(X_p)^2 \mid Y_{0:p-1} = y_{0:p-1}\big] - \eta_n(f)^2
+\end{aligned}
+\tag{7.12}
+$$
+
+:::
+
+* **왜 그런가(이 포스트의 보충).** $Q_{p,n}(1)(x)$는 $X_p = x$일 때 남은 관측 $y_{p:n-1}$이 나올 확률이므로 $g_p = Q_{p,n}(1) / \eta_p(Q_{p,n}(1))$입니다. 또 $Q_{p,n}(f)(x)$는 $Q_{p,n}(1)(x)\, f_p(x)$와 같습니다. $X_p$가 주어지면 $Y_p$는 $X_n$과 조건부 독립이라 $f_p$의 조건에 $Y_p$를 넣지 않아도 됩니다.
+* $g_p$는 시점 $p$의 상태가 앞으로 올 관측을 얼마나 좌우하는지를, $f_p$는 마지막 상태에 관한 기댓값을 얼마나 좌우하는지를 잽니다(이 포스트의 보충).
+
+**약한 의존성이 있으면 SMC가 잘 작동합니다.** (7.12)는 (7.11)을 따질 때 꽤 유익합니다. 특히 바탕 HMM이 특정한 유형의 약한 의존성을 보일 때 SMC가 특히 좋은 성질을 갖는다는 것을 알려 줍니다. 예컨대 HMM의 약한 의존성에 관한 **강하지만 표준적인 가정** 아래 다음 두 가지가 성립합니다.
+
+* 어떤 $\rho \in (0, 1)$이 존재하여, $\eta_n(f) = 0$인 유계 $f$마다 모든 $p \in \{0, \ldots, n\}$에서 $f_p(x)^2 \le C_f \rho^{n-p}$입니다.
+* 어떤 $C_g > 0$이 존재하여 모든 $p \in \{0, \ldots, n-1\}$에서 $g_p(x)^2 \le C_g$입니다.
+
+이런 경우 (7.12)를 통해 $\sigma^2(f)$를 따져 볼 수 있습니다.
+
+**정규화 상수.** $Z_n = \gamma_n(1)$이므로 $Z_n^N$의 점근 상대분산은 다음과 같고, $n$에 대해 **선형으로만** 커집니다.
+
+::: {.overflow-auto}
+
+$$
+\sigma^2(1) = \sum_{p=0}^n \Big\{\mathbb{E}\big[g_p(X_p)^2 \mid Y_{0:p-1} = y_{0:p-1}\big] - 1\Big\} \le n(C_g - 1)
+$$
+
+:::
+
+* 항은 $n + 1$개이지만 $g_n = 1$이므로 $p = n$인 항이 0이 되어 상계에 $n$이 나옵니다(이 포스트의 보충).
+
+**예측분포의 기댓값.** 유계 $f$에 대한 $\eta_n(f)$의 추정 $\eta_n^N(f)$를 봅니다. 일반성을 잃지 않고 $\eta_n(f) = 0$이라 하면 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\sigma^2(f) &= \sum_{p=0}^n \mathbb{E}\big[g_p(X_p)^2 f_p(X_p)^2 \mid Y_{0:p-1} = y_{0:p-1}\big] \\
+&\le C_g \sum_{p=0}^n C_f \rho^{n-p} \le C_g C_f / (1 - \rho)
+\end{aligned}
+$$
+
+:::
+
+* 따라서 점근 분산은 $n$과 무관하게 유계입니다.
+* $p = n$인 항까지 $C_g$로 묶을 수 있는 것은 $C_g \ge 1$이기 때문입니다. $Y_{0:p-1} = y_{0:p-1}$이 주어졌을 때 $g_p(X_p)$의 평균이 $1$이므로 제곱의 평균은 $1$ 이상입니다(이 포스트의 보충).
+
+**더 강한 결과.**
+
+* 이런 종류의 훨씬 강한 결과를 Cérou et al. (2011)과 Del Moral (2004)이 엄밀하게 정식화했고, 최근의 확장으로 Whiteley (2013), Bérard et al. (2014), Douc et al. (2014)이 있습니다.
+* 특히 어떤 가정 아래에서는 유계 함수에 대한 $\eta_n^N(f)$의 **비점근적** 평균제곱오차가 $n$에 대해 균등하게 유계이고 $\mathcal{O}(N^{-1})$의 크기이며, $Z_n^N$의 비점근적 상대분산은 $N$을 $n$에 비례하게 잡으면 통제할 수 있다는 것이 알려져 있습니다.
+
+**중요도 표집과의 비교.** 이런 현상은 유리한 상황에서 SMC가 중요도 표집 같은 더 단순한 접근보다 몇 자릿수씩 낫다는 것을 보여 줍니다.
+
+* **중요도 표집(importance sampling)**은 Algorithm 7.4에서 $\zeta_p^i$를 $\hat\eta_{p-1}^N M_p$ 대신, 모든 $i \in \{1, \ldots, N\}$에 대해 독립으로 $M_p(\zeta_{p-1}^i, \cdot)$에서 뽑도록 고친 것으로 볼 수 있습니다. 이때 $\eta_n$의 입자 근사는 **가중** 경험 측도가 됩니다(7.5.3절).
+* 입자들이 상호작용하지 않으면 근사의 질이 심하게 나빠질 수 있습니다. 예컨대 중요도 표집으로 얻은 $Z_n$ 근사의 상대분산은 위의 유리한 상황에서도 보통 $n$에 대해 **지수적으로** 커집니다.
+
+앞의 두 상태 예에서 모든 관측을 $y_p = 1$로 두고 $n$을 늘려 보면 차이가 분명합니다(이 포스트의 보충). 중요도 표집 열은 어떤 $N$에서든 정확한 $N\,\mathrm{var}(Z_n^N / Z_n)$이고, SMC 열은 (7.11)로 계산한 점근값입니다.
+
+::: {.table-responsive}
+
+| $n$ | SMC의 $\sigma^2(1)$ | 중요도 표집의 $N$배 상대분산 | SMC의 $\sigma^2(\bar f)$ |
+|:-----|:---------|:------------|:---------|
+| 5 | 1.56 | 1.62 | 0.120 |
+| 10 | 2.24 | 3.29 | 0.119 |
+| 20 | 3.59 | 10.42 | 0.119 |
+| 40 | 6.30 | 80.10 | 0.119 |
+| 80 | 11.71 | 4088.63 | 0.119 |
+
+:::
+
+* 이 예에서 SMC의 상대분산은 거의 직선으로, 중요도 표집의 상대분산은 지수적으로 커지고, $\sigma^2(\bar f)$는 $n$이 커져도 거의 일정합니다.
+
+### 7.4.3 분산 추정 (Variance Estimation)
+
+**왜 어려운가.**
+
+* SMC는 계산량이 많아서, 많은 실제 응용에서는 $\gamma_n^N(f)$나 $\eta_n^N(f)$를 **한 번만** 실현해 $\gamma_n(f)$나 $\eta_n(f)$를 근사합니다.
+* 이 근사가 쓸 만한지 경험적으로 평가하는 일은 간단하지 않습니다. 알고리즘이 만드는 확률변수들이 서로 종속이라 단순한 표본분산을 쓸 수 없습니다.
+* 게다가 (7.11)의 점근 분산 범함수 $\sigma^2$은 일반적으로 다룰 수 없어서 점근 신뢰구간을 만들기도 까다롭습니다.
+
+이 절은 이 문제를 다룬 최근의 발전을 소개합니다.
+
+**시점 0의 조상.** 아래 추정량의 핵심은 Algorithm 7.4–7.5가 정하는 조상 계보의 색인입니다. 각 $\zeta_n^i$에는 시점 0의 조상 $\zeta_0^{E_n^i}$가 있습니다. $E_0^i = i$이고 $p \in \{1, \ldots, n\}$에 대해 $E_p^i = E_{p-1}^{A_{p-1}^i}$입니다.
+
+**Chan and Lai (2013)의 추정량.** Algorithm 7.4를 실행하면서 부산물로 계산할 수 있는 $\sigma^2(f - \eta_n(f))$의 첫 일치추정량입니다.
+
+::: {.overflow-auto}
+
+$$
+\frac1N \left[\sum_{i=1}^N \Bigg\{\sum_{j : E_n^j = i} \big(f(\zeta_n^j) - \eta_n^N(f)\big)\Bigg\}^2\right]
+\tag{7.13}
+$$
+
+:::
+
+* 시점 0의 조상이 $i$로 같은 입자들의 편차를 먼저 더하고, 그 합을 제곱해 조상마다 더합니다.
+
+**Lee and Whiteley (2015)의 추정량.** SMC에서 표본분산의 유사물을 찾는 다른 접근입니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+V_n^N(f) := {}& \eta_n^N(f)^2 - \left(\frac{N}{N-1}\right)^n \\
+&\times \left[\frac{N}{N-1}\eta_n^N(f)^2 - \frac{1}{N(N-1)} \sum_{i=1}^N \Bigg\{\sum_{j : E_n^j = i} f(\zeta_n^j)\Bigg\}^2\right]
+\end{aligned}
+$$
+
+:::
+
+이 추정량은 다음을 만족합니다.
+
+::: {.overflow-auto}
+
+$$
+\mathsf{E}\big[\gamma_n^N(1)^2 V_n^N(f)\big] = \mathrm{var}\big[\gamma_n^N(f)\big], \qquad N V_n^N(f) \xrightarrow[N \to \infty]{P} \sigma^2(f)
+$$
+
+:::
+
+또 다음도 만족합니다. $\xrightarrow[N \to \infty]{P}$는 $N \to \infty$일 때의 확률수렴입니다.
+
+::: {.overflow-auto}
+
+$$
+N V_n^N\big(f - \eta_n^N(f)\big) \xrightarrow[N \to \infty]{P} \sigma^2\big(f - \eta_n(f)\big)
+$$
+
+:::
+
+* **표본분산과의 관계(이 포스트의 보충).** $n = 0$이면 모든 입자의 조상이 자기 자신입니다. 이때 $V_0^N(f)$는 편차 제곱합 $\sum_{i=1}^N (f(\zeta_0^i) - \eta_0^N(f))^2$을 $N(N-1)$로 나눈 값, 곧 표본분산을 $N$으로 나눈 값이 됩니다.
+
+$\eta_n^N(f - \eta_n^N(f)) = 0$이므로 $N V_n^N(f - \eta_n^N(f))$는 다음과 같이 간단해집니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&N V_n^N\big(f - \eta_n^N(f)\big) \\
+&= \left(\frac{N}{N-1}\right)^n \frac{1}{N-1} \left[\sum_{i=1}^N \Bigg\{\sum_{j : E_n^j = i} \big(f(\zeta_n^j) - \eta_n^N(f)\big)\Bigg\}^2\right]
+\end{aligned}
+\tag{7.14}
+$$
+
+:::
+
+* (7.14)는 Chan and Lai (2013)의 추정량을 결정론적으로, 그리고 점근적으로 무시할 만하게 고친 것입니다.
+* SMC 알고리즘 하나로 (7.11)의 개별 항 $v_p(f)$를 추정할 수도 있고(Lee and Whiteley 2015), **다른** SMC 알고리즘을 실행해 $\mathrm{var}[\gamma_n^N(f)]$의 비편향이고 일치하는 추정을 얻을 수도 있습니다(Kostov and Whiteley 2017).
+
+::: {.callout-warning}
+## 조상이 하나로 합쳐지면 분산 추정량이 0이 됩니다
+
+* $E_n^1 = \cdots = E_n^N$이면 (7.13)과 (7.14)는 모두 $0$입니다. 이때는 모든 편차의 합 하나만 남는데 그 합이 $0$이기 때문입니다(이유는 이 포스트의 보충).
+* $N$을 고정하고 $n$을 늘리면 이 사건은 확률 $1$로 결국 일어납니다. $\eta_n^N(f)$가 $\eta_n(f)$의 근사로서 갖는 평균제곱오차가 얼마인지와는 상관이 없습니다. 추정값이 $0$이라고 해서 근사가 정확하다는 뜻이 아닙니다.
+* Olsson and Douc (2017)는 이 현상에 대응해 (7.13)을 **고정 시차(fixed-lag)**로 고친 추정량을 제안했습니다. 7.4.2절과 비슷한 HMM의 약한 의존성 가정 아래, (7.13)과 (7.14)가 둘 다 부정확할 만한 $N$의 값에서도 $\eta_n^N(f)$의 점근 평균제곱오차를 정확하게 근사할 수 있음을 보였습니다.
+:::
+
+## 7.5 방법론의 발전 (Methodological Innovations)
+
+지금까지의 SMC를 고친 여러 방법을 소개합니다. 대부분은 실제로 쓰이며, 목적은 SMC 근사의 점근 분산을 줄이거나, 병렬 · 분산 처리 구현에 더 알맞게 만들거나, 적용 범위를 거의 임의의 상황으로 넓히는 것입니다.
+
+### 7.5.1 재표집 방식 (Resampling Schemes)
+
+알고리즘을 고치는 한 가지 방법은 $(A_{p-1}^1, \ldots, A_{p-1}^N)$이 서로 **종속**이도록 허용하는 것입니다. 그러면 $(\zeta_p^1, \ldots, \zeta_p^N)$은 더는 조건부 i.i.d.가 아니고, 자손 벡터 $(O_{p-1}^1, \ldots, O_{p-1}^N)$도 다항분포를 따르지 않습니다.
+
+실제로 널리 쓰는 몇 가지 방식은 모두 **역변환법(inverse transform method)**으로 조상 색인을 만드는 방식의 변형으로 볼 수 있습니다. Algorithm 7.5에서 $i \in \{1, \ldots, N\}$에 대해 $A_{p-1}^i = F_{p-1}^{-1}(U_{p-1}^i)$로 둘 수 있습니다. $F_{p-1}^{-1}$은 거기서 정의한 범주형 분포의 일반화된 역분포함수입니다. 방식마다 $U_{p-1}^1, \ldots, U_{p-1}^N$을 만드는 법만 다릅니다.
+
+* 원서는 다항 재표집 외의 방식을, 이 난수들이 서로 통계적으로 종속되게 하는 방법으로 설명합니다. 다만 아래 층화 방식처럼 난수를 구간마다 따로 뽑으면, 난수들은 서로 독립이고 분포만 다릅니다(이 포스트의 안내).
+
+::: {.table-responsive}
+
+| 방식 | $U_{p-1}^1, \ldots, U_{p-1}^N$을 만드는 법 | 문헌 |
+|:----------|:--------------------------------------|:-----------|
+| **다항(multinomial)** | $(0, 1]$ 위의 독립인 균등 난수 $N$개 | Algorithm 7.5 |
+| **층화(stratified)** | $(0, 1]$을 $k = 1, \ldots, N$에 대한 부분구간 $((k-1)/N, k/N]$으로 나누고, $U_{p-1}^k$를 $k$번째 부분구간에서 균등하게 표집 | Kitagawa (1993) |
+| **계통(systematic)** | $(0, 1/N]$에서 $U_{p-1}^1$ 하나만 균등하게 뽑고, $k = 2, \ldots, N$에 대해 $U_{p-1}^k = U_{p-1}^1 + (k-1)/N$으로 둠 | Carpenter et al. (1999) |
+
+:::
+
+이 방식들은 구현하기 쉽고, 다항 재표집처럼 다음을 만족합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&\mathsf{E}\big(O_{p-1}^k \mid \zeta_{p-1}^1, \ldots, \zeta_{p-1}^N\big) = \frac{N G_{p-1}(\zeta_{p-1}^k)}{\sum_{j=1}^N G_{p-1}(\zeta_{p-1}^j)}, \\
+&\qquad k \in \{1, \ldots, N\}
+\end{aligned}
+\tag{7.15}
+$$
+
+:::
+
+* 원서는 (7.15)의 좌변을 $\mathsf{E}(O_{p-1}^i = k)$로 인쇄했지만, $O_{p-1}^k$가 입자 $\zeta_{p-1}^k$의 자손 수이므로 위와 같이 읽어야 합니다(이 포스트의 안내).
+* 성질 (7.15) 아래에서 $\mathsf{E}[\gamma_n^N(f)] = \gamma_n(f)$가 성립하고, 이것이 7.6절의 방법이 타당하도록 보장하는 열쇠입니다.
+* **왜 (7.15)면 충분한가(이 포스트의 보충).** 시점 $p-1$의 입자와 자손 수가 주어졌을 때 $\sum_i f(\zeta_p^i)$의 기댓값은 $\sum_k O_{p-1}^k M_p(f)(\zeta_{p-1}^k)$입니다. (7.15)로 한 번 더 평균하면 다항 재표집과 같은 $N\,(\hat\eta_{p-1}^N M_p)(f)$가 되므로, 7.4.2절의 비편향성 증명이 그대로 통합니다. 조상 색인의 독립성은 쓰이지 않습니다.
+
+**더 나아간 결과.**
+
+* 이 재표집 방식들의 더 자세한 이론적 성질은 Douc et al. (2005)에 있습니다.
+* 최근에는 퍼텐셜뿐 아니라 입자의 **값**까지 고려하는 재표집 방식이 최적 수송 기법으로 고안되었습니다(Reich 2013). 다만 시간 복잡도가 $\mathcal{O}(N^3)$입니다. Gerber and Chopin (2015)과 Jacob et al. (2016)이 제안한 재표집 방식에도 관련된 생각이 들어 있습니다.
+
+### 7.5.2 보조 입자 필터 (Auxiliary Particle Filters)
+
+**어느 열이 최적인가.**
+
+* 7.4.1절의 일반적인 구성은 초기분포 $\mu$와 마르코프 전이 밀도 · 양의 퍼텐셜 함수의 열 $(M_p, G_{p-1})_{p=1}^n$으로 $\gamma_n$을 정의합니다. 같은 $\gamma_n$을 정의하는 열은 여럿이므로, 입자 근사의 움직임에 비추어 어느 열이 최적인지 물을 수 있습니다.
+* 설명을 단순하게 하고 최적이라는 말의 뜻을 분명히 하려고, $Z_n$의 입자 근사 $Z_n^N$을 놓고 이 근사가 **정확해지는** SMC 알고리즘을 찾습니다.
+
+**$\boldsymbol{\psi}$로 바꾼 SMC.** 양의 함수의 열 $\boldsymbol{\psi} = (\psi_0, \ldots, \psi_n)$으로 위 재료를 변환한 SMC 알고리즘을 생각합니다. 곧 초기분포 $\mu^{\boldsymbol{\psi}}$와 열 $(M_p^{\boldsymbol{\psi}}, G_{p-1}^{\boldsymbol{\psi}})_{p=1}^n$을 정의합니다. 먼저 시점 0에서는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\mu^{\boldsymbol{\psi}} := \frac{\mu \cdot \psi_0}{\mu(\psi_0)}, \qquad G_0^{\boldsymbol{\psi}}(x) := \frac{G_0(x) M_1(\psi_1)(x)}{\psi_0(x)}\, \mu(\psi_0)
+$$
+
+:::
+
+$p \in \{1, \ldots, n-1\}$에 대해서는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+M_p^{\boldsymbol{\psi}}(x, x') := \frac{M_p(x, x') \psi_p(x')}{M_p(\psi_p)(x)}, \qquad G_p^{\boldsymbol{\psi}}(x) = \frac{G_p(x) M_{p+1}(\psi_{p+1})(x)}{\psi_p(x)}
+$$
+
+:::
+
+모든 $x, x' \in \mathsf{X}$에서 $M_n^{\boldsymbol{\psi}}(x, x') = M_n(x, x')$로 둡니다. 그러면 간단한 계산으로 다음을 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+\gamma_0^{\boldsymbol{\psi}} = \frac{\gamma_0 \cdot \psi_0}{\mu(\psi_0)}, \qquad \gamma_p^{\boldsymbol{\psi}} = \gamma_p \cdot \psi_p, \quad p \in \{1, \ldots, n\}
+$$
+
+:::
+
+* 특히 $\psi_n \equiv 1$인 **어떤** 양의 함수의 열 $\boldsymbol{\psi}$에 대해서든 $\gamma_n^{\boldsymbol{\psi}} = \gamma_n$입니다.
+* $M_n^{\boldsymbol{\psi}} = M_n$으로 두었기 때문에 $p = n$의 등식은 $\psi_n$이 상수일 때로 한정해 읽어야 합니다. $p < n$에는 이런 제한이 없습니다(이 포스트의 안내).
+
+::: {.callout-important}
+## 정확한 정규화 상수를 주는 $\boldsymbol{\psi}$
+
+위처럼 $\psi_n \equiv 1$이고 고른 함수들이 다음을 만족하면, $Z_n^{\boldsymbol{\psi}}$의 SMC 근사는 거의 확실하게 $Z_n$과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\psi_p(x) \propto Q_{p,n}(1)(x), \qquad p \in \{0, \ldots, n\}, \quad x \in \mathsf{X}
+$$
+
+:::
+
+HMM에서는 다음과 같이 고르는 것에 해당합니다.
+
+::: {.overflow-auto}
+
+$$
+\psi_p(x) \propto \mathbb{P}(Y_{p:n-1} = y_{p:n-1} \mid X_p = x), \qquad p \in \{0, \ldots, n-1\}
+$$
+
+:::
+
+그래서 Lin et al. (2013)이 개관한 정확한 **앞보기(look-ahead)** 절차와 관련됩니다.
+:::
+
+* **확인(이 포스트의 보충).** $\psi_n \equiv 1$이고 $\psi_p = c_p Q_{p,n}(1)$이라 하겠습니다($c_n = 1$). $G_p \cdot M_{p+1}(Q_{p+1,n}(1))$이 $Q_{p,n}(1)$과 같으므로 $p \in \{1, \ldots, n-1\}$에서 $G_p^{\boldsymbol{\psi}} \equiv c_{p+1} / c_p$이고, $\mu(Q_{0,n}(1)) = Z_n$이므로 $G_0^{\boldsymbol{\psi}} \equiv c_1 Z_n$입니다. 퍼텐셜이 모두 상수라서 입자가 어디에 있든 이들의 곱은 $c_n Z_n = Z_n$입니다.
+
+**실제로 쓰는 근사.**
+
+* 최적의 함수 열은 대개 다룰 수 없어 실제 응용에서는 쓰지 못합니다. 그래도 이를 근사하는 **어떤** 양의 함수의 열이든 타당한 SMC 알고리즘을 정의하는 데 쓸 수 있습니다.
+* 눈에 띄는 예가 Pitt and Shephard (1999)가 제안한 **완전 적응(fully-adapted) 보조 입자 필터**이고, 다음과 같이 두는 것에 해당합니다.
+
+::: {.overflow-auto}
+
+$$
+\psi_p(x) = \mathbb{P}(Y_p = y_p \mid X_p = x), \qquad p \in \{0, \ldots, n-1\}
+$$
+
+:::
+
+* 이 선택은 $\psi_p = G_p$이므로 $M_p^{\boldsymbol{\psi}}(x, x')$가 $M_p(x, x') G_p(x')$에 비례합니다. 곧 새 입자를 뽑을 때 그 시점의 관측을 미리 반영합니다(이 포스트의 보충).
+* 그래서 $\boldsymbol{\psi}$로 조절한(modulated) SMC 알고리즘은 모두 보조 입자 필터의 일반화로 볼 수 있습니다.
+* Guarniero et al. (2016)은 SMC를 써서 최적 함수 열을 반복적으로 근사하는 방법을 제시했습니다. 정확한 앞보기 절차를 근사하는 문헌(Doucet et al. 2006; Lin et al. 2013; Kappen and Ruiz 2016)에 속하는 연구입니다.
+* 이런 생각들은 어떤 의미에서 SMC 알고리즘을 정의하는 전이 밀도와 퍼텐셜 함수를 **비트는(twisting)** 것입니다. 그 대신 SMC 알고리즘이 정하는 **입자계의 동역학**을 비트는 관련된 발상도 있습니다(Whiteley and Lee 2014).
+
+### 7.5.3 분산 처리 구현을 위해 상호작용 줄이기 (Reducing Interaction for Distributed Implementation)
+
+이 절의 "분산 처리"는 계산을 여러 기계에 나누는 distributed computing을 뜻하며, 통계량의 분산(variance)과는 다른 말입니다(이 포스트의 안내).
+
+**병렬 구현.**
+
+* SMC는 병렬 구현, 곧 여러 코어가 공유 메모리에 접근하는 구조에 잘 맞습니다. 주된 연산 가운데 둘, 곧 양의 함수 $N$개의 계산과 마르코프 전이 밀도가 정하는 분포에서의 $N$번 표집이 처음부터 서로 독립인 작업으로 나뉘기 때문입니다(embarrassingly parallel).
+* 병렬 구현에서 어려운 연산은 Algorithm 7.5의 조상 색인 모의실험뿐입니다(Lee et al. 2010; Murray et al. 2016).
+
+**분산 처리 환경.**
+
+* 코어들이 네트워크에 흩어져 있고 메모리를 공유하지 않으면 이 상호작용 단계가 더 심각한 계산 문제가 됩니다. 특히 모든 입자를 네트워크로 보내면 데이터 전송이 계산 시간을 지배할 수 있어 피하고 싶습니다.
+* 그래서 Algorithm 7.4보다 상호작용이 적으면서도, 중요도 표집 대신 SMC를 쓰는 동기가 된 이론적 성질(7.4.2절 끝)은 유지하는 SMC 알고리즘들이 개발되었습니다.
+* 이 방향의 초기 연구가 Bolic et al. (2005)이고, Whiteley et al. (2016)이 이를 일반화하고 이론적으로 연구했습니다. 그 결과가 다음 **αSMC**입니다.
+
+::: {.callout-note}
+## Algorithm 7.9 (αSMC)
+
+* **Step 1.** $i \in \{1, \ldots, N\}$에 대해 $\zeta_0^i \overset{\text{iid}}{\sim} \mu$를 표집하고 $W_0^i \leftarrow 1$로 둡니다.
+* **Step 2.** $p = 1, \ldots, n$에 대해 $\alpha_{p-1}$을 고르고 다음과 같이 둡니다.
+
+::: {.overflow-auto}
+
+$$
+W_p^i \leftarrow \sum_{j=1}^N \alpha_{p-1}^{ij} G_{p-1}(\zeta_{p-1}^j) W_{p-1}^j, \qquad i \in \{1, \ldots, N\}
+$$
+
+:::
+
+이어서 다음을 표집합니다.
+
+::: {.overflow-auto}
+
+$$
+\zeta_p^i \overset{\text{ind}}{\sim} \frac{\sum_{j=1}^N \alpha_{p-1}^{ij} G_{p-1}(\zeta_{p-1}^j) W_{p-1}^j M_p(\zeta_{p-1}^j, \cdot)}{W_p^i}, \quad i \in \{1, \ldots, N\}
+$$
+
+:::
+
+* **Step 3.** 다음과 같이 둡니다.
+
+::: {.overflow-auto}
+
+$$
+\eta_n^N \leftarrow \frac{\sum_{i=1}^N W_n^i \delta_{\zeta_n^i}}{\sum_{j=1}^N W_n^j}, \qquad Z_n^N \leftarrow N^{-1} \sum_{i=1}^N W_n^i
+$$
+
+:::
+:::
+
+* 원서의 Step 1에는 가중치의 초깃값이 적혀 있지 않습니다. $W_0^i = 1$이어야 아래의 두 특수한 경우가 성립하므로 넣었습니다(이 포스트의 안내).
+
+**원리.** 각 시점 $p \in \{1, \ldots, n\}$에서 암묵적으로 정의한 $\{1, \ldots, N\}$ 위의 **희소한 마르코프 전이 행렬** $\alpha_{p-1}$로 입자 사이의 상호작용을 조절합니다. $\alpha_{p-1}^{ij}$는 그 $(i, j)$ 성분입니다.
+
+* $\alpha_{p-1}$이 희소하므로 $\zeta_p^i$를 모의실험할 때 $\alpha_{p-1}^{ij} > 0$인 입자 $\zeta_{p-1}^j$만 보면 됩니다. 상호작용이 줄어든 대신 입자 근사에 가중치가 붙습니다.
+* **한쪽 끝.** 모든 $p \in \{1, \ldots, n\}$에서 $\alpha_{p-1} = I_N$($N \times N$ 단위행렬)으로 두면 정확히 (순차) 중요도 표집입니다.
+* **다른 쪽 끝.** 모든 $p \in \{1, \ldots, n\}$에서 $\alpha_{p-1} = \mathbf{1}_{1/N}$, 곧 모든 성분이 $\alpha_{p-1}^{ij} = N^{-1}$인 행렬로 두면 정확히 Algorithm 7.4입니다.
+* $\alpha_{p-1}$을 고르는 일은 이 두 극단 사이에서 상호작용의 정도를 정하는 일입니다. 더 작은 입자 무리에서 고르면 가중 입자 근사가 되므로, 알맞은 희소 행렬의 열을 고르려면 상호작용의 정도와 근사에 쓰는 가중치의 변동성 사이에서 적절한 의미로 균형을 맞춰야 합니다.
+
+**관련 연구.**
+
+* Whiteley et al. (2016)이 준 이론적 지침은 Lee and Whiteley (2016)의 실용적 구현에 쓰였습니다. 이 분야의 관련 연구로 Heine et al. (2014), Heine and Whiteley (2017), Míguez and Vázquez (2016)가 있습니다.
+* 분산 처리 환경이 아니어도 어떤 $p$에서는 $\alpha_{p-1} = I_N$을, 다른 $p$에서는 $\alpha_{p-1} = \mathbf{1}_{1/N}$을 고르는 것이 이로울 수 있습니다. Liu and Chen (1995)은 확률변수 $\{W_{p-1}^i G_{p-1}(\zeta_{p-1}^i)\}_{i=1}^N$이 특정한 변동성 척도로 보아 너무 크게 변할 때, 그리고 그때만 $\alpha_{p-1} = \mathbf{1}_{1/N}$을 쓰자고 제안했습니다.
+* 이렇게 필요할 때만 재표집하는 방식에서 흔히 쓰는 척도가 **유효 표본 크기(effective sample size)**입니다. 가중치가 $w_i$이면 $(\sum_i w_i)^2 / \sum_i w_i^2$이고, 가중치가 모두 같을 때 $N$, 하나에 몰릴 때 $1$입니다(이 포스트의 보충).
+* **이중 부트스트랩.** Vergé et al. (2015)의 연구 방향은 입자 $N$개의 SMC 알고리즘 자체를 $\mathsf{X}^N$ 위의 연쇄로 봅니다. 초기분포 $\boldsymbol{\mu}$와, 알고리즘의 단계마다 하나씩인 마르코프 전이 밀도의 열 $(\mathbf{M}_p)_{p=1}^n$을 두고, 퍼텐셜 함수의 열 $(\mathbf{G}_p)_{p=0}^{n-1}$을 다음과 같이 정의합니다.
+
+::: {.overflow-auto}
+
+$$
+\mathbf{G}_p(x_1, \ldots, x_N) = N^{-1} \sum_{i=1}^N G_p(x_i)
+$$
+
+:::
+
+* 이 재료 $\boldsymbol{\mu}$와 $(\mathbf{M}_p, \mathbf{G}_{p-1})_{p=1}^n$으로 입자 $M$개의 SMC 알고리즘인 **이중 부트스트랩(double bootstrap)**을 정의합니다. $\mathsf{X}^N$에 값을 갖는 $M$개의 입자 하나하나가 Algorithm 7.4를 따라 움직이는 $\mathsf{X}$-값 입자 $N$개의 모임입니다. 재표집 단계에서 $N$개 입자의 블록을 통째로 고르므로 전송되는 패킷이 커진다는 것이 분산 처리 구현에서의 한 가지 이점입니다.
+
+### 7.5.4 SMC 표집기 (SMC Samplers)
+
+**임의의 목표분포로.** Del Moral et al. (2006)은 임의의 목표분포 $\pi$의 SMC 근사를 정의하려고 **SMC 표집기(SMC sampler)**를 제안했습니다. Crooks (1998)와 Neal (2001)의 관련된 생각 위에 세운 방법론이고, 여기서 설명하는 단순하지만 일반적인 변형은 Gilks and Berzuini (2001)와 Chopin (2002)이 조금씩 다른 상황에서 제안했습니다.
+
+* $\mu$는 i.i.d. 표본을 얻을 수 있는 분포입니다. 엄격히 양인 정규화되지 않은 분포의 열 $\nu_0, \ldots, \nu_n$을 $\nu_0 \propto \mu$, $\nu_n \propto \pi$가 되게 정의합니다.
+* 마르코프 전이 밀도 $M_1, \ldots, M_n$과 양의 함수 $G_0, \ldots, G_{n-1}$은 다음을 만족하게 고릅니다.
+
+::: {.overflow-auto}
+
+$$
+\nu_p M_p = \nu_p, \qquad G_{p-1} = \nu_p / \nu_{p-1}, \qquad p \in \{1, \ldots, n\}
+$$
+
+:::
+
+첫 조건은 각 $M_p$가 $\nu_p$-불변이라는 뜻입니다. 둘째 조건이 있으면 $\gamma_0 = \nu_0$으로 둘 때 (7.9)와 귀납법에 따라 모든 $p \in \{0, \ldots, n\}$에서 $\gamma_p = \nu_p$입니다. 귀납 단계는 $\gamma_{p-1} = \nu_{p-1}$이면 다음과 같다는 관찰입니다.
+
+::: {.overflow-auto}
+
+$$
+\gamma_p = (\gamma_{p-1} \cdot G_{p-1}) M_p = (\nu_{p-1} \cdot \nu_p / \nu_{p-1}) M_p = \nu_p M_p = \nu_p
+$$
+
+:::
+
+* 또 모든 $p \in \{0, \ldots, n\}$에서 $\gamma_p(1) = \nu_p(1) / \nu_0(1)$을 얻습니다. 그래서 Theorem 7.4.1에 따라 $\gamma_n^N(f)$와 $\eta_n^N(f)$는 각각 $\nu_n(f)$와 $\pi(f)$의 근사이고, $N$이 충분히 크면 정확합니다.
+* $\gamma_p = \nu_p$와 $\gamma_p(1) = \nu_p(1) / \nu_0(1)$은 $\nu_0 = \mu$일 때 함께 성립합니다. 7.4.1절처럼 $\gamma_0 = \mu$로 시작하면 일반적으로 $\gamma_n^N(f)$가 근사하는 값은 $\nu_n(f) / \nu_0(1)$이고, $\eta_n^N(f)$가 $\pi(f)$를 근사한다는 사실은 그대로입니다(이 포스트의 안내).
+
+**중간 분포 고르기.**
+
+* $\nu_1, \ldots, \nu_{n-1}$의 선택은 어떤 의미에서 임의적이지만, 전형적인 전략은 **템퍼링(tempering)**입니다. $\nu_0 \propto \mu$와 $\nu_n \propto \pi$를 먼저 정하고 중간 분포를 다음과 같이 둡니다. $0 < \beta_1 < \cdots < \beta_{n-1} < 1$은 역"온도"의 열입니다.
+
+::: {.overflow-auto}
+
+$$
+\nu_p(x) = \nu_0(x)^{1 - \beta_p}\, \nu_n(x)^{\beta_p}
+$$
+
+:::
+
+* 원리적으로는, 그리고 어떤 상황에서는 실제로도 더 나은 방법을 얻을 수 있습니다(Del Moral et al. 2006).
+
+**실용적인 의미.**
+
+* $\mu$에서 $\pi$로 옮겨 가는 분포의 열 $\nu_0, \ldots, \nu_n$을 정의하고, 예컨대 **메트로폴리스–헤이스팅스(Metropolis–Hastings)** 알고리즘(Metropolis et al. 1953; Hastings 1970)으로 전이 밀도 $M_1, \ldots, M_n$을 정의하면, Algorithm 7.4를 실행하기만 해도 임의의 분포 $\pi$의 SMC 근사를 얻습니다.
+* 따라서 SMC로 주변분포와 가능도를 계산하는 근사 방법의 모임을 만들 수 있고, 이 책의 5장이 다룬 방법들을 보완합니다.
+* 중간 정도의 $N$에서 근사의 정확도는 $G_0, \ldots, G_{n-1}$의 변동이 크지 않으면 보통 좋아집니다. 이는 7.4.2절의 수렴 결과에서 이끌어 낼 수 있고, 모든 $p \in \{1, \ldots, n\}$에서 $\nu_{p-1}$이 특정한 의미로 $\nu_p$에 가깝다는 것에 해당합니다.
+* 예컨대 열 $\nu_0, \ldots, \nu_n$은 주어진 그래프 모형에서 확률변수 사이의 종속성을 조금씩 도입하고 강하게 하는 과정에 대응할 수 있습니다.
+
+### 7.5.5 다른 관점 (Alternative Perspectives)
+
+**시점마다 다른 공간.** $\mathsf{X}$-값 확률변수의 분포의 열을 차례로 근사한다는 이 장의 관점만 쓸모 있는 것은 결코 아닙니다.
+
+* 어떤 상황에서는 $\eta_p$를 $\mathsf{X}_p$ 위의 분포로, $M_p : \mathsf{X}_{p-1} \times \mathsf{X}_p \to [0, 1]$을 출발 공간과 도착 공간이 다른 마르코프 커널로, $G_p$를 정의역이 $\mathsf{X}_p$인 음이 아닌 함수로 두는 편이 이롭습니다.
+* **경로 공간의 예.** $\mathsf{X}_p = \mathsf{X}^{p+1}$로 두고, $p \in \{1, \ldots, n\}$에 대해 다음을 목표로 하는 SMC 알고리즘을 정의할 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+\eta_p(x_{0:p}) = \mathbb{P}(X_{0:p} = x_{0:p} \mid Y_{0:p-1} = y_{0:p-1})
+$$
+
+:::
+
+이때 전이와 퍼텐셜은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+M_p(x_{0:p-1}, x'_{0:p}) &= \mathbb{P}(X_p = x'_p \mid X_{p-1} = x_{p-1})\, \mathbb{I}\big(x'_{0:p-1} = x_{0:p-1}\big) \\
+G_p(x_{0:p}) &= \mathbb{P}(Y_p = y_p \mid X_p = x_p)
+\end{aligned}
+$$
+
+:::
+
+* 이 구성은 Algorithm 7.8의 정당화이기도 합니다. 입자 하나가 자기 조상 계열 전체를 들고 다니기 때문입니다(이유는 이 포스트의 보충).
+* 이 틀에서는 7.5.2절처럼 $\gamma_n$이나 $\eta_n$을 바꾸지 않으면서 전이와 퍼텐셜 함수 $(M_p, G_{p-1})_{p=1}^n$을 고치는 방법이 더 많고, 그 일부를 Doucet and Johansen (2011)이 다룹니다.
+* 비마르코프 계의 SMC 방법을 생각하기에도 이 틀이 더 쉽습니다.
+
+**오차를 줄이는 다른 방법들.**
+
+* **라오–블랙웰화(Rao–Blackwellization).** 일부 기댓값을 확률변수로 근사하지 않고 정확히 계산하는 몬테카를로 분산 감소 기법입니다(Doucet and Johansen 2011).
+* **준난수(quasi-random numbers).** 난수나 의사난수 대신 준난수를 쓰는, 표준 SMC에서 벗어난 최근의 방법입니다(Gerber and Chopin 2015). 상당히 다른 종류의 분석이 필요하지만, 표준 SMC보다 오차 한계가 더 좋을 수 있습니다.
+
+**차원의 영향.**
+
+* HMM에서 SMC의 성능은 잠재 상태의 차원, 곧 $\mathsf{X} = \mathbb{Z}^d$일 때의 $d$가 커지면 급격히 나빠지는 일이 많습니다. 어떤 상황에서는 근사 앞보기 기법이 이 영향을 누그러뜨리는 데 도움이 되지만, 일반적으로는 여전히 **자료 동화(data assimilation)** 문제에 SMC를 쓰는 데 큰 걸림돌입니다.
+* Rebeschini and Van Handel (2015)은 상관이 감쇠하는 공간 모형에서, 편향과 분산의 절충을 이용하는 수정된 SMC를 설계할 수 있음을 보였습니다. 이 상관의 감쇠는 7.4.2절의 약한 의존성을 시공간으로 일반화한 것입니다. 그러면 평균제곱오차를 $d$에 대해 지수보다 느리게 커지는 계산 비용으로 통제하는 것이 **원리적으로** 가능합니다.
+* 잠재 상태의 차원을 감안해 보조적인 중간 분포를 도입하는 접근도 있습니다(Beskos et al. 2017).
+* 점근 분산 (7.11)에는 차원에 대한 명시적 의존이 없습니다. 실제로 근사가 차원과 무관한 오차 한계를 갖는 상황도 있습니다(예컨대 Beskos et al. 2015).
+
+## 7.6 입자 MCMC (Particle MCMC)
+
+**모수를 모르는 HMM.** 많은 응용에서 (7.1)–(7.2)의 초기분포 $\mu$, 전이 밀도 $M_1, \ldots, M_n$과 $M_0^Y, \ldots, M_{n-1}^Y$는 알려져 있지 않습니다. 그래서 통계 모수 $\vartheta \in \Theta$를 갖는 HMM의 모임을 정의합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&X_0 \sim \mu_\vartheta \ \text{ and for } p \in \{1, \ldots, n\}, \quad X_p \mid \{X_{p-1} = x\} \sim M_{p,\vartheta}(x, \cdot) \\
+&Y_p \mid \{X_p = x\} \sim M_{p,\vartheta}^Y(x, \cdot), \quad p \in \{0, \ldots, n-1\}
+\end{aligned}
+$$
+
+:::
+
+* $G_{p,\vartheta}(x) := M_{p,\vartheta}^Y(x, y_p)$로 쓰고, $\mathbb{P}_\vartheta$는 $(X_{0:n}, Y_{0:n-1})$의 법칙입니다.
+* $Y_{0:n-1}$의 관측값이 주어졌을 때 모수 $\vartheta$와 상태 $X_{0:n}$을 추론하는 것이 목표입니다. 설명의 편의를 위해 $\Theta$는 가산집합이라고 가정합니다.
+
+**베이지안 접근.** $\vartheta$를 사전분포 $\nu$를 갖는 확률변수로 봅니다. 그러면 상태 $X_{0:n}$과 모수 $\vartheta$의 사후분포 $\pi$는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\pi(\theta, x_{0:n}) \propto \nu(\theta)\, \mathbb{P}_\theta(X_{0:n} = x_{0:n}, Y_{0:n-1} = y_{0:n-1})
+\tag{7.16}
+$$
+
+:::
+
+* 따라서 $\theta$의 주변분포는 $\pi_\vartheta(\theta) \propto \nu(\theta) Z_{n,\theta}$이고, 여기서 $Z_{n,\theta} := \mathbb{P}_\theta(Y_{0:n-1} = y_{0:n-1})$입니다.
+* $\vartheta$는 모수를 나타내는 확률변수, $\theta$는 그 값입니다. 7.5.4절의 $\nu_p$, $\pi$와 이 절의 $\nu$, $\pi$는 다른 대상입니다(이 포스트의 안내).
+* 이 절은 SMC가 핵심 역할을 하는 MCMC로 점근적으로 $\pi$에서 표집하고 사후 기댓값을 근사하는 방법을 다룹니다. 일반적인 그래프 모형에서는 $\vartheta$가 확률변수 사이의 통계적 종속을 좌우하는 모수일 수 있지만, 저자들은 여기서 그 수준의 일반성까지 나아가지 않습니다.
+
+**MCMC 복습.** 이산 상태공간에서 목표분포가 $\varpi : \mathsf{E} \to [0, 1]$인 MCMC 알고리즘은 $\varpi$를 불변분포로 갖는 마르코프 연쇄 $\xi_0, \xi_1, \ldots$를 모의실험합니다.
+
+* 연쇄가 **에르고딕(ergodic)**, 곧 비주기적이고 기약이면 $m \to \infty$일 때 $\xi_0$의 초기분포와 상관없이 $\xi_m$의 분포가 $\varpi$로 수렴합니다. 이런 경우 $\varpi$는 연쇄의 유일한 정상분포이고, 알고리즘은 점근적인 의미에서 $\varpi$의 표본을 줍니다.
+* 나아가 큰 수의 강법칙이 성립합니다. $\varpi(|f|) < \infty$인 임의의 $f : \mathsf{E} \to \mathbb{R}$에 대해 $m \to \infty$일 때 $m^{-1} \sum_{i=1}^m f(\xi_i)$가 $\varpi(f)$로 거의 확실하게 수렴합니다. 그래서 유한한 $m$에서 이 평균을 $\varpi(f)$의 MCMC 근사로 볼 수 있습니다.
+
+**이상적인 알고리즘: 주변 MH.** (7.16)의 $\pi$를 목표로 하는 효율적인 MCMC를 설계하는 일은 어렵고, $n$이 클 때 특히 그렇습니다(Andrieu et al. 2010, Section 2.3).
+
+* $\pi_\vartheta$를 정규화 상수를 빼고 점별로 계산할 수 있고 $\mathbb{P}_\theta(X_{0:n} = \cdot \mid Y_{0:n-1} = y_{0:n-1})$에서 표집할 수 있다면, 약한 가정 아래 에르고딕이고 $\pi$-불변인 마르코프 연쇄를 모의실험하는 이상화된 MH 알고리즘을 쓸 수 있습니다.
+* 그 전이 밀도 $K_{\mathrm{MH}}$는 보조적인 **제안(proposal)** 마르코프 전이 밀도 $Q$에 의존합니다. 아래 Algorithm 7.10이 $K_{\mathrm{MH}}$에서 표집하는 방법입니다. Step 2를 빼면 주변 사후분포 $\pi_\vartheta$를 목표로 하는 표준 MH 알고리즘이므로 **주변 MH 알고리즘(marginal MH algorithm)**이라 부릅니다.
+* $\theta \mapsto Z_{n,\theta}$를 점별로 계산할 수 있는 상황이 아니면 이 알고리즘은 구현할 수 없습니다.
+
+**입자 근사: PMMH.** **입자 주변 MH 알고리즘(particle marginal MH, PMMH)**은 다룰 수 없는 $Z_{n,\theta}$를 입자 추정 $Z_{n,\theta}^N$으로 바꾼, 알고리즘으로는 단순한 근사입니다(Andrieu et al. 2010). 이렇게 정의되는 마르코프 전이 밀도 $K_{\mathrm{PMMH}}^N$에서는 Algorithm 7.11로 표집합니다.
+
+::: {.callout-note}
+## Algorithm 7.10 (주변 MH 커널에서 표집) · Algorithm 7.11 (입자 주변 MH 커널에서 표집)
+
+**Algorithm 7.10** — $K_{\mathrm{MH}}((\theta, x_{0:n}), \cdot)$에서 표집
+
+* **Step 1.** $\theta' \sim Q(\theta, \cdot)$을 표집합니다.
+* **Step 2.** 모수 $\vartheta = \theta'$에 대해 Algorithm 7.1을 실행해 $Z_{n,\theta'}$을 얻고, 이어서 Algorithm 7.3으로 표본 $X'_{0:n}$ $\sim \mathbb{P}_{\theta'}(X_{0:n} = \cdot \mid Y_{0:n-1} = y_{0:n-1})$을 얻습니다.
+* **Step 3.** 다음 확률로 $(\theta', X'_{0:n})$을 출력합니다. 그렇지 않으면 $(\theta, x_{0:n})$을 출력합니다.
+
+::: {.overflow-auto}
+
+$$
+1 \wedge \frac{\nu(\theta')\, Q(\theta', \theta)\, Z_{n,\theta'}}{\nu(\theta)\, Q(\theta, \theta')\, Z_{n,\theta}}
+$$
+
+:::
+
+**Algorithm 7.11** — $K_{\mathrm{PMMH}}^N((\theta, Z_{n,\theta}^N, x_{0:n}), \cdot)$에서 표집
+
+* **Step 1.** $\theta' \sim Q(\theta, \cdot)$을 표집합니다.
+* **Step 2.** 모수 $\vartheta = \theta'$에 대해 Algorithm 7.4를 실행해 $Z_{n,\theta'}^N$을 얻고, 이어서 Algorithm 7.7 또는 Algorithm 7.8로 **근사적으로** $\mathbb{P}_{\theta'}(X_{0:n} = \cdot \mid Y_{0:n-1} = y_{0:n-1})$을 따르는 표본 $X'_{0:n}$을 얻습니다.
+* **Step 3.** 다음 확률로 $(\theta', Z_{n,\theta'}^N, X'_{0:n})$을 출력합니다. 그렇지 않으면 $(\theta, Z_{n,\theta}^N, x_{0:n})$을 출력합니다.
+
+::: {.overflow-auto}
+
+$$
+1 \wedge \frac{\nu(\theta')\, Q(\theta', \theta)\, Z_{n,\theta'}^N}{\nu(\theta)\, Q(\theta, \theta')\, Z_{n,\theta}^N}
+$$
+
+:::
+:::
+
+* **Step 2의 선택.** 실제로는 Algorithm 7.7보다 Algorithm 7.8을 쓰는 편이 낫습니다. 확률적으로 동등하면서 계산이 싸고, 응용에 따라 다루지 못할 수도 있는 전이 밀도 $(M_p)_{p=1}^n$을 계산할 필요가 없기 때문입니다.
+* **입자 수와 무관한 정확성.** PMMH는 **어떤 입자 수 $N$에서든** $\pi$-불변인 마르코프 연쇄를 정의하고, 추가적인 약한 가정 아래 에르고딕입니다(Andrieu et al. 2010, Theorem 4). 이 알고리즘이 $\pi$를 주변분포로 갖는 확장된 공간 위의 분포를 목표로 하는 **표준** MH 알고리즘임을 보여 증명합니다.
+* **핵심 발상(이 포스트의 보충).** 입자 필터가 쓰는 모든 난수를 $u$, 그 밀도를 $m_\theta(u)$라 하면, 확장된 목표는 $\theta$와 $u$에 관해 $\nu(\theta)\, Z_{n,\theta}^N(u)\, m_\theta(u)$에 비례합니다. $u$에 대해 합하면 비편향성(Theorem 7.4.1의 1번)에 따라 $\nu(\theta) Z_{n,\theta}$가 되어 $\pi_\vartheta$가 나옵니다. 7.5.5절의 경로 공간에 같은 성질을 적용하면, 경로까지 포함한 주변분포가 $\pi$가 됩니다. 추정값 $Z_{n,\theta}^N$이 부정확해도 목표분포는 바뀌지 않고, 연쇄가 섞이는 속도가 영향을 받습니다.
+
+**관련 연구.**
+
+* 이 알고리즘의 순차 판본은 Chopin et al. (2013)이 제안했습니다.
+* PMMH는 **유사 주변(pseudo-marginal)** 알고리즘의 한 사례이고, 이 부류는 최근 꽤 자세히 연구되었습니다. 확률변수의 모임 $\{Z_{n,\theta}^N / Z_{n,\theta} : \theta \in \Theta\}$의 성질이 이런 분석에서 결정적이며, 어떤 경우에는 마르코프 연쇄와 이에 딸린 몬테카를로 근사의 움직임을 특징짓습니다(Andrieu and Roberts 2009; Andrieu and Vihola 2015; Lee and Łatuszyński 2014; Doucet et al. 2015; Sherlock et al. 2015; Deligiannidis and Lee 2016).
+* 최근에는 보조 확률변수로 종속성을 도입해, 채택 비율에 나타나는 $Z_{n,\theta'}^N / Z_{n,\theta}^N$을 특정한 의미에서 통제해 보려는 변형도 나왔습니다(Deligiannidis et al. 2015).
+
+**깁스 표집기의 입자 근사.** PMMH가 주변 MH 커널의 입자 근사라면, 비슷하게 **깁스 표집기(Gibbs sampler)**(이 책의 5.3.5절)의 입자 근사도 만들 수 있습니다. 출발점은 $y_{0:n-1}$이 주어졌을 때 모수와 상태의 결합 사후분포를 목표로 하는 다음 알고리즘입니다.
+
+::: {.callout-note}
+## Algorithm 7.12 (깁스 커널에서 표집)
+
+$K_{\mathrm{G}}((\theta, x_{0:n}), \cdot)$에서 표집하는 방법입니다.
+
+* **Step 1.** $X'_{0:n} = x'_{0:n}$ $\sim \mathbb{P}_\theta(X_{0:n} = \cdot \mid Y_{0:n-1} = y_{0:n-1})$을 표집합니다.
+* **Step 2.** $\theta' \sim \pi(\cdot \mid x'_{0:n})$을 표집하고 $(\theta', x'_{0:n})$을 출력합니다.
+:::
+
+**순진한 근사는 실패합니다.** Algorithm 7.12의 Step 1을, 모수 $\theta$에 대해 Algorithm 7.4와 Algorithm 7.7 또는 Algorithm 7.8을 실행해 얻은 **근사** 표본으로 바꾸면 $\pi$가 불변으로 남지 않습니다.
+
+* 7.2절의 두 상태 예에서 관측만 $y_0 = 1$, $y_1 = 0$으로 바꾸고($n = 2$) $N = 2$로 정확히 계산하면, 이렇게 얻은 경로의 분포와 참 결합 평활 분포 사이의 총변동거리가 약 $0.12$입니다(이 포스트의 보충).
+
+**조건부 입자 필터.** 타당한 근사에는 **조건부 입자 필터(conditional particle filter)**라는 변형이 필요합니다. 모수 $\theta$에 대한 조건부 입자 필터는 $\mathsf{X}^{n+1}$ 위의 마르코프 전이 커널로서, $N \ge 2$이기만 하면 에르고딕이고 $\mathbb{P}_\theta(X_{0:n} = \cdot \mid Y_{0:n-1} = y_{0:n-1})$을 불변분포로 갖습니다(Andrieu et al. 2010, Theorem 5).
+
+::: {.callout-note}
+## Algorithm 7.13 (조건부 입자 필터에서 표집) · Algorithm 7.14 (입자 깁스 커널에서 표집)
+
+**Algorithm 7.13** — $K_{\theta,\mathrm{CSMC}}^N(x_{0:n}, \cdot)$에서 표집
+
+* **Step 1.** $p \in \{0, \ldots, n\}$에 대해 $\zeta_p^1 \leftarrow x_p$로 둡니다.
+* **Step 2.** $i \in \{2, \ldots, N\}$에 대해 $\zeta_0^i \overset{\text{iid}}{\sim} \mu_\theta$를 표집하고 $\eta_{0,\theta}^N \leftarrow \frac1N \sum_{i=1}^N \delta_{\zeta_0^i}$로 둡니다.
+* **Step 3.** $p = 1, \ldots, n$에 대해 먼저 다음과 같이 둡니다.
+
+::: {.overflow-auto}
+
+$$
+\hat\eta_{p-1,\theta}^N \leftarrow \frac{\eta_{p-1,\theta}^N \cdot G_{p-1,\theta}}{\eta_{p-1,\theta}^N(G_{p-1,\theta})}
+$$
+
+:::
+
+이어서 다음을 표집하고 $\eta_{p,\theta}^N \leftarrow \frac1N \sum_{i=1}^N \delta_{\zeta_p^i}$로 둡니다.
+
+::: {.overflow-auto}
+
+$$
+\zeta_p^i \overset{\text{iid}}{\sim} \hat\eta_{p-1,\theta}^N M_{p,\theta} = \frac{\sum_{j=1}^N G_{p-1,\theta}(\zeta_{p-1}^j) M_{p,\theta}(\zeta_{p-1}^j, \cdot)}{\sum_{j=1}^N G_{p-1,\theta}(\zeta_{p-1}^j)}, \quad i \in \{2, \ldots, N\}
+$$
+
+:::
+
+* **Step 4.** 모수 $\vartheta = \theta$에 대해 Algorithm 7.7 또는 Algorithm 7.8을 실행해 표본 $X_{0:n}$을 돌려줍니다.
+
+**Algorithm 7.14** — $K_{\mathrm{PG}}^N((\theta, x_{0:n}), \cdot)$에서 표집
+
+* **Step 1.** Algorithm 7.13으로 $X'_{0:n} = x'_{0:n}$ $\sim K_{\theta,\mathrm{CSMC}}^N(x_{0:n}, \cdot)$을 표집합니다.
+* **Step 2.** $\theta' \sim \pi(\cdot \mid x'_{0:n})$을 표집하고 $(\theta', x'_{0:n})$을 출력합니다.
+:::
+
+* **읽는 법(이 포스트의 보충).** 이전 경로 $x_{0:n}$을 1번 입자로 고정해 끝까지 살려 두고 나머지 $N - 1$개만 새로 모의실험합니다. Step 4에서 Algorithm 7.8을 쓰려면 조상 색인도 필요합니다. 1번 입자의 조상은 늘 1번, 곧 $A_{p-1}^1 = 1$로 두고 나머지는 Algorithm 7.5처럼 뽑습니다.
+
+**경로 표집기의 선택이 중요해집니다.**
+
+* Algorithm 7.4와 달리, Algorithm 7.13에서는 Algorithm 7.7과 Algorithm 7.8 가운데 무엇을 쓰는지에 따라 만들어지는 경로의 법칙이 **달라집니다**.
+* 계산 시간은 늘지만, 많은 응용에서 경험적으로는 Andrieu et al. (2010)이 처음 제안한 Algorithm 7.8 대신 Whiteley (2010)가 제안한 대로 Step 4에서 Algorithm 7.7을 실행할 때 훨씬 뛰어납니다. Step 4의 또 다른 대안은 Lindsten et al. (2014)에 있습니다.
+* **왜 그런가(이 포스트의 보충).** Algorithm 7.8은 조상 계열을 그대로 따라 올라가므로, 계보가 합쳐지면 이른 시점의 경로가 고정해 둔 $x_{0:n}$과 같아지기 쉽습니다. Algorithm 7.7은 시점마다 조상을 다시 뽑아 여기서 벗어날 기회를 줍니다. 위의 두 상태 예에서 $N = 2$일 때 정상 상태의 연쇄가 같은 경로에 머물 확률은 Algorithm 7.8로 약 $0.850$, Algorithm 7.7로 약 $0.718$이고, 두 커널 모두 참 결합 평활 분포를 불변분포로 갖습니다.
+
+**입자 깁스.** Algorithm 7.14의 **입자 깁스 표집기(particle Gibbs sampler)**는 아주 약한 가정 아래, $N \ge 2$이면 $\pi$를 불변분포로 갖는 에르고딕 마르코프 연쇄를 만듭니다(Andrieu et al. 2010, Theorem 5). Algorithm 7.13과 Algorithm 7.14에 관한 더 날카로운 이론적 결과도 있습니다(Chopin and Singh 2015; Andrieu et al. 2016; Lindsten et al. 2015; Singh et al. 2015; Del Moral et al. 2016).
+
+## 7.7 논의 (Discussion)
+
+**HMM을 넘어선 그래프 모형.** 이 장은 주로 HMM에 적용한 SMC로 한정했지만, 7.5.4절이 보여 주듯 적용 범위는 훨씬 넓고 더 일반적인 그래프 모형에 이미 많이 쓰였습니다.
+
+* 쌍별 무향 그래프에 딸린 사후분포에서 근사적으로 표집하고 주변가능도를 추정하는 데 쓰였습니다. 쓰인 방법은 다음 셋입니다.
+  * SMC 표집기 접근(Hamze and de Freitas 2005)
+  * 그래프에 순환이 있을 때의 신뢰 전파(loopy belief propagation)의 SMC 근사(Briers et al. 2005; Ihler and McAllester 2009; Isard 2003; Lienart et al. 2015)
+  * 차원이 점점 커지는 보조 그래프 모형의 열을 도입하는 SMC(Naesseth et al. 2014)
+* 더 최근에는 관심 그래프 모형의 보조적인 트리 구조 분해를 이용하는 **분할 정복(divide-and-conquer)** 방식의 더 정교한 SMC도 탐구되었습니다(Lindsten et al. 2017).
+* 이 방법들은 경험적으로 잘 작동할 수 있지만, HMM의 SMC와 달리 그 성질이 잘 이해되어 있지 않아 연구할 가치가 있습니다.
+
+**이 장이 다루지 않은 발전.**
+
+* **최대가능도.** 7.6절의 베이지안 추론 대신, SMC에 바탕을 둔 최대가능도 추정량으로 HMM의 모수를 추정할 수 있습니다. Kantas et al. (2015)이 여러 방법을 개관합니다. 새 기법도 계속 나오고 있어서, 예컨대 Ionides et al. (2015)은 $\vartheta$에 인공적인 동역학을 준 독창적인 SMC로 최대가능도 추정값을 근사합니다.
+* **최적 수송.** Reich (2011), Yang et al. (2013), Heng et al. (2015) 등이 최적 수송의 생각을 탐구했고, 성격이 다른 유형의 입자 근사를 줍니다.
+* **다수준 몬테카를로.** 부분적으로 관측된 확산 과정을 위한 정교한 다수준 몬테카를로도 SMC 맥락에서 제안되었습니다(Jasra et al. 2015).
+
+**일반 상태공간으로.**
+
+* 이 장이 이산 상태공간에 초점을 둔 것은 핵심 생각을 가리는 무거운 표기를 피하기 위해서였습니다. 일반 상태공간의 SMC는 여기서 설명한 것과 실질적으로 같습니다. 분포를 확률측도로, 마르코프 전이 밀도를 마르코프 커널로 바꾸면 됩니다.
+* 퍼텐셜 함수가 엄격히 양이고 유계여야 한다고 고집할 필요도 없습니다. 분포의 열 $\eta_1, \ldots, \eta_n$이 잘 정의되기만 하면, 음이 아니고 유계가 아닌 퍼텐셜 함수도 근본적인 문제를 일으키지 않습니다(예컨대 Del Moral 2004).
+
+## 정리하며 (Closing Remarks)
+
+이 장의 논리 사슬을 표 하나로 요약하면 다음과 같습니다.
+
+::: {.table-responsive}
+
+| 단계 | 내용 | 근거 |
+|:----------|:------------------------------------------|:------------|
+| **① 문제** | HMM의 예측 · 필터링 · 평활 분포와 관측의 확률은 $\mathsf{X}$가 유한하면 전방–후방 알고리즘으로 정확히 계산됩니다 | 식 (7.1)–(7.7), Algorithm 7.1–7.3 |
+| **② 입자 필터** | 정확한 재귀가 어려울 때 $\hat\eta_{p-1}$을 입자 근사로, $\hat\eta_{p-1}^N M_p$를 거기서 뽑은 표본의 경험분포로 바꿉니다. 시간 복잡도는 $\mathcal{O}(Nn)$입니다 | Algorithm 7.4–7.5 |
+| **③ 입자 평활** | 후방 커널을 입자로 근사하거나 조상 계열을 따라 올라가 경로를 얻습니다. Algorithm 7.4의 입자계가 주어졌을 때 경로 하나의 조건부 법칙은 두 경로 표집기가 같지만, 여러 경로의 결합분포는 다릅니다 | 식 (7.8), Algorithm 7.6–7.8 |
+| **④ 일반화** | 퍼텐셜 함수가 관측에서 올 필요가 없으므로, 임의의 비균질 마르코프 연쇄와 양이고 위로 유계인 퍼텐셜의 열에 적용됩니다 | 식 (7.9)–(7.10) |
+| **⑤ 수렴** | 유계 $f$에 대해 $\gamma_n^N(f)$는 어떤 $N$에서든 비편향입니다. $n$을 고정하고 $N \to \infty$이면 $\gamma_n^N(f)$와 $\eta_n^N(f)$가 거의 확실하게 수렴하고 중심극한정리를 따릅니다 | Theorem 7.4.1 |
+| **⑥ 시간에 대한 안정성** | 약한 의존성에 관한 강하지만 표준적인 가정 아래 $Z_n^N$의 점근 상대분산은 $n$에 선형으로만 커지고, 유계 $f$에 대한 $\eta_n^N(f)$의 점근 분산은 $n$과 무관하게 유계입니다 | 식 (7.11)–(7.12), 7.4.2절 |
+| **⑦ 분산 추정** | 알고리즘을 한 번 실행한 결과의 조상 색인으로 점근 분산을 추정할 수 있습니다. 조상이 하나로 합쳐지면 추정값이 0이 되어 쓸 수 없고, 고정 시차 추정량이 이에 대응합니다 | 식 (7.13)–(7.14), 7.4.3절 |
+| **⑧ 재표집과 비틀기** | 자손 수의 기댓값 조건 (7.15)만 지키면 비편향성이 유지됩니다. 최적의 $\boldsymbol{\psi}$는 $Z_n$을 정확히 주지만 대개 다룰 수 없어 근사합니다 | 식 (7.15), 7.5.1–7.5.2절 |
+| **⑨ 상호작용과 목표분포** | αSMC는 순차 중요도 표집과 입자 필터 사이에서 상호작용의 정도를 정하고, SMC 표집기는 중간 분포의 열로 임의의 목표분포를 근사합니다 | Algorithm 7.9, 7.5.4절 |
+| **⑩ 입자 MCMC** | PMMH는 어떤 $N$에서든 $\pi$-불변입니다. 깁스 표집기에는 순진한 치환 대신 조건부 입자 필터가 필요하고, 입자 깁스는 $N \ge 2$이고 아주 약한 가정 아래 $\pi$를 불변분포로 갖는 에르고딕 연쇄를 만듭니다 | Algorithm 7.10–7.14 |
+| **⑪ 범위** | 더 일반적인 그래프 모형에도 SMC가 쓰이지만, 그 성질은 HMM의 경우만큼 잘 이해되어 있지 않습니다 | 7.7절 |
+
+:::

@@ -1,0 +1,1140 @@
+---
+title: "Chapter 12. Neighborhood Selection Methods"
+description: "고차원 데이터에서 무향 그래프 모형의 엣지를 복원하는 그래픽 라쏘 · CLIME · 노드별 라쏘 · 노드별 로지스틱 회귀, 각 방법의 이론적 보장에 붙는 조건, 논패라노멀 · 이산 · 지수족으로의 확장, 오염된 데이터와 잠재 변수에 대한 보정을 다루는 Handbook of Graphical Models 12장을 정리합니다."
+author: "유성현"
+categories: [Causal Inference]
+format:
+  html:
+    toc: true
+    number-sections: false
+    code-fold: show
+    math: true
+order: 12
+---
+
+> 본 포스트는 **Marloes Maathuis** · **Mathias Drton** · **Steen Lauritzen** · **Martin Wainwright**가 엮은 *Handbook of Graphical Models* (CRC Press, 2018)의 Chapter 12 *Neighborhood Selection Methods* (원서 291–310쪽)를 바탕으로, 원서의 절 순서를 따라 내용을 풀어 쓴 해설 노트입니다. 이 장은 위스콘신 대학교 매디슨 캠퍼스(University of Wisconsin–Madison)의 **Po-Ling Loh**가 썼습니다. 문장 단위 번역이 아니라 각 절의 논지 · 정의 · 정리 · 알고리즘을 빠짐없이 짚으면서 다시 정리한 것이며, 쪽 번호는 편집자들의 2018년 5월 원고판 PDF를, 절 · 정리 · 식 번호는 원서를 따릅니다. 원서에 없는 유도와 예에는 "(이 포스트의 보충)", 표기나 읽는 법에 관한 설명에는 "(이 포스트의 안내)"를 붙였습니다.
+
+## 한 줄 요약 (TL;DR)
+
+> **"무향 그래프의 엣지는 적절한 행렬의 지지집합을 추정하거나, 노드마다 벌점 회귀로 이웃을 추정해 합치는 방식으로 복원할 수 있습니다."**
+>
+> 가우스 모형에서는 역공분산 행렬의 0이 아닌 비대각 성분이 정확히 엣지이므로, 행렬 전체를 추정하는 그래픽 라쏘와 CLIME, 노드별로 선형회귀를 하는 노드별 라쏘를 쓸 수 있습니다. 이징 모형에서는 모수 행렬이 더는 역공분산 행렬이 아니지만, 조건부 분포가 로지스틱 꼴이어서 노드별 로지스틱 회귀를 쓸 수 있습니다. 크게 보면 각 방법에는 표본 크기가 (최대 차수 $d$의 거듭제곱) $\times \log p$ 규모이고 저마다의 조건이 성립하면 높은 확률로 엣지 집합을 정확히 복원한다는 보장이 있습니다. 라쏘 계열의 보장은 비간섭 조건을 요구하는 대신, 최소 신호 강도 조건 없이도 높은 확률로 거짓 엣지가 없다는 것까지는 말해 줍니다. CLIME의 보장은 비간섭 조건을 요구하지 않지만, 엣지를 정확히 복원하려면 최소 신호 강도 조건과 문턱값 자르기가 모두 있어야 합니다. 뒤의 절들은 같은 생각을 논패라노멀 · 일반 이산 · 지수족 모형, 그리고 잡음 · 결측 · 잠재 변수가 있는 데이터로 넓힙니다.
+
+## 12.1 서론 (Introduction)
+
+**문제.** 이 장은 무향 그래프 모형, 곧 마르코프 네트워크의 **엣지 추정(edge estimation)** 문제를 다룹니다. 결합분포에서 얻은 관측이 주어졌을 때 바탕 그래프의 엣지 집합을 추정하는 것이 목표입니다.
+
+* 엣지는 나머지 모든 변수가 주어졌을 때 두 변수가 조건부 독립인지를 부호화합니다. 그러니 함께 관측한 벡터들이 모르는 엣지 구조에 관한 정보를 드러내리라고 기대하는 것이 자연스럽습니다.
+* **응용.** 컴퓨터 비전, 정치학, 역학(epidemiology), 신경과학, 유전학을 비롯한 많은 분야에서 화소 · 사람 · 생물 · 뉴런 · 유전자 사이의 연결을 추론하고 싶을 때가 있습니다.
+* **관심 상황.** 저자가 특히 관심을 두는 것은 **노드 수가 관측 수보다 많은** 경우입니다. 이때는 바탕 그래프의 엣지가 희소하다는 구조를 이용하면 비교적 작은 표본으로도 엣지를 복원할 수 있습니다.
+
+**이 장의 구성.**
+
+* 먼저 그래프 모형에 관한 표기를 정합니다.
+* 다변량 가우스 모형과 이징 모형의 엣지 추정 알고리즘을, 모집단 수준의 결과를 먼저 보고 통계 이론을 나중에 보는 순서로 소개합니다.
+* 이 방법들을 다른 분포족으로 일반화하고, 오염되었거나 불완전한 데이터에 맞게 고치는 방법을 논의합니다.
+* 끝으로 조건부 독립 검정에 바탕을 둔 흥미로운 엣지 복원 방법 몇 가지를 짚습니다.
+
+이 장의 알고리즘은 대체로 두 범주 가운데 하나에 속합니다.
+
+::: {.table-responsive}
+
+| 범주 | 추정하는 것 | 이 장의 예 |
+|:--------------|:------------------------|:-----------------------------|
+| 행렬 추정 | 적절한 행렬의 지지집합으로 그래프의 인접 행렬을 한꺼번에 추정 | 그래픽 라쏘, CLIME |
+| 이웃 선택 | 벌점 회귀로 노드마다 이웃을 따로 추정한 뒤 합침 | 노드별 라쏘, 노드별 로지스틱 회귀 |
+
+:::
+
+* 이 장에서 "그래프 모형"은 모두 **무향** 그래프 모형, 곧 마르코프 네트워크를 가리킵니다. 용어는 이 책의 1장을 따릅니다.
+
+## 12.2 표기 (Notation)
+
+**확률벡터와 그래프.**
+
+* $(X_1, \ldots, X_p)$는 바탕 분포에서 뽑은 확률벡터입니다. 부분집합 $A \subseteq \{1, \ldots, p\}$에 대해 $X_A$는 $A$의 원소로만 색인된 확률벡터이고, $\setminus A$는 여집합 $A^c = \{1, \ldots, p\} \setminus A$입니다.
+* $G = (V, E)$는 결합분포에 대응하는 무향 그래프 모형이고 $V = \{1, \ldots, p\}$입니다. 엣지 집합 $E$는 다음으로 정해집니다.
+
+::: {.overflow-auto}
+
+$$
+(j, k) \notin E \iff X_j \perp\!\!\!\perp X_k \mid X_{V \setminus \{j, k\}}
+$$
+
+:::
+
+* 이 그래프 $G$를 **조건부 독립 그래프(conditional independence graph)**라고도 부릅니다.
+* 각 $j \in V$의 **이웃 집합(neighborhood set)**은 $N(j) = \{k \in V$ $: (j, k) \in E\}$입니다.
+* $d = \deg(G)$는 $G$의 **차수(degree)**, 곧 한 노드가 갖는 이웃 수의 최댓값입니다.
+
+**벡터와 행렬.**
+
+* 벡터 $v \in \mathbb{R}^p$에 대해 $\|v\|_1$과 $\|v\|_2$는 각각 $\ell_1$-노름과 $\ell_2$-노름입니다.
+* 행렬 $M \in \mathbb{R}^{p \times p}$에 대해 $\det(M)$과 $\operatorname{tr}(M)$은 행렬식과 대각합입니다.
+* $\|M\|_{\max} = \max_{j,k} \lvert M_{jk} \rvert$는 **성분별(elementwise) $\ell_\infty$-노름**입니다.
+* $\vert\!\vert\!\vert M \vert\!\vert\!\vert_1$은 **$\ell_1$-연산자 노름**입니다. 열마다 성분의 절댓값을 더한 값 가운데 가장 큰 값입니다.
+* $\operatorname{supp}(M)$은 $M$의 **지지집합(support)**, 곧 0이 아닌 성분의 색인 집합입니다.
+* $A, B \subseteq \{1, \ldots, p\}$에 대해 $M_{AB}$는 행을 $A$, 열을 $B$로 색인한 $\lvert A \rvert \times \lvert B \rvert$ 부분행렬입니다.
+* $M \succ 0$은 $M$이 양의 정부호, $M \succeq 0$은 양의 준정부호라는 뜻입니다.
+
+**표본.** 통계 이론에서 $n$은 결합분포에서 뽑은 독립 항등분포(i.i.d.) 표본의 수입니다.
+
+::: {.callout-note}
+## 표기에 관한 안내 (이 포스트의 안내)
+
+* **엣지 집합.** 원서는 $E \subseteq \{0, 1\}^{\binom{p}{2}}$라고 적지만, 장 전체에서 $(j, k) \in E$처럼 쌍의 집합으로 씁니다. 무향 그래프이므로 $(j, k)$와 $(k, j)$는 같은 엣지입니다. 12.3.4절처럼 $V \times V$의 부분집합으로 볼 때는 두 순서쌍이 모두 들어 있다고 읽고, 12.4절의 이징 모형에서는 엣지마다 한 순서쌍만 들어 있다고 읽습니다.
+* **클리크.** 12.5.2절의 클리크에는 극대가 아닌 완전집합도 들어갑니다. 1장에서는 극대인 것만 클리크라고 불렀습니다.
+* **뜻이 바뀌는 기호.** $S$는 12.3.4절에서 확대된 엣지 집합, 12.6.3절에서 희소 행렬, 12.7절에서 조건 집합입니다. $\alpha$는 비간섭 모수이지만 12.6.1절에서는 결측 확률입니다. $\Theta$는 행렬이지만 12.7절의 $\Theta(p^d)$는 점근적 계산 시간의 차수입니다.
+:::
+
+## 12.3 가우스 그래프 모형 (Gaussian Graphical Models)
+
+이 책의 9장에서도 다룬 가우스 그래프 모형의 엣지 복원부터 시작합니다. $(X_1, \ldots, X_p) \sim N(0, \Sigma)$이고 $\Theta = \Sigma^{-1}$이 **역공분산 행렬(inverse covariance matrix)**이라 하겠습니다. 이 절의 알고리즘은 대부분 $\Theta$의 성분과 조건부 독립 그래프 $G$의 엣지 사이에 성립하는 결정적인 관계 하나에 기댑니다.
+
+### 12.3.1 역공분산 행렬과 엣지 구조 (Inverse Covariance Matrix and Edge Structure)
+
+다변량 가우스 분포의 확률밀도함수는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+q(x_1, \ldots, x_p) &= \frac{1}{(2\pi)^{p/2} \det(\Sigma)^{1/2}} \exp\Big(-\frac12 x^T \Theta x\Big) \\
+&\propto \exp\Big(-\frac12 \sum_{j,k} \Theta_{jk} x_j x_k\Big)
+\end{aligned}
+$$
+
+:::
+
+**$\Theta_{jk} = 0$이면 엣지가 없습니다.** $j \neq k$이고 $\Theta_{jk} = 0$이면 지수 안에 $x_j x_k$ 항이 없습니다. 그래서 $x_j$가 든 항과 $x_k$가 든 항을 갈라 다음과 같이 쓸 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+q(x_1, \ldots, x_p) = q_1(x_j, x_{\setminus\{j,k\}})\, q_2(x_k, x_{\setminus\{j,k\}})
+$$
+
+:::
+
+여기서 $q_1, q_2 > 0$이고, 이 인수분해에서 $X_j \perp\!\!\!\perp X_k$ $\mid X_{\setminus\{j,k\}}$를 얻습니다.
+
+**$\Theta_{jk} \neq 0$이면 엣지가 있습니다.** 이때는 이런 분해가 불가능하므로 $X_j \not\!\perp\!\!\!\perp X_k$ $\mid X_{\setminus\{j,k\}}$입니다.
+
+* **왜 불가능한가(이 포스트의 보충).** $x_{\setminus\{j,k\}}$를 고정하고 $x_j$의 두 값 $s, s'$와 $x_k$의 두 값 $t, t'$에서 $\log q$의 교차 차분을 계산합니다. 줄여서 $\log q(s, t)$처럼 쓰면 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&\log q(s, t) - \log q(s', t) - \log q(s, t') + \log q(s', t') \\
+&\qquad = -\Theta_{jk} (s - s')(t - t')
+\end{aligned}
+$$
+
+:::
+
+* 위와 같은 분해가 있다면 $\log q = \log q_1 + \log q_2$의 교차 차분은 항상 0입니다. $\Theta_{jk} \neq 0$이면 $s \neq s'$, $t \neq t'$에서 0이 아니므로 모순입니다.
+
+두 방향을 합치면 이 장의 출발점이 되는 관계를 얻습니다. 모든 $j \neq k$에 대해 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+(j, k) \in E \iff \Theta_{jk} \neq 0
+\tag{12.1}
+$$
+
+:::
+
+곧 대각 성분을 빼고 보면 $\operatorname{supp}(\Theta)$가 그래프의 엣지 구조와 정확히 일치합니다. 다변량 가우스 그래프 모형의 이웃 선택 알고리즘 가운데 많은 것이 이 사실에 바탕을 둡니다.
+
+### 12.3.2 행렬 추정을 통한 엣지 복원 (Edge Recovery via Matrix Estimation)
+
+(12.1)에 따라, 결합분포에서 얻은 i.i.d. 관측 $n$개의 데이터 행렬 $X \in \mathbb{R}^{n \times p}$로 역공분산 행렬 $\Theta$를 추정하면 충분합니다.
+
+**최대가능도 추정량과 그 한계.** 최대가능도 추정량은 다음 문제의 해입니다.
+
+::: {.overflow-auto}
+
+$$
+\widehat{\Theta}_{\mathrm{MLE}} = \arg\min_{\Theta \succ 0} \Big\{ \operatorname{tr}(\widehat{\Sigma} \Theta) - \log\det(\Theta) \Big\}
+\tag{12.2}
+$$
+
+:::
+
+* 표본 공분산 행렬 $\widehat{\Sigma} = \frac1n \sum_{i=1}^n x_i x_i^T$가 **가역이면** 간단한 계산으로 $\widehat{\Theta}_{\mathrm{MLE}} = (\widehat{\Sigma})^{-1}$을 얻습니다.
+* 그러나 노드 수 $p$가 표본 수 $n$보다 크면 $\widehat{\Sigma}$은 계수(rank)가 낮은 저계수(low-rank) 행렬이라 가역이 아닙니다.
+* **이유(이 포스트의 보충).** 최대가능도 추정량은 목적함수의 기울기 $\widehat{\Sigma} - \Theta^{-1}$을 0으로 두면 나옵니다. $p > n$일 때 가역이 아닌 까닭은 $\widehat{\Sigma}$이 계수가 1 이하인 행렬 $n$개의 합이라 계수가 $n$을 넘지 못하기 때문입니다.
+
+그래서 고차원에서도 쓸 수 있는 여러 추정량이 제안되었습니다. 여기서는 두 가지를 봅니다. 둘 다 $\Theta$의 추정값 $\widehat{\Theta}$을 만들고, 거기서 다시 0이 아닌 성분의 패턴 $\operatorname{supp}(\Theta)$를 추정합니다. 문제의 차원에 따른 통계적 보장은 12.3.4절에서 논의합니다.
+
+#### 그래픽 라쏘 (Graphical Lasso)
+
+Yuan and Lin (2007)이 처음 제안한 **그래픽 라쏘(graphical Lasso)**는 최대가능도 식 (12.2)에 벌점 항을 더합니다.
+
+::: {.overflow-auto}
+
+$$
+\widehat{\Theta}_{\mathrm{GLASSO}} = \arg\min_{\Theta \succ 0} \Big\{ \operatorname{tr}(\widehat{\Sigma} \Theta) - \log\det(\Theta) + \lambda \sum_{j \neq k} \lvert \Theta_{jk} \rvert \Big\}
+\tag{12.3}
+$$
+
+:::
+
+* 벌점 항은 **정칙화 모수(regularization parameter)** $\lambda$에 $\Theta$의 비대각 성분의 $\ell_1$-노름을 곱한 것이고, 희소한 행렬 해를 유도합니다.
+* 엣지 집합은 $\widehat{E} = \operatorname{supp}(\widehat{\Theta})$으로 추정합니다. 표기를 조금 느슨하게 써서 $\widehat{\Theta}$의 대각 성분은 무시합니다.
+* **계산.** 그래픽 라쏘는 볼록 계획 문제이므로 표준적인 내점법(interior point method)으로 효율적으로 풀 수 있습니다(Boyd and Vandenberghe 2004). 다만 범용 최적화 알고리즘은 아주 큰 데이터에서 꽤 느릴 수 있어서, (12.3)을 푸는 데 특화된 더 효율적인 방법을 여러 저자가 제안했습니다(예: d'Aspremont et al. 2008; Friedman et al. 2008; Mazumder and Hastie 2012; Hsieh et al. 2014). 계산에 관한 논평은 12.3.4절 끝에서 이어집니다.
+
+#### CLIME
+
+**CLIME(constrained $\ell_1$-minimization estimator)**은 Cai et al. (2011)이 그래픽 라쏘의 대안으로 도입한 추정량이고, 다음 최적화 문제를 풉니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\min \quad & \sum_{j,k} \lvert \Theta_{jk} \rvert \\
+\text{s.t.} \quad & \|\widehat{\Sigma} \Theta - I_p\|_{\max} \le \lambda
+\end{aligned}
+\tag{12.4}
+$$
+
+:::
+
+* 여기서도 성분별 $\ell_1$-노름이 해의 희소성을 유도합니다. 제약은 $\Theta$가 성분별 $\ell_\infty$-노름의 의미에서 $\widehat{\Sigma}$의 역행렬에 **가까울** 것을 요구합니다.
+* **문턱값 자르기(thresholding).** 12.3.4절의 결과는 적절한 조건에서 $\widehat{\Theta}$과 $\Theta$가 성분별 $\ell_\infty$-노름으로 가깝다는 것을 보장합니다. 그래서 $\widehat{\Theta} = \widehat{\Theta}_{\mathrm{CLIME}}$의 성분을 미리 정한 수준 $\tau$로 잘라낸 뒤 지지집합을 구해 $E$를 추정합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&\widehat{\Theta}^\tau_{jk} = \widehat{\Theta}_{jk}\, 1\{\lvert \widehat{\Theta}_{jk} \rvert \ge \tau\}, \qquad \forall\, 1 \le j, k \le p, \\
+&\widehat{E} = \operatorname{supp}(\widehat{\Theta}^\tau)
+\end{aligned}
+$$
+
+:::
+
+* **계산.** (12.4)도 볼록이고, 예컨대 선형계획법으로 해를 효율적으로 구할 수 있습니다. 사실 (12.4)는 $\Theta$의 열벡터마다 하나씩 $p$개의 최적화 문제로 나뉘므로 병렬로 풀 수 있습니다. 목적함수는 열별 $\ell_1$-노름의 합이고, 제약도 열마다 따로 걸리기 때문입니다.
+
+### 12.3.3 선형회귀를 통한 엣지 복원 (Edge Recovery via Linear Regression)
+
+행렬 전체를 추정하지 않고도 $\operatorname{supp}(\Theta)$를 얻는 길이 있습니다. 선형회귀와 $\Theta$ 추정 사이의 근본적인 관계에서 나오는 길입니다.
+
+**회귀로 쓴 $X_j$.** 가우스 확률변수의 성질에 따라 각 $1 \le j \le p$에 대해 다음과 같이 쓸 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+X_j = \theta_j^T X_{\setminus\{j\}} + W_j
+$$
+
+:::
+
+여기서 $W_j \in \mathbb{R}$은 평균이 0인 정규 확률변수이고 $W_j \perp\!\!\!\perp X_{\setminus\{j\}}$이며, 계수는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\theta_j = \big(\Sigma_{\setminus\{j\}, \setminus\{j\}}\big)^{-1} \Sigma_{\setminus\{j\}, j} \in \mathbb{R}^{p-1}
+\tag{12.5}
+$$
+
+:::
+
+**$\Theta$의 열과 회귀계수.** 한편 블록 행렬의 역행렬 공식(Horn and Johnson 1990)을 쓰면 $\Theta$는 다음과 같습니다. 식의 폭을 줄이려고 원서의 색인 $\setminus\{1\}$을 여기서만 $R$로 줄여 씁니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\Theta &= \begin{pmatrix} \Sigma_{1,1} & \Sigma_{1,R} \\ \Sigma_{R,1} & \Sigma_{R,R} \end{pmatrix}^{-1} \\
+&= \begin{pmatrix} a_1 & -a_1 \Sigma_{1,R} (\Sigma_{R,R})^{-1} \\ -a_1 (\Sigma_{R,R})^{-1} \Sigma_{R,1} & (\Sigma_{R,R} - \Sigma_{R,1} \Sigma_{1,1}^{-1} \Sigma_{1,R})^{-1} \end{pmatrix}
+\end{aligned}
+\tag{12.6}
+$$
+
+:::
+
+여기서 $a_1$은 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+a_1 = \big(\Sigma_{1,1} - \Sigma_{1,R} \Sigma_{R,R}^{-1} \Sigma_{R,1}\big)^{-1}
+$$
+
+:::
+
+* 따라서 $\Theta$의 첫째 열은 벡터 $\begin{pmatrix} -1 \\ \theta_1 \end{pmatrix}$의 상수배이고, 다른 $j$에서도 마찬가지입니다.
+* 성분으로 쓰면 $k \neq j$일 때 $(\theta_j)_k = -\Theta_{jk} / \Theta_{jj}$이고, $\Theta \succ 0$이므로 $\Theta_{jj} > 0$입니다.
+* 그러므로 모든 $1 \le j \le p$에서 $\operatorname{supp}(\theta_j)$를 복원하면 $\operatorname{supp}(\Theta)$를 복원할 수 있습니다. (12.1)과 합치면 **$\operatorname{supp}(\theta_j)$가 정확히 이웃 집합 $N(j)$에 해당합니다.**
+
+#### 노드별 라쏘 (Nodewise Lasso)
+
+Meinshausen and Bühlmann (2006)은 이 관계에 착안해, 선형회귀를 노드마다 차례로 해서 이웃 집합 $\{N(j) : 1 \le j \le p\}$를 추정하는 방법을 제안했습니다.
+
+* (12.5)에 따라 $\theta_j^T X_{\setminus\{j\}}$는 $X_{\setminus\{j\}}$로 만든 $X_j$의 최량 선형 예측자입니다. 그래서 $X_j$의 관측을 벡터 관측 $X_{\setminus\{j\}}$에 선형회귀하면 $n \to \infty$일 때 $\theta_j$로 수렴합니다.
+* 관심 상황인 $p > n$에서는 다음 **라쏘(Lasso)** 문제의 해로 $\theta_j$를 추정합니다.
+
+::: {.overflow-auto}
+
+$$
+\widehat{\theta}_j = \arg\min_{\theta} \Big\{ \|X^j - X^{\setminus j} \theta\|_2^2 + \lambda_j \|\theta\|_1 \Big\}
+\tag{12.7}
+$$
+
+:::
+
+* $X^j$는 $n \times p$ 데이터 행렬의 $j$번째 열벡터이고, $X^{\setminus j}$는 나머지 열로 된 $n \times (p - 1)$ 블록입니다.
+* 이웃은 $\widehat{N(j)} = \operatorname{supp}(\widehat{\theta}_j)$, $\forall\, 1 \le j \le p$로 추정합니다.
+
+**이웃 추정을 합치는 규칙.** 노드마다 따로 추정했으므로 $k \in \widehat{N(j)}$인데 $j \notin \widehat{N(k)}$인 일이 생길 수 있습니다. 그래서 다음 **AND 규칙**이나 **OR 규칙**으로 엣지 집합 전체의 추정 $\widehat{E}$을 만듭니다.
+
+* **입력**: 이웃 추정 $\{\widehat{N(j)}\}_{1 \le j \le p}$
+* **출력**: 엣지 집합 추정 $\widehat{E}$
+* **AND 규칙**: 각 $j \neq k$에 대해
+
+::: {.overflow-auto}
+
+$$
+(j, k) \in \widehat{E} \iff j \in \widehat{N(k)} \ \text{ AND } \ k \in \widehat{N(j)}
+$$
+
+:::
+
+* **OR 규칙**: 각 $j \neq k$에 대해
+
+::: {.overflow-auto}
+
+$$
+(j, k) \in \widehat{E} \iff j \in \widehat{N(k)} \ \text{ OR } \ k \in \widehat{N(j)}
+$$
+
+:::
+
+* **규칙의 선택.** 다음 절의 이론은 표본이 충분히 크고 일정한 정칙성 조건이 성립하면 높은 확률로 모든 $j$에서 $\widehat{N(j)} = N(j)$임을 보장합니다. 따라서 **어느 규칙을 쓰든** $\widehat{E}$은 $E$의 일치 추정입니다.
+* **작은 예(이 포스트의 보충).** $p = 3$에서 $\widehat{N(1)} = \{2\}$, $\widehat{N(2)} = \{1, 3\}$, $\widehat{N(3)} = \emptyset$이면, 양쪽이 모두 고른 쌍은 $(1, 2)$뿐이고 $(2, 3)$은 노드 2만 골랐습니다. AND 규칙은 $\widehat{E} = \{(1, 2)\}$를, OR 규칙은 $\widehat{E} = \{(1, 2), (2, 3)\}$을 줍니다. 같은 이웃 추정에서 AND 규칙의 엣지 집합은 언제나 OR 규칙의 엣지 집합에 포함됩니다. 이웃을 모두 정확히 맞히면 $j \in N(k)$와 $k \in N(j)$가 같은 말이므로 두 규칙의 결과가 같아집니다.
+
+### 12.3.4 통계 이론 (Statistical Theory)
+
+앞의 알고리즘이 성공한다는 이론적 결과를 봅니다. 크게 보면 모든 결과가 **표본 수 $n$이 ($d$의 거듭제곱) $\times \log p$ 규모이면 높은 확률로 $\widehat{E} = E$**라고 보장합니다. 다만 바탕 분포에 거는 조건의 종류가 서로 다릅니다.
+
+* 이 절에서는 참 공분산 행렬과 참 역공분산 행렬을 $\Sigma^*$와 $\Theta^*$로 씁니다. 데이터 행렬 $X \in \mathbb{R}^{n \times p}$는 $N(0, \Sigma^*)$에서 뽑은 i.i.d. 표본 $n$개입니다.
+* 정리에 나오는 상수 $c_i$는 보편상수(universal constant)이고, 그 값은 정리마다 다를 수 있습니다. 노드별 방법의 정리에서 첨자 없이 쓴 $\lambda$는 모든 $j$에서 같은 값인 $\lambda_j$를 가리킵니다.
+
+#### 그래픽 라쏘의 이론 (Theory for Graphical Lasso)
+
+$\widehat{\Theta}_{\mathrm{GLASSO}}$가 $\Theta^*$로 수렴한다는 이론적 결과는 많고, 수렴을 재는 노름도 프로베니우스 노름(Rothman et al. 2008), 스펙트럼 노름, 성분별 $\ell_\infty$-노름(Ravikumar et al. 2011) 등 다양합니다. 이 장의 주제는 이웃 선택이므로 **엣지 복원 보장**, 곧 높은 확률로 $\widehat{E} = E$가 되는 조건에 집중합니다. 다음 정리에는 아래의 **$\alpha$-비간섭 조건($\alpha$-incoherence condition)**이 필요합니다.
+
+::: {.overflow-auto}
+
+$$
+\max_{e \in S^c} \big\| \Gamma^*_{eS} (\Gamma^*_{SS})^{-1} \big\|_1 \le 1 - \alpha
+\tag{12.8}
+$$
+
+:::
+
+* $\Gamma^* = \Sigma^* \otimes \Sigma^* \in \mathbb{R}^{p^2 \times p^2}$은 참 공분산 행렬의 텐서곱입니다. 행과 열이 모두 노드의 순서쌍으로 색인됩니다.
+* $S := E \cup \{(j, j) : j \in V\}$는 **확대된 엣지 집합(augmented edge set)**이고, $S^c := (V \times V) \setminus S$입니다.
+* **직관(이 포스트의 보충).** 엣지가 아닌 쌍 $e$가 $S$의 쌍들과 지나치게 얽히지 않아야 한다는 조건입니다. $e$의 효과를 $S$의 쌍들을 조합해 흉내 낼 수 있으면 둘을 가려내기 어렵기 때문입니다.
+
+::: {.callout-important}
+## Theorem 12.3.1 (그래픽 라쏘의 엣지 복원, Ravikumar et al. 2011)
+
+어떤 $\alpha \in (0, 1]$에 대해 $\alpha$-비간섭 조건 (12.8)이 성립한다고 하겠습니다. 또 어떤 $\delta \in [0, 1]$에 대해 정칙화 모수를 다음과 같이 고르고, 표본 크기가 다음을 만족한다고 하겠습니다.
+
+::: {.overflow-auto}
+
+$$
+\lambda = \frac{c_1}{\alpha} \sqrt{\frac{\log p}{n}} + \delta, \qquad n \ge c_2 \Big(1 + \frac{8}{\alpha}\Big)^2 d^2 \log p
+$$
+
+:::
+
+그러면 적어도 $1 - c_3 \exp(-c_4 n \delta^2)$의 확률로, 그래픽 라쏘에 바탕을 둔 엣지 집합 추정 $\widehat{E}$이 $\widehat{E} \subseteq E$를 만족합니다. 나아가 $\widehat{\Theta}_{\mathrm{GLASSO}}$는 다음 성분별 $\ell_\infty$-노름 상계를 만족합니다.
+
+::: {.overflow-auto}
+
+$$
+\|\widehat{\Theta}_{\mathrm{GLASSO}} - \Theta^*\|_{\max} \le c_5 \bigg( \lambda + \Big(1 + \frac{8}{\alpha}\Big) \sqrt{\frac{\log p}{n}} \bigg)
+$$
+
+:::
+
+따라서 $\Theta^*$가 다음 **최소 신호 강도 조건(minimum signal strength condition)**도 만족하면 $\widehat{E} = E$가 보장됩니다.
+
+::: {.overflow-auto}
+
+$$
+\min_{(j,k) \in E} \lvert \Theta^*_{jk} \rvert > c_5 \bigg( \lambda + \Big(1 + \frac{8}{\alpha}\Big) \sqrt{\frac{\log p}{n}} \bigg)
+$$
+
+:::
+:::
+
+* **거짓 엣지가 없습니다.** 정리의 첫 부분은 높은 확률로 $\widehat{E} \subseteq E$라는 것, 곧 그래픽 라쏘가 만든 엣지 집합에 거짓 엣지가 하나도 없다는 보장입니다.
+* **나머지 조건의 역할(이 포스트의 보충).**
+  * **신호 강도.** 엣지 $(j, k) \in E$를 놓쳐 $\widehat{\Theta}_{jk} = 0$이 되었다면 $\lvert \Theta^*_{jk} \rvert$ $= \lvert \widehat{\Theta}_{jk} - \Theta^*_{jk} \rvert$이므로 $\lvert \Theta^*_{jk} \rvert$가 오차 상계 이하여야 합니다. 최소 신호 강도 조건은 이 일을 막습니다.
+  * **$\delta$의 선택.** $\delta = 0$이면 확률 하한이 $1 - c_3$일 뿐이라 높은 확률이라고 할 수 없습니다. 예컨대 $\delta = \sqrt{(\log p)/n}$으로 고르면($n \ge \log p$이면 허용 범위 $[0, 1]$ 안입니다) $n\delta^2 = \log p$이므로 하한이 $1 - c_3\, p^{-c_4}$이 되고, $\lambda$의 크기도 여전히 $\sqrt{(\log p)/n}$ 규모입니다.
+
+#### CLIME의 이론 (Theory for CLIME)
+
+CLIME 문제 (12.4)의 해에 대해서는 다음과 같은 높은 확률의 변수 선택 일치성 보장이 있습니다.
+
+::: {.callout-important}
+## Theorem 12.3.2 (CLIME의 엣지 복원, Cai et al. 2011)
+
+정칙화 모수와 표본 크기가 다음을 만족한다고 하겠습니다.
+
+::: {.overflow-auto}
+
+$$
+\lambda \ge c_1 \vert\!\vert\!\vert \Theta^* \vert\!\vert\!\vert_1 \sqrt{\frac{\log p}{n}}, \qquad n \ge c_2 \log p
+$$
+
+:::
+
+그러면 적어도 $1 - c_3 \exp(-c_4 \log p)$의 확률로 다음 성분별 상계가 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\|\widehat{\Theta}_{\mathrm{CLIME}} - \Theta^*\|_{\max} \le c_5 \lambda \vert\!\vert\!\vert \Theta^* \vert\!\vert\!\vert_1
+$$
+
+:::
+
+특히 $\Theta^*$가 최소 신호 강도 조건
+
+::: {.overflow-auto}
+
+$$
+\min_{(j,k) \in E} \lvert \Theta^*_{jk} \rvert > 2 c_5 \lambda \vert\!\vert\!\vert \Theta^* \vert\!\vert\!\vert_1
+$$
+
+:::
+
+을 만족하면, 문턱값 $\tau = c_5 \lambda \vert\!\vert\!\vert \Theta^* \vert\!\vert\!\vert_1$로 만든 $\widehat{\Theta}^\tau$의 지지집합에 바탕을 둔 $\widehat{E}$이 $\widehat{E} = E$를 만족합니다.
+:::
+
+* **정리를 읽는 법(이 포스트의 보충).**
+  * **문턱값 자르기의 역할.** 성분별 오차가 $\tau$ 이하이면, 엣지가 아닌 쌍에서는 $\lvert \widehat{\Theta}_{jk} \rvert \le \tau$이고, 엣지에서는 $\lvert \widehat{\Theta}_{jk} \rvert \ge \lvert \Theta^*_{jk} \rvert - \tau$ $> 2\tau - \tau = \tau$입니다. 그래서 $\tau$가 두 무리를 가릅니다. 다만 12.3.2절의 식은 $\lvert \widehat{\Theta}_{jk} \rvert \ge \tau$인 성분을 남기므로, 엣지가 아닌 쌍의 값이 정확히 $\tau$인 경계의 경우까지 막으려면 부등호를 $>$로 읽어야 합니다.
+  * **$d$가 보이지 않는 이유.** 표본 크기 조건은 $n \ge c_2 \log p$뿐이지만, $d$의 영향은 $\vert\!\vert\!\vert \Theta^* \vert\!\vert\!\vert_1$을 거쳐 들어옵니다. $\Theta^*$의 열마다 0이 아닌 성분이 많아야 $d + 1$개이므로 $\vert\!\vert\!\vert \Theta^* \vert\!\vert\!\vert_1$ $\le (d + 1) \|\Theta^*\|_{\max}$입니다. 신호 강도 조건의 우변은 $\lambda$를 가장 작게 골라도 $2 c_1 c_5 \vert\!\vert\!\vert \Theta^* \vert\!\vert\!\vert_1^2$ $\cdot \sqrt{(\log p)/n}$이므로, 신호의 크기를 고정하면 $\vert\!\vert\!\vert \Theta^* \vert\!\vert\!\vert_1$이 클수록 더 큰 $n$이 필요합니다.
+* 프로베니우스 노름과 스펙트럼 노름의 오차 상계는 Cai et al. (2011)에 있습니다.
+* **대칭화.** $\widehat{\Theta}_{\mathrm{CLIME}}$은 양의 준정부호가 아닐 수 있고, 대칭조차 아닐 수 있습니다. 양의 준정부호인 추정값이 필요하면, 비대각 성분을 $\widehat{\Theta}_{\mathrm{CLIME}}$의 $(i, j)$ 성분과 $(j, i)$ 성분 가운데 최솟값으로 두어 대칭화할 수 있습니다. 이렇게 얻은 추정량이 높은 확률로 양의 정부호이기도 하다는 것을 보일 수 있습니다.
+
+#### 노드별 라쏘의 이론 (Theory for Nodewise Lasso)
+
+노드별 회귀의 이론은 라쏘의 변수 선택 보장(Zhao and Yu 2006; Wainwright 2009)에서 이끌어 낼 수 있습니다. 참 회귀계수는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\theta^*_j = \big(\Sigma^*_{\setminus\{j\}, \setminus\{j\}}\big)^{-1} \Sigma^*_{\setminus\{j\}, j}
+$$
+
+:::
+
+데이터 행렬 $X$의 부분블록의 함수에 대한 비간섭 가정과, 참 회귀계수에 대한 최소 신호 강도 가정을 두면, 노드별 회귀 문제 (12.7)의 해 $\{\widehat{\theta}_j\}_{1 \le j \le p}$가 높은 확률로 다음을 만족한다고 보장할 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+\operatorname{supp}(\widehat{\theta}_j) = \operatorname{supp}(\theta^*_j), \qquad \forall\, 1 \le j \le p
+$$
+
+:::
+
+그러면 모든 $j$에서 $\widehat{N(j)} = N(j)$이므로 노드별 회귀가 성공합니다. 이를 정리로 요약하면 다음과 같습니다. 진술을 간결하게 하려고 $X$의 열을 $\frac{1}{\sqrt{n}} \max_{1 \le j \le p} \|X^j\|_2 \le 1$이 되도록 다시 정규화했다고 가정합니다.
+
+::: {.callout-important}
+## Theorem 12.3.3 (노드별 라쏘의 엣지 복원)
+
+다음을 만족하는 모수 $\alpha \in (0, 1]$이 존재한다고 하겠습니다.
+
+::: {.overflow-auto}
+
+$$
+\max_{1 \le j \le p} \bigg\{ \max_{k \in (N(j) \cup j)^c} \Big\| \Sigma^*_{k, N(j)} \big(\Sigma^*_{N(j), N(j)}\big)^{-1} \Big\|_1 \bigg\} \le 1 - \alpha
+\tag{12.9}
+$$
+
+:::
+
+어떤 $\delta \in \big[0, \frac{1}{\alpha^2 d}\big]$에 대해 노드별 라쏘의 정칙화 모수를 다음과 같이 고르고, 표본 크기가 다음을 만족한다고 하겠습니다.
+
+::: {.overflow-auto}
+
+$$
+\lambda_j = \frac{c_1}{\alpha} \sqrt{\frac{\log p}{n}} + \delta, \qquad n \ge c_2\, d \log p
+$$
+
+:::
+
+그러면 적어도 $1 - c_3 \exp(-c_4 \alpha^2 n \delta^2)$의 확률로, 노드별 회귀에 바탕을 둔 엣지 집합 추정 $\widehat{E}$이 $\widehat{E} \subseteq E$를 만족합니다. 나아가 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\max_{1 \le j \le p} \|\widehat{\theta}_j - \theta^*_j\|_\infty \le c_5 \bigg( \lambda + \sqrt{\frac{\log p}{n}} \bigg)
+$$
+
+:::
+
+따라서 다음 최소 신호 강도 조건도 성립하면 $\widehat{E} = E$가 보장됩니다.
+
+::: {.overflow-auto}
+
+$$
+\min_{1 \le j \le p}\ \min_{k \in N(j)} \lvert (\theta^*_j)_k \rvert > c_5 \bigg( \lambda + \sqrt{\frac{\log p}{n}} \bigg)
+\tag{12.10}
+$$
+
+:::
+:::
+
+* (12.9)는 $\alpha$-비간섭 조건 (12.8)의 선형회귀 판본입니다. 또 최소 신호 강도 조건 (12.10)은 관계식 (12.6)을 통해 $\Theta^*$에 대한 최소 신호 강도 조건으로 옮길 수 있습니다. 12.3.3절에서 본 대로 $(\theta^*_j)_k$ $= -\Theta^*_{jk} / \Theta^*_{jj}$이기 때문입니다.
+* **정리를 적용할 때 주의할 점(이 포스트의 안내).**
+  * **$\lambda_j$의 눈금.** (12.7)의 목적함수는 제곱합을 $n$으로 나누지 않지만, 정리의 $\lambda_j$는 $\sqrt{(\log p)/n}$ 규모입니다. 이 눈금은 손실을 $n$으로 나눈 꼴(예컨대 $\frac{1}{2n}\|\cdot\|_2^2$)에 맞으므로, 정리를 (12.7)에 적용할 때는 그만큼 $\lambda_j$를 바꾸어 읽어야 합니다.
+  * **$\delta$의 범위.** 여기서도 $\delta$가 작으면 확률 하한이 약해지는데, 정리는 $\delta \le \frac{1}{\alpha^2 d}$만 허용합니다. 그래서 $\delta = \sqrt{(\log p)/n}$으로 고르려면 정리의 조건 $n \ge c_2\, d \log p$와는 별도로 $n \ge \alpha^4 d^2 \log p$도 성립해야 합니다.
+
+#### 추가 논평 (Additional Remarks)
+
+**최적성.** 전혀 다른 방법을 쓰면 더 적은 표본으로도 참 엣지 집합의 일치 추정을 보장할 수 있을까요?
+
+* Wang et al. (2010)이 이 물음에 부분적으로 답합니다. $\Theta^*$의 성분들이 어느 정도 동질적이면, 표본 크기가 $\log p$와 $d$의 다항식의 곱 규모여야 한다는 요구가 실제로 **필요**하다는 것입니다.
+* 역공분산 행렬 $\Theta^*$를 추정하는 미니맥스 최적 속도는 Cai et al. (2016)이 자세히 논의합니다.
+
+**가정의 비교.** 앞의 정리들이 쓰는 가정은 여러모로 다릅니다.
+
+* **비간섭 조건.** (12.9) 같은 비간섭 조건은 꽤 제한적이지만, 라쏘의 변수 선택 일치성에 필요하면서 충분하다고 알려져 있습니다(Meinshausen and Yu 2009; Wainwright 2009).
+* **그래픽 라쏘 대 노드별 라쏘.** Meinshausen (2008)이 짚었듯, 엣지 복원에 그래픽 라쏘를 쓸 때 필요한 비간섭 조건은 노드별 라쏘에 필요한 것보다 강합니다. 몇 가지 그래프 부류에서 조건 (12.8)이 어떤 모습인지는 Ravikumar et al. (2011)이 보여 줍니다.
+* **CLIME.** Cai et al. (2011)도 CLIME의 가정을 그래픽 라쏘의 가정과 비교하면서, CLIME이 제한적인 비간섭 조건을 요구하지 않는다고 짚습니다. 반면 Theorem 12.3.2의 최소 신호 강도 조건은 $\Theta^*$의 $\ell_1$-연산자 노름이 들어 있어 Theorem 12.3.1의 것보다 다소 강합니다.
+* **보장의 세기.** CLIME의 보장은 라쏘 계열 알고리즘의 보장보다 다소 약합니다. 라쏘의 출력은 최소 신호 강도 요구가 없어도 희소하고 $\widehat{E} \subseteq E$임이 보장되지만, CLIME이 엣지를 올바르게 복원하려면 최소 신호 강도 가정과 문턱값 자르기 단계가 모두 필요합니다.
+
+세 정리를 나란히 놓으면 다음과 같습니다.
+
+::: {.table-responsive}
+
+| | 그래픽 라쏘 (Theorem 12.3.1) | CLIME (Theorem 12.3.2) | 노드별 라쏘 (Theorem 12.3.3) |
+|:-------------|:--------------------|:--------------------|:--------------------|
+| 추정 대상 | $\Theta^*$ 전체 | $\Theta^*$ 전체 (열마다 분리 가능) | 노드별 $\theta^*_j$ |
+| 비간섭 조건 | $\Gamma^*$에 대한 (12.8) | 없음 | $\Sigma^*$에 대한 (12.9) |
+| 정칙화 모수 | $\frac{c_1}{\alpha}\sqrt{\frac{\log p}{n}} + \delta$ | $\ge c_1 \vert\!\vert\!\vert \Theta^* \vert\!\vert\!\vert_1 \sqrt{\frac{\log p}{n}}$ | $\frac{c_1}{\alpha}\sqrt{\frac{\log p}{n}} + \delta$ |
+| $\delta$의 범위 | $[0, 1]$ | – | $[0, \frac{1}{\alpha^2 d}]$ |
+| 표본 크기 $n$ | $\ge c_2 (1 + \frac{8}{\alpha})^2 d^2 \log p$ | $\ge c_2 \log p$ | $\ge c_2\, d \log p$ |
+| 확률 하한 | $1 - c_3 e^{-c_4 n \delta^2}$ | $1 - c_3 e^{-c_4 \log p}$ | $1 - c_3 e^{-c_4 \alpha^2 n \delta^2}$ |
+| 신호 조건 없이 | $\widehat{E} \subseteq E$, 성분별 오차 상계 | 성분별 오차 상계 | $\widehat{E} \subseteq E$, 성분별 오차 상계 |
+| $\widehat{E} = E$이려면 | 최소 신호 강도 | 최소 신호 강도와 문턱값 자르기 | 최소 신호 강도 |
+
+:::
+
+**세 노드 사슬로 본 두 비간섭 조건(이 포스트의 보충).** 사슬 $1 - 2 - 3$에서 $\Sigma^*_{jk} = \rho^{\lvert j - k \rvert}$ ($0 < \lvert \rho \rvert < 1$)이면 $\Theta^*_{13} = 0$이고 이웃한 두 쌍만 엣지입니다.
+
+* **노드별 라쏘의 조건 (12.9).** $j = 1$, $k = 3$일 때 $\Sigma^*_{3,2} / \Sigma^*_{2,2} = \rho$이고 $j = 3$, $k = 1$도 같습니다. $j = 2$에는 해당하는 $k$가 없습니다. 그래서 좌변은 $\lvert \rho \rvert$이고, $\alpha = 1 - \lvert \rho \rvert$로 언제나 성립합니다.
+* **그래픽 라쏘의 조건 (12.8).** $e = (1, 3)$에서 행벡터 $\Gamma^*_{eS} (\Gamma^*_{SS})^{-1}$을 계산하면 0이 아닌 성분은 $(1, 2)$에서 $\rho$, $(2, 2)$에서 $-\rho^2$, $(2, 3)$에서 $\rho$입니다. 그래서 좌변은 $2\lvert \rho \rvert + \rho^2$이고, 어떤 $\alpha > 0$에 대해 성립하려면 $\lvert \rho \rvert < \sqrt{2} - 1 \approx 0.414$여야 합니다.
+* $\rho = 0.5$이면 (12.9)의 좌변은 $0.5$, (12.8)의 좌변은 $1.25$입니다. 노드별 라쏘의 조건은 성립하지만 그래픽 라쏘의 조건은 성립하지 않는 예입니다.
+
+**계산 복잡도.**
+
+* 행렬 하나를 추정하는 그래픽 라쏘와 달리 노드별 라쏘는 선형회귀를 $p$번 따로 해야 합니다. 그래도 각 이웃 회귀 문제 (12.7)은 단순한 정칙화 이차계획 문제라서 로그-행렬식 문제 (12.3)보다 훨씬 풀기 쉽고, $p$개의 회귀를 병렬로 돌릴 수도 있습니다.
+* 그러나 원하는 출력이 엣지 집합만이 아니라 $\Theta^*$의 추정값이기도 하다면, 노드별 회귀보다 계산이 더 드는 행렬 추정 방법을 쓰는 편이 유리할 수 있습니다.
+* 그래서 그래픽 라쏘를 더 효율적으로 최적화하는 알고리즘이 많이 연구되었고, 알려진 그래프 구조를 이용하는 방법도 있습니다(Witten et al. 2011). 최신 최적화 알고리즘은 수만 개의 변수를 몇 초 만에 다룰 수 있습니다(Hsieh et al. 2014).
+
+## 12.4 이징 모형 (Ising Models)
+
+가우스 확률변수에서 이 책의 8장이 다룬 이산 확률변수로 초점을 옮깁니다. 이 책의 5.4.1절에서 본 **이징 모형(Ising model)**은 노드 퍼텐셜 $\{\theta_j\}_{1 \le j \le p}$와 엣지 퍼텐셜 $\{\theta_{jk}\}_{(j,k) \in E}$로 모수화되고($E \subseteq V \times V$), 확률질량함수는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&q(x_1, \ldots, x_p) = \frac1Z \exp\bigg( \sum_{j=1}^p \theta_j x_j + \sum_{(j,k) \in E} \theta_{jk} x_j x_k \bigg), \\
+&\qquad \forall\, x \in \{-1, 1\}^p
+\end{aligned}
+$$
+
+:::
+
+여기서 $Z$는 정규화 상수, 곧 **분배함수(partition function)**입니다(Ising 1925; Baxter 2007).
+
+::: {.overflow-auto}
+
+$$
+Z = Z(\theta) = \sum_{x \in \{-1, 1\}^p} \exp\bigg( \sum_{j=1}^p \theta_j x_j + \sum_{(j,k) \in E} \theta_{jk} x_j x_k \bigg)
+$$
+
+:::
+
+**엣지와 모수 행렬.** 가우스의 경우와 비슷한 논증으로 다음 관계를 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+(j, k) \in E \iff \Theta_{jk} \neq 0, \qquad \forall\, j \neq k
+$$
+
+:::
+
+$\Theta \in \mathbb{R}^{p \times p}$는 대각 성분이 $\{\theta_j\}$이고 비대각 성분이 다음과 같은 대칭행렬입니다.
+
+::: {.overflow-auto}
+
+$$
+\Theta_{jk} = \begin{cases} \theta_{jk} & \text{if } (j, k) \in E \\ \theta_{kj} & \text{if } (k, j) \in E \\ 0 & \text{if } (j, k), (k, j) \notin E \end{cases}
+$$
+
+:::
+
+::: {.callout-warning}
+## 이징 모형의 $\Theta$는 역공분산 행렬이 아닙니다
+
+가우스 모형과 똑같이 $\Theta$의 0이 아닌 비대각 성분이 엣지를 부호화하지만, 이 $\Theta$는 더 이상 결합분포의 역공분산 행렬이 아닙니다. 그래서 역공분산 행렬을 추정해 엣지를 읽는 12.3.2절의 논리를 그대로 옮길 수는 없습니다. 이산 모형에서 역공분산 행렬이 어떤 정보를 주는지는 12.5.2절에서 다룹니다.
+:::
+
+### 12.4.1 로지스틱 회귀 (Logistic Regression)
+
+**조건부 분포는 로지스틱 꼴입니다.** 직접 계산하면 이징 모형의 조건부 분포는 다음 꼴입니다.
+
+::: {.overflow-auto}
+
+$$
+\log q(x_j \mid x_{\setminus\{j\}}) = -f\bigg( 2\theta_j x_j + 2 \sum_{k \in N(j)} \theta_{jk} x_j x_k \bigg)
+\tag{12.11}
+$$
+
+:::
+
+여기서 $f(t) = \log(1 + \exp(-t))$는 로지스틱 손실 함수입니다.
+
+* **계산(이 포스트의 보충).** $\eta_j = \theta_j + \sum_{k \in N(j)} \theta_{jk} x_k$로 두면 $x_j$가 든 항만 남으므로, $x_j \in \{-1, 1\}$에 대해 다음과 같습니다. 로그를 취하면 (12.11)입니다.
+
+::: {.overflow-auto}
+
+$$
+q(x_j \mid x_{\setminus\{j\}}) = \frac{e^{x_j \eta_j}}{e^{\eta_j} + e^{-\eta_j}} = \frac{1}{1 + e^{-2 x_j \eta_j}}
+$$
+
+:::
+
+* **$f$의 꼴(이 포스트의 안내).** 원서는 "로지스틱 함수" $f(t) = \frac{1}{1 + \exp(t)}$로 적습니다. 이 $f$로는 위 계산과 달리 (12.11)이 성립하지 않고, 이 $f$는 볼록함수도 아니어서 뒤의 (12.12)가 볼록이라는 설명과도 맞지 않습니다. 그래서 $f(t) = \log(1 + \exp(-t))$로 고쳤습니다.
+
+**노드별 로지스틱 회귀.** 이 관찰에서 로지스틱 회귀에 바탕을 둔 노드별 이웃 선택법이 나옵니다. 고차원 그래프 모형에서는 다음 $\ell_1$-벌점 로지스틱 회귀 문제를 풉니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\widehat{\theta}^{\,j} = \arg\min_{\theta \in \mathbb{R}^p} \bigg\{ &\underbrace{\frac1n \sum_{i=1}^n f\bigg( 2\theta_j x_{ij} + 2 \sum_{k \in V \setminus \{j\}} \theta_{jk} x_{ij} x_{ik} \bigg)}_{\mathcal{L}_n(\theta)} \\
+&+ \lambda_j \sum_{k \in V \setminus \{j\}} \lvert \theta_{jk} \rvert \bigg\}
+\end{aligned}
+\tag{12.12}
+$$
+
+:::
+
+* 좌표 하나가 $\theta_j$이고 나머지 $p - 1$개 좌표가 $\{\theta_{jk} : k \in V \setminus \{j\}\}$인 벡터 $\theta$에 대해 최소화합니다. $\ell_1$-벌점은 희소성을 유도하고, 노드 퍼텐셜 $\theta_j$에는 걸리지 않습니다.
+* $\mathcal{L}_n(\theta)$는 (12.11)에 따라 조건부 가능도의 음의 로그를 표본 평균한 것입니다.
+* 이웃은 $\widehat{N(j)} = \operatorname{supp}(\widehat{\theta}^{\,j})$, $\forall\, 1 \le j \le p$로 추정하고, 가우스 모형의 노드별 라쏘와 똑같이 **AND 규칙이나 OR 규칙**으로 합쳐 $\widehat{E}$을 만듭니다. 여기서 지지집합은 $\theta_j$ 좌표를 빼고 $\widehat{\theta}_{jk} \neq 0$인 $k$의 집합으로 읽습니다.
+* (12.12)는 모두 볼록이고 효율적으로 풀 수 있습니다. 예컨대 Koh et al. (2007)이 내점법 구현을 제시합니다.
+
+#### 통계 이론 (Statistical Theory)
+
+참 모수 벡터를 $\{(\theta^j)^\star\}_{1 \le j \le p}$로 씁니다.
+
+::: {.overflow-auto}
+
+$$
+(\theta^j)^\star = (\theta^*_j;\ \theta^*_{jk} : k \in V \setminus \{j\}) \in \mathbb{R}^p
+$$
+
+:::
+
+아래 결과는 피셔 정보 행렬 $J = \nabla^2 \mathcal{L}_n(\theta^*)$에 대한 비간섭 조건을 가정합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&\max_{1 \le j \le p} \bigg\{ \max_{k \notin N(j)} \Big\| J_{k, N(j)} \big(J_{N(j), N(j)}\big)^{-1} \Big\|_1 \bigg\} \le 1 - \alpha \\
+&\qquad \text{for some } \alpha \in (0, 1]
+\end{aligned}
+\tag{12.13}
+$$
+
+:::
+
+이 조건은 선형회귀의 비간섭 조건 (12.9)를 로지스틱 회귀로 옮긴 것입니다. $\mathcal{L}_n$이 노드 $j$마다 다르므로 $J$도 $j$마다 다르고, 색인 $k$는 좌표 $\theta_{jk}$를 가리킵니다.
+
+::: {.callout-important}
+## Theorem 12.4.1 (노드별 로지스틱 회귀의 엣지 복원, Ravikumar et al. 2010)
+
+이징 모형의 참 모수가 비간섭 조건 (12.13)을 만족한다고 하겠습니다. 어떤 $\delta \in [0, 1]$에 대해 노드별 로지스틱 회귀의 정칙화 모수를 다음과 같이 고르고 표본 크기가 다음을 만족하면,
+
+::: {.overflow-auto}
+
+$$
+\lambda_j = \frac{c_1}{\alpha} \sqrt{\frac{\log p}{n}} + \delta, \qquad n \ge c_2\, d^3 \log p
+$$
+
+:::
+
+적어도 $1 - c_3 \exp(-c_4 n \delta^2)$의 확률로, 노드별 로지스틱 회귀에 바탕을 둔 엣지 집합 추정 $\widehat{E}$이 $\widehat{E} \subseteq E$를 만족합니다. 나아가 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+\max_{1 \le j \le p} \|\widehat{\theta}^{\,j} - (\theta^j)^\star\|_\infty \le c_5 \lambda \sqrt{d}
+$$
+
+:::
+
+따라서 다음 최소 신호 강도 조건도 성립하면 $\widehat{E} = E$가 보장됩니다.
+
+::: {.overflow-auto}
+
+$$
+\min_{1 \le j \le p} \Big\{ \min_{k \in N(j)} \big\lvert (\theta^j)^\star_k \big\rvert \Big\} > c_5 \lambda \sqrt{d}
+$$
+
+:::
+:::
+
+* **하한.** Santhanam and Wainwright (2012)는 이징 모형의 엣지 복원에 하한을 세웠습니다. $n \le d^2 \log p$이면 어떤 엣지 복원 방법도 $\frac12$보다 큰 확률로 성공할 수 없습니다. 위 정리가 요구하는 $d^3 \log p$와는 $d$의 차수에서 차이가 있습니다.
+* Bento and Montanari (2009)도 장거리 상관(long-range correlation)의 거동으로 이징 모형의 엣지 복원에 필요한 조건을 연구합니다.
+
+### 12.4.2 다른 방법들 (Other Methods)
+
+이징 모형의 엣지 복원에는 다른 방법도 여럿 제안되었습니다. 여기서는 두 가지를 봅니다. 둘 다 노드마다 나누지 않고 모수 행렬 $\Theta$ 전체를 한꺼번에 추정합니다.
+
+#### 근사적 희소 최대가능도 (Approximate Sparse Maximum Likelihood)
+
+Banerjee et al. (2008)은 이징 모형의 모수 행렬 $\Theta$를 추정하는 데 $\ell_1$-벌점 최대가능도 목적함수의 **볼록 완화(convex relaxation)**를 쓰자고 제안합니다. 정확한 벌점 로그가능도 문제는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+\arg\min_{\Theta \in \mathbb{R}^{p \times p}} \bigg\{ &-\frac1n \sum_{i=1}^n \bigg( \sum_{j=1}^p \Theta_{jj} x_{ij} + \sum_{j < k} \Theta_{jk} x_{ij} x_{ik} \bigg) \\
+&+ \log Z(\Theta) + \lambda \sum_{j < k} \lvert \Theta_{jk} \rvert \bigg\}
+\end{aligned}
+\tag{12.14}
+$$
+
+:::
+
+* $Z(\Theta)$는 $2^p$개 배치에 대한 합이므로 $p$가 크면 하나씩 더해 계산할 수 없습니다. 이들은 이 문제를 그대로 푸는 대신, $\log Z(\Theta)$의 변분 상계를 써서 그래픽 라쏘 (12.3)과 비슷한 로그-행렬식 문제로 바꿉니다. 완화의 구체적인 꼴은 꽤 복잡해서 원서는 Banerjee et al. (2008)로 미룹니다.
+
+#### 유사가능도 (Pseudolikelihood)
+
+Höfling and Tibshirani (2009)는 $\Theta$의 모든 성분을 동시에 추정하는 다른 알고리즘을 제안합니다. 푸는 문제는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\widehat{\Theta} = \arg\min_{\Theta \in \mathbb{R}^{p \times p} :\, \Theta = \Theta^T} \bigg\{ \mathcal{L}_n^{\text{pseudo}}(\Theta) + \sum_{j,k} \lambda_{jk} \lvert \Theta_{jk} \rvert \bigg\}
+\tag{12.15}
+$$
+
+:::
+
+**유사가능도(pseudolikelihood)** 손실(Besag 1975 참고)은 모든 노드의 조건부 확률의 로그를 더해 만듭니다.
+
+::: {.overflow-auto}
+
+$$
+\mathcal{L}_n^{\text{pseudo}}(\Theta) = -\frac1n \sum_{i=1}^n \bigg( \sum_{j=1}^p \log q(x_{ij} \mid x_{i, \setminus\{j\}}) \bigg)
+$$
+
+:::
+
+* 개별 조건부 분포 (12.11)의 꼴이 단순한 덕분에 이들을 합성한 문제 (12.15)를 효율적으로 풀 수 있습니다. 유사가능도 방법과 그 밖에 제안된 엣지 복원 알고리즘의 속도 · 정확도 비교는 Höfling and Tibshirani (2009)에 있습니다.
+* 제약 $\Theta = \Theta^T$ 아래 모든 성분을 한꺼번에 추정하므로, 노드별 회귀와 달리 AND/OR 규칙으로 합치는 단계가 없습니다.
+* **부호(이 포스트의 안내).** 원서는 (12.14)의 로그가능도 부분($\log Z$ 포함)과 $\mathcal{L}_n^{\text{pseudo}}$에 음의 부호를 붙이지 않았습니다. 벌점을 더해 **최소화**하는 문제이므로 로그가능도에는 음의 부호가 있어야 해서, 위 식에서는 부호를 고쳤습니다.
+
+## 12.5 일반화와 확장 (Generalizations and Extensions)
+
+가우스 모형과 이징 모형의 핵심 이론을 보았으니, 같은 기법이 다른 그래프 모형의 엣지 복원으로 어떻게 확장되었는지 살펴봅니다.
+
+### 12.5.1 논패라노멀 분포 (Nonparanormal Distributions)
+
+Liu et al. (2009, 2012)은 다변량 가우스 분포를 일반화하는 **논패라노멀(nonparanormal)** 분포 개념을 제시했습니다. 여기서는 발상만 짚고, 자세한 내용은 이 책의 13장이 다룹니다.
+
+* **정의.** 단조인 일변수 함수들 $f = \{f_1, \ldots, f_p\}$가 존재해, 어떤 $\Sigma \in \mathbb{R}^{p \times p}$에 대해 $f(X) :=$ $(f_1(X_1), \ldots, f_p(X_p))$ $\sim N(0, \Sigma)$이면 확률벡터 $(X_1, \ldots, X_p)$가 논패라노멀 분포를 갖는다고 합니다.
+* 일반성을 잃지 않고 $f$의 눈금을 바꾸어 $\Sigma$를 상관행렬, 곧 $\operatorname{diag}(\Sigma) = 1$로 둘 수 있습니다.
+
+**핵심 통찰.** $\Theta = \Sigma^{-1}$이라 하면 $j \neq k$에 대해 다음이 성립합니다.
+
+::: {.overflow-auto}
+
+$$
+X_j \perp\!\!\!\perp X_k \mid X_{\setminus\{j,k\}} \iff \Theta_{jk} = 0
+$$
+
+:::
+
+가우스의 경우처럼 논패라노멀 밀도를 인수분해해서 얻을 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+q(x_1, \ldots, x_p) = \frac{1}{(2\pi)^{p/2} \det(\Sigma)^{1/2}} \exp\Big( -\frac12 f(x)^T \Theta f(x) \Big) \prod_{j=1}^p \lvert f_j'(x_j) \rvert
+$$
+
+:::
+
+* 변환의 야코비안 $\prod_j \lvert f_j'(x_j) \rvert$는 좌표마다 나뉘므로, $x_j$와 $x_k$를 묶는 항은 $\Theta_{jk} f_j(x_j) f_k(x_k)$뿐입니다. 원서에는 위 동치의 오른쪽이 $\Theta_{jk} \neq 0$으로 인쇄되어 있지만, 이 인수분해에 따라 $\Theta_{jk} = 0$이 맞습니다(이 포스트의 안내).
+
+**추정.** 따라서 $X$의 그래프 모형의 엣지 집합을 추정하려면 $\operatorname{supp}(\Theta)$를 추정하면 충분합니다.
+
+* Liu et al. (2012)과 Xue and Zou (2012)는 그래픽 라쏘 (12.3)의 $\widehat{\Sigma}$ 자리에 $f(X)$의 상관행렬 $\Sigma$의 추정값을 넣는 변형을 제안합니다.
+* 이들은 개별 변환 함수 $\{f_j\}$를 추정하지 않고도 $\Sigma$를 추정할 수 있음도 짚습니다. 스피어만의 로(Spearman's rho)와 켄달의 타우(Kendall's tau) 같은 순위 기반 상관 추정량이 단조 변환에 불변이기 때문입니다.
+
+#### 예시 (Illustration)
+
+스피어만의 로에 바탕을 둔 논패라노멀 그래프 모형 추정량을 예로 봅니다.
+
+* **1단계.** 각 쌍 $j \neq k$에 대해 순위의 표본상관을 계산합니다. $r^i_j$는 $\{x_{1j}, \ldots, x_{nj}\}$ 가운데 $x_{ij}$의 순위입니다.
+
+::: {.overflow-auto}
+
+$$
+\widehat{\rho}_{jk} = \frac{\sum_{i=1}^n (r^i_j - \bar{r}_j)(r^i_k - \bar{r}_k)}{\sqrt{\sum_{i=1}^n (r^i_j - \bar{r}_j)^2 \sum_{i=1}^n (r^i_k - \bar{r}_k)^2}}
+$$
+
+:::
+
+* **2단계.** 상관행렬 추정량 $\widehat{\Sigma}^S \in \mathbb{R}^{p \times p}$를 정의합니다.
+
+::: {.overflow-auto}
+
+$$
+\widehat{\Sigma}^S_{jk} = \begin{cases} 2 \sin\big( \frac{\pi}{6} \widehat{\rho}_{jk} \big) & \text{if } j \neq k \\ 1 & \text{if } j = k \end{cases}
+$$
+
+:::
+
+* **3단계.** 이를 넣어 다음 문제를 풉니다.
+
+::: {.overflow-auto}
+
+$$
+\widehat{\Theta} = \arg\min_{\Theta \succ 0} \Big\{ \operatorname{tr}(\widehat{\Sigma}^S \Theta) - \log\det(\Theta) + \lambda \sum_{j \neq k} \lvert \Theta_{jk} \rvert \Big\}
+\tag{12.16}
+$$
+
+:::
+
+* **순위 상관을 쓸 수 있는 이유(이 포스트의 보충).**
+  * **사인 변환.** 상관이 $\sigma$인 이변량 정규분포에서 모집단 스피어만 상관은 $\rho = \frac{6}{\pi} \arcsin\big(\frac{\sigma}{2}\big)$입니다. 이를 $\sigma$에 대해 풀면 $\sigma = 2\sin\big(\frac{\pi}{6}\rho\big)$가 되어, 2단계의 식이 순위 상관을 $f(X)$의 상관으로 되돌립니다.
+  * **감소 변환.** 순위를 그대로 두는 것은 증가 변환입니다. 감소 변환은 그 변수가 낀 상관의 부호를 뒤집지만, $\Theta$에서도 해당 행과 열의 비대각 성분이 부호만 바뀌므로 지지집합은 그대로입니다.
+* 그래픽 라쏘의 이론(Theorem 12.3.1 참고)과 비슷한 (12.16)의 통계 이론은 Liu et al. (2012)과 Xue and Zou (2012)에 있습니다.
+
+### 12.5.2 확대된 역공분산 행렬 (Augmented Inverse Covariance Matrices)
+
+이번에는 노드가 **유한한 이산 집합**의 값을 갖는 그래프 모형으로, 행렬 추정과 노드별 회귀를 함께 일반화합니다.
+
+* 이 상황은 앞 절의 논패라노멀과 전혀 겹치지 않습니다. 어떤 단조 일변수 변환도 이산 확률변수를 가우스로 바꿀 수 없기 때문입니다.
+* 역공분산 행렬의 지지집합과 엣지 구조 사이의 편리한 관계 (12.1)은 일반적으로 성립하지 **않습니다**. 그래도 적절히 **확대한(augmented)** 확률벡터의 역공분산 행렬은 바탕 엣지 구조에 관한 정보를 드러낸다는 것이 이 절의 주된 결과입니다.
+
+**모형.** 이 절에서는 결합분포 $X = (X_1, \ldots, X_p)$의 각 변수가 유한집합 $\{0, 1, \ldots, m - 1\}$의 값을 갖는다고 가정합니다. 많아야 **쌍별** 상호작용만 있으면 다음 지수족 표현을 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+q(x_1, \ldots, x_p) &\propto \exp\bigg( \sum_{j=1}^p \sum_{a=1}^{m-1} \theta^a_j\, 1\{x_j = a\} \\
+&\quad + \sum_{j \neq k} \sum_{a=1}^{m-1} \sum_{b=1}^{m-1} \theta^{ab}_{jk}\, 1\{x_j = a, x_k = b\} \bigg)
+\end{aligned}
+\tag{12.17}
+$$
+
+:::
+
+* 모수는 $\theta := \{\theta^a_j\} \cup \{\theta^{ab}_{jk}\}$이고 충분통계량은 대응하는 지시변수들입니다.
+* 이 분포족은 **포츠 모형(Potts model)**이라고도 하며, 이징 모형($m = 2$)을 특수한 경우로 포함합니다.
+
+고차 상호작용까지 허용하는 더 일반적인 경우에는 결합분포를 다음과 같이 쓸 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+q(x_1, \ldots, x_p) \propto \exp\bigg( \sum_{C \in \mathcal{C}} \sum_{a \in a_C} \theta^a_C\, 1\{x_C = a\} \bigg)
+\tag{12.18}
+$$
+
+:::
+
+* $\mathcal{C}$는 그래프 모형의 (극대와 비극대) 클리크 전체입니다.
+* $C \in \mathcal{C}$마다 $a_C = \{1, \ldots, m - 1\}^{\lvert C \rvert}$는 $C$의 변수들이 가질 수 있는, 성분이 모두 0이 아닌 배치의 집합입니다.
+* $\phi_C(X)$는 $C$의 노드에 대응하는 충분통계량의 모임 $\{1\{X_C = a\}$ $: a \in a_C\}$를 줄여 쓴 것이고, 부분집합 $\mathcal{S} \subseteq \mathcal{C}$에 대해서는 다음과 같이 씁니다.
+
+::: {.overflow-auto}
+
+$$
+\phi_{\mathcal{S}}(X) := \bigcup_{C \in \mathcal{S}} \phi_C(X)
+$$
+
+:::
+
+Loh and Wainwright (2013)는 다음 결과를 이끌어 냈습니다.
+
+::: {.callout-important}
+## Theorem 12.5.1 (확대된 역공분산 행렬의 그래프 구조, Loh and Wainwright 2013)
+
+$\widetilde{G} = (V, \widetilde{E})$가 $X$의 분포에 대응하는 그래프 모형 $G$의 **삼각화(triangulation)**이고, $\widetilde{C}$가 $\widetilde{G}$의 모든 클리크의 집합이라 하겠습니다. $\Gamma = \big(\operatorname{cov}(\phi_{\widetilde{C}}(X))\big)^{-1}$은 다음 의미에서 **그래프 구조를 갖습니다(graph-structured)**.
+
+* **(a)** 같은 극대 클리크의 부분집합이 아닌 임의의 두 부분집합 $A, B \in \widetilde{C}$에 대해 블록 $\Gamma_{AB}$는 항등적으로 0입니다.
+* **(b)** **거의 모든** 모수 $\theta$에 대해(곧 르베그 측도 0인 집합을 뺀 모든 모수에 대해), $A$와 $B$가 공통의 극대 클리크에 속하면 블록 $\Gamma_{AB}$ 전체가 0이 아닙니다.
+:::
+
+* $\Gamma$는 $\widetilde{G}$의 클리크에 대응하는 모든 충분통계량의 벡터 $\phi_{\widetilde{C}}(X)$의 역공분산 행렬입니다. 한 노드짜리 집합도 당연히 $\widetilde{C}$에 들어 있으므로, $\phi_{\widetilde{C}}$에는 노드마다 지시변수 $m - 1$개가 들어 있고 거기에 다른 지시변수들이 더해집니다. 그래서 $\Gamma$를 **확대된 역공분산 행렬(augmented inverse covariance matrix)**이라고 부릅니다.
+
+**더 해석하기 쉬운 따름정리.** 블록 행렬의 역행렬을 쓰는 여러 대수적 조작으로 Theorem 12.5.1의 따름정리를 얻을 수 있습니다.
+
+* 예컨대 한 노드짜리 집합과, $G$의 **접합 트리(junction tree)** 표현에 나오는 분리자 집합의 부분집합에 대응하는 충분통계량만 넣어도, 역공분산 행렬의 지지집합에 관해 비슷한 결과가 성립합니다. 삼각화와 접합 트리 표현의 배경은 Koller and Friedman (2009)에 있습니다.
+* $m = 2$인 이진의 경우 한 노드짜리 집합의 지시변수는 변수 $\{X_j\}_{1 \le j \le p}$ 자신입니다. 그래서 다음 따름정리를 얻습니다.
+
+::: {.callout-important}
+## Corollary 12.5.2 (분리자가 모두 한 노드인 이진 모형)
+
+$m = 2$이고, 분리자 집합이 모두 한 노드짜리인 $G$의 접합 트리 표현이 존재한다고 하겠습니다. 그러면 보통의 역공분산 행렬 $\Theta = (\operatorname{cov}(X_1, \ldots, X_p))^{-1}$이 다음 성질을 만족합니다.
+
+::: {.overflow-auto}
+
+$$
+(j, k) \in E \iff \Theta_{jk} \neq 0, \qquad \forall\, j \neq k
+\tag{12.19}
+$$
+
+:::
+
+특히 $G$가 **트리**이면 (12.19)가 성립합니다.
+:::
+
+* **빠진 단서(이 포스트의 안내).** 원서의 따름정리에는 "거의 모든 모수"라는 단서가 없습니다. 그러나 "엣지이면 $\Theta_{jk} \neq 0$"이라는 방향은 Theorem 12.5.1(b)에서 나오므로, 일반적으로는 그 단서를 물려받는다고 읽어야 합니다.
+  * **예외의 예.** 값이 $\{-1, 1\}$인 세 변수의 분포 $q(x) \propto \exp(\theta x_1 x_2 x_3)$, $\theta \neq 0$을 봅니다(값을 $\{0, 1\}$로 바꾸는 것은 변수마다 따로 하는 아핀변환이라 $\Theta$의 0 패턴을 바꾸지 않습니다). 어느 두 변수도 나머지 하나가 주어지면 종속이므로 그래프가 완전하고, 분리자가 아예 없어 따름정리의 조건을 만족합니다. 그런데 쌍별 공분산이 모두 0이어서 $\Theta$는 대각행렬입니다.
+  * **트리.** $G$가 트리이면 엣지로 이어진 두 이진 변수의 공분산이 0이 될 수 없어 이런 예외가 생기지 않습니다.
+* **사슬과 사각형(이 포스트의 보충).** 값이 $\{-1, 1\}$이고 노드 퍼텐셜과 엣지 퍼텐셜이 모두 $0.5$인 네 노드 이징 모형에서 역공분산 행렬을 직접 계산해 보았습니다.
+  * 사슬 $1 - 2 - 3 - 4$에서는 엣지가 아닌 세 쌍의 성분이 모두 정확히 0입니다.
+  * 엣지 $1 - 4$를 더한 사각형에서는 엣지가 아닌 쌍에서도 $\Theta_{13} = \Theta_{24}$ $\approx -0.042$입니다. (12.1)과 같은 관계가 깨집니다.
+  * 현 $1 - 3$을 더한 삼각화의 분리자는 $\{1, 3\}$입니다. 이에 맞춰 벡터에 $X_1 X_3$을 하나 더하면 새 역공분산 행렬의 $(2, 4)$ 성분이 정확히 0이 됩니다. $(1, 3)$ 성분은 엣지가 아닌데도 0이 아닙니다. 확대된 역공분산 행렬의 0 패턴이 드러내는 것은 $G$가 아니라 삼각화 $\widetilde{G}$의 구조이기 때문입니다.
+
+**알고리즘으로.** 이 절의 모집단 수준 결과를, 역공분산 행렬과 선형회귀 계수를 잇는 12.3.3절의 관찰과 합치면 이산 값을 갖는 그래프 모형의 엣지를 추정하는 자연스러운 알고리즘이 나오고, 이어서 비슷한 통계 이론도 유도할 수 있습니다.
+
+* 확대된 역공분산 행렬은 **블록 단위**로 그래프 구조를 가지므로, 노드별 회귀를 할 때 그룹 라쏘(group Lasso) 벌점을 준 다변량 선형회귀를 써야 합니다.
+* 엣지 복원 알고리즘과 그 통계적 보장의 자세한 내용은 Loh and Wainwright (2013)에 있습니다.
+
+### 12.5.3 다른 지수족 (Other Exponential Families)
+
+마지막으로 개별 노드의 조건부 분포가 특정한 지수족을 따르는 상황에 쓸 수 있는 최근 결과를 소개합니다.
+
+#### 일반화 선형모형 (Generalized Linear Models)
+
+Yang et al. (2012)은 노드의 조건부 분포가 다음과 같은 일반적인 꼴인 경우를 연구합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&q(x_j \mid x_{\setminus\{j\}}) \propto \exp\bigg( B(x_j) \bigg( \theta_j + \sum_{k_2 \in N(j)} \theta_{j, k_2} B(x_{k_2}) \\
+&\quad + \sum_{k_2, k_3 \in N(j)} \theta_{j, k_2, k_3} B(x_{k_2}) B(x_{k_3}) + \cdots \\
+&\quad + \sum_{k_2, \ldots, k_m \in N(j)} \theta_{j, k_2, \ldots, k_m} \prod_{\ell=2}^m B(x_{k_\ell}) \bigg) + C(x_j) \bigg)
+\end{aligned}
+\tag{12.20}
+$$
+
+:::
+
+* $B$와 $C$는 어떤 일변수 함수입니다. 곧 $X_j$의 조건부 분포는, 일변수 함수 $\{B(X_k)\}_{k \in N(j)}$의 차수 $m$ 이하 곱들을 충분통계량으로 갖는 지수족으로 정해집니다.
+* **색인과 차수(이 포스트의 안내).** 원서는 합의 색인을 $k_1$부터 붙이면서 마지막 곱은 $\prod_{\ell=2}^m$로 적어 서로 어긋납니다. 곱의 범위와, 아래에서 $m = 2$가 쌍별 상호작용만 있는 포아송 모형이라는 설명에 맞추어 색인을 $k_2$부터로 고쳤습니다. 이렇게 읽으면 차수 $m$은 $B(x_j)$까지 센 것입니다.
+* 조건부 밀도가 (12.20)인 결합분포의 모임은 가우스 · 이징 그래프 모형을 분명히 포함하고, 다항 · 포아송 · 지수 그래프 모형도 포함합니다.
+* **추정.** 지수족 분포 (12.20)의 모수는 노드별 회귀로 추정할 수 있습니다. 손실 함수는 음의 조건부 로그가능도이고, 해의 희소성을 유도하려고 (그룹) $\ell_1$-벌점을 넣습니다. 그런 다음 추정한 모수 벡터의 지지집합으로 엣지 집합의 추정을 얻습니다.
+* 통계 이론을 포함한 자세한 내용은 Yang et al. (2012)에, 다항 그래프 모형의 자세한 논의는 Jalali et al. (2011)에 있습니다.
+
+#### 포아송 그래프 모형 (Poisson Graphical Models)
+
+조건부 분포가 **포아송**인 특수한 경우로, 다변량 계수(count) 데이터를 모형화하는 데 씁니다. Yang et al. (2013)이 깊이 탐구했습니다.
+
+* 이들은 (12.20)에서 $B(z) = z$, $C(z) = -\log(z!)$, $m = 2$로 두고 이 조건부 분포들로 결합 밀도를 정의하는 상황을 연구합니다.
+* **제약.** 이런 분포는 모든 $(j, k) \in E$에서 $\theta_{jk} \le 0$일 때만 정규화할 수 있습니다(Besag 1974). 곧 **양의** 조건부 관계를 나타낼 수 없습니다. $\theta_{jk} > 0$이면 나머지 변수를 0으로 두고 $x_j = x_k = N$으로 함께 키울 때 $\theta_{jk} N^2$이 $2\log(N!)$보다 빨리 커져 합이 발산하기 때문입니다(이유는 이 포스트의 보충).
+* **절단.** 변수 사이의 양의 조건부 관계를 담으려고 Yang et al. (2013)은 **절단된(truncated)** 포아송 조건부 분포를 쓰자고 제안합니다. 미리 정한 절단 수준 $R$에 대해 조건부 분포는 다음과 같습니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+&q(x_j \mid x_{\setminus\{j\}}) \propto \exp\bigg( \theta_j x_j + \sum_{k \in N(j)} \theta_{jk} x_j x_k - \log(x_j!) \bigg), \\
+&\qquad \forall\, x \in \{0, 1, \ldots, R\}^p
+\end{aligned}
+$$
+
+:::
+
+변수가 음이 아닌 모든 정숫값을 가질 수 있게 하는 다변량 조건부 포아송 모형도 제안되었습니다.
+
+* **QPGM(quadratic Poisson graphical model)**: 각 조건부 분포의 지수 안에 이차항을 둡니다(Yang et al. 2013).
+* **SPGM(sub-linear Poisson graphical model)**: Yang et al. (2013)
+* **SQR-PGM(square-root Poisson graphical model)**: Inouye et al. (2016)
+
+앞에서와 같이, 적절한 조건부 로그가능도와 $\ell_1$-벌점을 쓰는 노드별 회귀로 엣지 집합을 추정할 수 있습니다.
+
+#### 혼합형 그래프 모형 (Mixed Graphical Models)
+
+이 절의 틀은 노드마다 조건부 분포가 **서로 다른** 지수족에 속하는 경우에도 똑같이 잘 적용됩니다. 여기서 "혼합"은 변수의 종류가 섞였다는 뜻이고, 엣지의 종류가 섞인 2장의 혼합 그래프와는 다릅니다.
+
+* Lee and Hastie (2015)는 이런 모형의 유사가능도를 그룹 라쏘 벌점과 함께 최적화하자고 제안하고, 각 노드의 조건부 분포가 가우스이거나 다항 로지스틱이고 상호작용이 쌍별인 경우의 통계 이론과 최적화 이론을 전개합니다.
+* Cheng et al. (2013)은 분석을 삼차 상호작용까지 확장하고 노드별 회귀 알고리즘을 연구합니다.
+* Yang et al. (2014)은 노드마다 조건부 밀도가 다를 수 있는 상황으로 이론적 틀을 더 일반화합니다.
+
+## 12.6 강건성 (Robustness)
+
+실제 응용에서는 깨끗하게 관측된 i.i.d. 데이터를 얻지 못하는 일이 많습니다. 이 절은 오염이 있어도 엣지 집합을 일치 추정할 수 있도록 이웃 선택 기법을 고치는 방법을 다룹니다.
+
+### 12.6.1 잡음과 결측이 있는 데이터 (Noisy and Missing Data)
+
+Loh and Wainwright (2012)는 고차원 **변수 오차(errors-in-variables)** 선형회귀의 틀을 세웠습니다. 그래프 모형의 상황으로 옮기면 두 경우가 있습니다.
+
+* **가법 잡음.** 데이터 행렬 $X$가 독립인 가법 잡음과 함께 관측됩니다. 곧 $Z = X + W$를 관측하고, $W \in \mathbb{R}^{n \times p}$는 $w_i \perp\!\!\!\perp x_i$인 i.i.d. 잡음의 행렬입니다. 잡음의 공분산 $\Sigma_w = \operatorname{cov}(w_i)$는 안다고 가정합니다.
+* **결측.** $X$의 각 성분이 (모를 수도 있는) 확률 $\alpha$로 서로 독립적으로 결측됩니다.
+
+**핵심 통찰.** 잡음이나 결측이 있어도, 정칙화된 이차계획 문제의 특정 항을 체계적 오차의 원인을 반영한 적절한 대체물로 바꾸면 라쏘 기반 선형회귀를 할 수 있습니다. 선형모형 $y_i = x_i^T \beta^* + \epsilon_i$의 관측에서 라쏘 문제는 다음과 동치입니다.
+
+::: {.overflow-auto}
+
+$$
+\widehat{\beta} \in \arg\min \Big\{ \frac12 \beta^T \widehat{\Gamma} \beta - \widehat{\gamma}^T \beta + \lambda \|\beta\|_1 \Big\}, \qquad (\widehat{\Gamma}, \widehat{\gamma}) = \Big( \frac{X^T X}{n}, \frac{X^T y}{n} \Big)
+$$
+
+:::
+
+데이터가 $\widehat{\Gamma}$과 $\widehat{\gamma}$을 통해서만 들어오므로, 이 둘만 바꾸면 됩니다.
+
+* **가법 변수 오차**에서 $Z = X + W$이면 대신 다음 추정량의 쌍을 쓸 수 있습니다.
+
+::: {.overflow-auto}
+
+$$
+(\widehat{\Gamma}, \widehat{\gamma}) = \Big( \frac{Z^T Z}{n} - \Sigma_w,\ \frac{Z^T y}{n} \Big)
+$$
+
+:::
+
+* **결측**에서는 $\widehat{\Gamma}$과 $\widehat{\gamma}$을 $1 - \alpha$의 배수로 눈금을 바꾸어 적절한 추정량을 얻을 수 있습니다.
+* **왜 이렇게 고치는가(이 포스트의 보충).** 관측값과 잡음의 평균이 0이고, 결측은 데이터의 값과 무관하게 일어난다고 하겠습니다.
+  * 가법 잡음에서는 $E[Z^T Z / n]$ $= \operatorname{cov}(x_i) + \Sigma_w$이므로 $\Sigma_w$를 빼야 편향이 사라집니다. 잡음 $w_i$가 $\epsilon_i$와도 독립이면 $Z^T y / n$의 기댓값은 $X^T y / n$의 기댓값과 같습니다.
+  * 결측 자리를 0으로 채운 행렬을 $Z$라 하면, $Z^T Z / n$의 기댓값은 비대각 성분에서 $(1 - \alpha)^2$배, 대각 성분에서 $(1 - \alpha)$배로 줄고, $y$가 빠짐없이 관측되면 $Z^T y / n$의 기댓값은 $(1 - \alpha)$배로 줍니다. 성분마다 해당 배수로 나누면 편향이 없어집니다.
+  * 노드별 회귀에서는 $y$ 자리에 오는 $X^j$도 같은 잡음이나 결측을 겪습니다. 그래서 $\widehat{\gamma}$도 $X$ 전체의 공분산 행렬을 보정한 추정값에서 해당 열을 읽어 만들어야 합니다.
+* 보정된 라쏘(corrected Lasso)를 쓴 노드별 선형회귀로 가우스 그래프 모형의 엣지를 복원하는 방법의 자세한 내용과 통계적 보장은 Loh and Wainwright (2012)에 있습니다.
+
+### 12.6.2 보정된 그래픽 라쏘 (Corrected Graphical Lasso)
+
+그래픽 라쏘 (12.3)도 오염된 데이터에 맞추어 쉽게 고칠 수 있습니다. 목적함수에서 데이터에 의존하는 항이 표본 공분산 행렬 $\widehat{\Sigma}$ 하나뿐이기 때문입니다.
+
+* 앞 절처럼 공분산 행렬이 $\Sigma_w$인 독립 가법 섭동과 함께 변수를 관측했다면, $\widehat{\Sigma}$을 자연스러운 추정량 $\widetilde{\Sigma} = \frac{Z^T Z}{n} - \Sigma_w$로 바꾸면 됩니다.
+* 보정된 그래픽 라쏘도 본질적으로 앞과 같은 꼴의 볼록 계획 문제이고, 엣지 복원 알고리즘 전체의 일치성에 관한 비슷한 이론적 결과를 이끌어 낼 수 있습니다.
+* **보정된 라쏘와의 차이(이 포스트의 보충).** 변수의 수가 $n$보다 크고 $\Sigma_w \succ 0$이면 $\frac{Z^T Z}{n} - \Sigma_w$에는 음의 고윳값이 있습니다. 앞 절의 라쏘에서는 이 행렬이 이차항 $\beta^T \widehat{\Gamma} \beta$에 들어가므로 목적함수가 볼록하지 않게 됩니다. 그래픽 라쏘에서는 $\Theta$의 일차식 $\operatorname{tr}(\widetilde{\Sigma}\Theta)$에 들어가므로 볼록성이 그대로입니다.
+
+**순위 기반 추정의 강건성.** 논패라노멀 모형에서 본 조정된 그래픽 라쏘 (12.16)도 좋은 강건성을 갖습니다.
+
+* 순위 기반 상관행렬 추정량을 쓴 그래픽 라쏘가 **셀별 오염(cellwise contamination)**에 강건하다는 것을 Liu et al. (2012)이 실험으로 보였고, Loh and Tan (2015)이 엄밀하게 다졌습니다.
+* 이 방법은 가법 잡음이나 결측처럼 특정한 꼴의 체계적 오염 메커니즘에만 통하는 것이 아닙니다. (12.16)의 출력은 성분별 $\ell_\infty$-노름으로 잴 때 **영향함수(influence function)**가 유계임이 보장됩니다.
+
+### 12.6.3 잠재 변수 (Latent Variables)
+
+마지막 비이상적 상황은 일부 변수의 결합 관측만 얻을 수 있는 경우입니다. Chandrasekaran et al. (2012)은 $X = (X_1, \ldots, X_p)$ $\sim N(0, \Sigma)$이고 노드 집합 $V = \{1, \ldots, p\}$가 관측 변수의 집합 $O$와 숨은 변수의 집합 $H$로 나뉘는 상황을 분석합니다.
+
+**목표.** 노드 $p$개의 그래프 모형을 관측 노드로 제한했을 때의 엣지 구조, 곧 다음을 추정하려 합니다.
+
+::: {.overflow-auto}
+
+$$
+E_O = \{(j, k) : j, k \in O,\ (j, k) \in E\}
+$$
+
+:::
+
+* 관측 변수 $X_O$도 결합 가우스이지만, 관측된 데이터 행렬에 노드별 회귀나 그래픽 라쏘를 그냥 적용하면 $E_O$의 일치 추정을 얻지 못합니다. 그렇게 얻는 것은 **주변화된(marginalized)** 분포의 엣지 집합에 대한 추정이기 때문입니다.
+
+**희소 행렬과 저계수(low-rank) 행렬로 나누기.** 역공분산 행렬 $\Theta = \Sigma^{-1}$을 블록으로 쓰고 블록 행렬의 역행렬을 구하면 다음 관계를 얻습니다.
+
+::: {.overflow-auto}
+
+$$
+\Theta = \begin{pmatrix} \Theta_{OO} & \Theta_{OH} \\ \Theta_{HO} & \Theta_{HH} \end{pmatrix}
+$$
+
+:::
+
+::: {.overflow-auto}
+
+$$
+(\Sigma_{OO})^{-1} = \underbrace{\Theta_{OO}}_{S} - \underbrace{\Theta_{OH} (\Theta_{HH})^{-1} \Theta_{HO}}_{L}
+\tag{12.21}
+$$
+
+:::
+
+* 바탕 그래프 모형이 희소하다고 가정하면 부분행렬 $S = \Theta_{OO}$도 희소합니다.
+* 행렬 곱 $L = \Theta_{OH} (\Theta_{HH})^{-1} \Theta_{HO}$의 계수(rank)는 많아야 $\lvert H \rvert$입니다.
+* 따라서 숨은 변수의 수가 비교적 적다고 가정하면, (12.21)은 $(\Sigma_{OO})^{-1}$을 희소한 성분과 저계수 성분으로 나누는 분해입니다. $E_O$에 해당하는 것은 $\operatorname{supp}((\Sigma_{OO})^{-1})$이 아니라 $\operatorname{supp}(S)$입니다.
+
+**추정량.** Chandrasekaran et al. (2012)은 이 생각으로 행렬의 쌍 $(S, L)$의 추정값 $(\widehat{S}, \widehat{L})$을 내는 다음 추정량을 제안합니다.
+
+::: {.overflow-auto}
+
+$$
+\begin{aligned}
+(\widehat{S}, \widehat{L}) &= \arg\min_{S - L \succ 0,\ L \succeq 0} \bigg\{ \operatorname{tr}\big( (S - L) \widehat{\Sigma}_{OO} \big) \\
+&\quad - \log\det(S - L) + \lambda \bigg( \gamma \sum_{j \neq k} \lvert S_{jk} \rvert + \operatorname{tr}(L) \bigg) \bigg\}
+\end{aligned}
+\tag{12.22}
+$$
+
+:::
+
+* 목적함수는 관측 변수에 대한 가우스 로그가능도에 벌점을 준 꼴이고, 벌점 항은 $S$가 희소하고 **동시에** $L$의 계수(rank)가 낮도록 유도합니다. $L \succeq 0$일 때 $\operatorname{tr}(L)$은 고윳값의 합이므로, 고윳값에 건 $\ell_1$-벌점처럼 0이 아닌 고윳값의 수를 줄이는 쪽으로 작용합니다.
+* 그런 다음 보통의 그래픽 라쏘처럼 $S$의 희소 패턴으로 엣지 집합 $E_O$를 추정합니다.
+* 자세한 내용과 통계 이론은 Chandrasekaran et al. (2012)에 있습니다.
+
+## 12.7 더 읽을거리 (Further Reading)
+
+지면의 한계로 이웃 추정에 관한 주제를 골라 다룰 수밖에 없었다고 저자는 말합니다. 앞의 내용과는 대체로 결이 다르지만 독자의 관심을 끌 만한 또 다른 갈래가 **조건부 독립 검정(conditional independence testing)**이고, 여기서 짧게 짚습니다.
+
+**자연스러운 방법.** 가능한 엣지 $\binom{p}{2}$개가 그래프에 있는지를 하나씩 판정하는 것입니다. 자연스럽지만 계산 비용이 클 수 있습니다.
+
+* 마르코프 성질에 따라 $X_j \perp\!\!\!\perp X_k \mid X_{\setminus\{j,k\}}$인지 검사할 수 있습니다.
+* 그러나 그래프가 **$d$-희소($d$-sparse)**하다는 것을 알면, $\lvert S \rvert \le d$인 모든 부분집합 $S \subseteq V \setminus \{j, k\}$에 대해 $X_j \perp\!\!\!\perp X_k \mid X_S$인지 검정하면 충분합니다. 크기가 $d$ 이하인 **어떤** 부분집합에 대해서도 $X_j$와 $X_k$가 조건부 독립으로 나오지 않을 때, 그리고 그때만 엣지 $(j, k)$를 넣습니다.
+* 이렇게 하면 나머지 $p - 2$개 변수를 모두 조건에 두는 통계 검정이 요구하는 큰 표본을 피할 수 있습니다.
+* 이 알고리즘은 유향 그래프 모형을 추정하는 PC 알고리즘(Spirtes et al. 2000)과 비슷합니다. 비슷한 논증으로, 이 절차가 **충실성(faithfulness) 가정 아래에서** 올바른 무향 그래프 모형을 낸다는 것을 보일 수 있습니다.
+* **왜 크기 $d$까지면 충분한가(이 포스트의 보충).** $(j, k) \notin E$이면 $j$의 이웃 집합 $N(j)$가 $j$와 $k$를 분리하고 $\lvert N(j) \rvert \le d$입니다. 그래서 전역 마르코프 성질이 성립하면(예컨대 밀도가 엄격히 양이면) $S = N(j)$에서 조건부 독립이 나옵니다. $(j, k) \in E$이면 어떤 $S$도 $j$와 $k$를 분리하지 못하므로, 충실성 아래에서는 어떤 $S$에서도 조건부 독립이 나오지 않습니다.
+
+**더 빠른 알고리즘.** 그래프가 일정한 구조적 성질을 갖거나 분포가 **상관 감쇠(correlation decay)**를 보일 때, 조건부 독립 검정 과정을 $\Theta(p^d)$ 시간보다 빠르게 하는 더 효율적인 알고리즘들이 고안되었습니다(Bresler et al. 2008).
+
+* **이징 모형**의 효율적 추정: Anandkumar et al. (2012b, *The Annals of Statistics*), Bresler (2015)
+* **가우스 그래프 모형**에서 조건부 공분산 문턱값 자르기(conditional covariance thresholding)를 통한 효율적 추정: Anandkumar et al. (2012a, *Journal of Machine Learning Research*)
+
+## 정리하며 (Closing Remarks)
+
+이 장의 논리 사슬을 표 하나로 요약하면 다음과 같습니다.
+
+::: {.table-responsive}
+
+| 단계 | 내용 | 근거 |
+|:----------|:------------------------------------------|:------------|
+| **① 출발점** | 가우스 모형에서는 $j \neq k$에 대해 $(j, k) \in E$와 $\Theta_{jk} \neq 0$이 동치이므로, 역공분산 행렬의 지지집합이 곧 엣지 구조입니다 | 식 (12.1) |
+| **② 전역 추정** | 노드 수가 표본 수보다 크면 최대가능도 추정량 $(\widehat{\Sigma})^{-1}$을 쓸 수 없습니다. 그래픽 라쏘는 $\ell_1$-벌점 가능도로, CLIME은 $\ell_1$-최소화와 문턱값 자르기로 행렬 전체를 추정합니다 | 식 (12.2)–(12.4) |
+| **③ 이웃 선택** | $X_j$를 나머지 변수에 회귀한 계수의 지지집합이 $N(j)$이므로, 노드마다 라쏘를 풀고 AND 또는 OR 규칙으로 합칩니다 | 식 (12.1), (12.5)–(12.7) |
+| **④ 라쏘 계열의 보장** | 비간섭 조건, 정칙화 모수 선택, 표본 크기 조건이 갖춰지면 적어도 정리가 주는 확률로 거짓 엣지가 없고($\widehat{E} \subseteq E$), 최소 신호 강도 조건까지 있으면 $\widehat{E} = E$입니다 | Theorems 12.3.1, 12.3.3 |
+| **⑤ CLIME의 보장** | 정칙화 모수와 표본 크기 조건이 갖춰지면 비간섭 조건 없이도 높은 확률로 성분별 오차 상계를 얻습니다. 다만 $\widehat{E} = E$에는 그래픽 라쏘보다 다소 강한 최소 신호 강도 조건과 문턱값 자르기가 모두 필요합니다 | Theorem 12.3.2, 12.3.4절 |
+| **⑥ 이징 모형** | 모수 행렬이 엣지를 부호화하지만 역공분산 행렬은 아닙니다. 조건부 분포가 로지스틱 꼴이므로 노드별 $\ell_1$-벌점 로지스틱 회귀를 쓰고, 비간섭 조건과 $n \ge c_2\, d^3 \log p$ 등의 조건에서 노드별 라쏘와 비슷한 보장을 얻습니다 | 식 (12.11)–(12.13), Theorem 12.4.1 |
+| **⑦ 논패라노멀** | 단조 변환 뒤 가우스가 되는 분포에서는, 변환을 추정하지 않고도 순위 상관으로 만든 상관행렬을 그래픽 라쏘에 넣어 엣지를 추정할 수 있습니다 | 12.5.1절, 식 (12.16) |
+| **⑧ 이산 모형** | 역공분산 행렬의 지지집합은 일반적으로 엣지와 맞지 않지만, 삼각화의 클리크 통계량으로 확대한 벡터의 역공분산 행렬은 (거의 모든 모수에서) 삼각화의 구조를 따릅니다. 이진이고 접합 트리의 분리자가 모두 한 노드이면 확대하지 않아도 됩니다 | Theorem 12.5.1, Corollary 12.5.2 |
+| **⑨ 지수족** | 노드의 조건부 분포가 (12.20) 꼴의 지수족이면 음의 조건부 로그가능도와 (그룹) $\ell_1$-벌점으로 노드별 회귀를 합니다. 포아송 모형이 특수한 경우이고, 노드마다 지수족이 다른 혼합형 모형에도 같은 틀을 적용할 수 있습니다 | 12.5.3절, 식 (12.20) |
+| **⑩ 강건성** | 가법 잡음과 결측은 라쏘나 그래픽 라쏘에 들어가는 공분산 항을 보정해 다루고, 순위 기반 상관행렬을 쓴 그래픽 라쏘는 셀별 오염에 강건합니다. 잠재 변수가 있으면 관측 변수의 역공분산 행렬을 희소 성분과 저계수(low-rank) 성분으로 나누어 추정합니다 | 12.6절, 식 (12.21)–(12.22) |
+| **⑪ 다른 갈래** | 그래프가 $d$-희소하면 크기 $d$ 이하의 조건 집합으로 한 조건부 독립 검정만으로도, 충실성 가정 아래에서 엣지를 판정할 수 있습니다 | 12.7절 |
+
+:::

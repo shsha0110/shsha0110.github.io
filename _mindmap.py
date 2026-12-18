@@ -50,7 +50,7 @@ def read_cards(listing):  # 카드 페이지에 그려진 카드: 썸네일 · �
     for m in CARD.finditer(src):
         body, info = m.group("body"), {}
         tgt = posixpath.normpath(posixpath.join(base, unquote(m.group("href"))))
-        img = re.search(r'<img src="([^"]+)"', body)
+        img = re.search(r'<img\b[^>]*?\ssrc="([^"]+)"', body)  # image:를 직접 적은 포스트는 src 앞에 loading="lazy"가 온다
         if img and not img.group(1).startswith(("http:", "https:", "data:")):
             info["i"] = quote(posixpath.normpath(posixpath.join(base, unquote(img.group(1)))))
         d = re.search(r'listing-description[^>]*>(.*?)</div>', body, re.S)
